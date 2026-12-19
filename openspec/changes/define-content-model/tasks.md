@@ -25,9 +25,9 @@
 
 ## 4. Selections
 
-- [ ] 4.1 Define the selection format with a schema that type definitions can refer to, and validate selections on write; verify with unit tests for a valid selection, an undefined type and a malformed filter
-- [ ] 4.2 Resolve selections over independent items including derived types, with value, set and range filters, ordering, limit and offset; verify with unit tests for each scenario in the delta spec
-- [ ] 4.3 Resolve selections of pages including derived page types and the limit to a branch, delivering each page with its path and without slots; verify with unit tests for each scenario in the delta spec
+- [x] 4.1 Define the selection format with a schema that type definitions can refer to, and validate selections on write; verify with unit tests for a valid selection, an undefined type and a malformed filter
+- [x] 4.2 Resolve selections over independent items including derived types, with value, set and range filters, ordering, limit and offset; verify with unit tests for each scenario in the delta spec
+- [x] 4.3 Resolve selections of pages including derived page types and the limit to a branch, delivering each page with its path and without slots; verify with unit tests for each scenario in the delta spec
 - [ ] 4.4 Add the public query for independent items and for pages of a type with the total number of matches; document it in `spec/feServerAPI.yaml`; verify with functional tests including the undefined type
 
 ## 5. Delivery

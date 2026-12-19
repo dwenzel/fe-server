@@ -13,6 +13,7 @@
  * Every write is validated completely before anything is changed.
  */
 import { isValidUUID } from '../../middleware/utils.js';
+import { checkSelectionsInData } from './selections.js';
 
 const RETIRED_ITEM_PROPERTIES = {
   parent: 'parent is no longer supported: the page or item that holds an item states it in its slots',
@@ -208,6 +209,9 @@ export class ContentStore {
       location: `${location}/data${v.location === '/' ? '' : v.location}`,
       message: v.message
     })));
+    if (result.valid) {
+      violations.push(...checkSelectionsInData(this.typeRegistry.get('item', item.type), item.data, this.typeRegistry, `${location}/data`));
+    }
 
     const slots = this.checkSlots({ kind: 'item', id: item.id, type: item.type }, item.slots, `${location}/slots`, context);
     violations.push(...slots.violations);

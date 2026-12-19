@@ -17,6 +17,7 @@ import fs from 'fs';
 import path from 'path';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
+import { SELECTION_SCHEMA, selectionProperties } from '../content/selections.js';
 
 export const KINDS = ['page', 'item'];
 export const DELIVERY_MODES = ['template', 'data'];
@@ -61,6 +62,8 @@ export class TypeRegistry {
   constructor(definitions = [], options = {}) {
     this.ajv = new Ajv({ allErrors: true });
     addFormats(this.ajv);
+    // Definitions declare a selection with { "$ref": "selection" }
+    this.ajv.addSchema(SELECTION_SCHEMA);
     this.types = new Map();
     this.load(definitions, options.sourceOf || (definition => definition && definition.name ? definition.name : '(unnamed)'));
   }
@@ -176,6 +179,7 @@ export class TypeRegistry {
         delivery: definition.delivery || (base ? base.delivery : 'template'),
         template: definition.template !== undefined ? definition.template : (base ? base.template : null),
         ancestors: base ? [base.name, ...base.ancestors] : [],
+        selections: selectionProperties(schemas),
         validate
       };
       this.types.set(id, resolved);

@@ -1,0 +1,297 @@
+/**
+ * Unit tests for selections: format, checks on write and resolution
+ */
+import { v4 as uuidv4 } from 'uuid';
+import { describe, test, beforeEach, jest, expect } from '@jest/globals';
+import { TypeRegistry } from '../../../../src/services/types/type-registry.js';
+import { ContentStore } from '../../../../src/services/content/content-store.js';
+import { SelectionResolver, compareValues, applySelection } from '../../../../src/services/content/selections.js';
+import PagesMiddleware from '../../../../src/middleware/pages.js';
+
+const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+const newsSchema = {
+  type: 'object',
+  properties: { date: { type: 'string', format: 'date' }, category: { type: 'string' }, tags: { type: 'array' }, rank: { type: 'integer' } }
+};
+
+const registry = new TypeRegistry([
+  { name: 'default', kind: 'page', slots: { main: {} } },
+  { name: 'section', kind: 'page', schema: { type: 'object', properties: { teaser: { $ref: 'selection' } } }, slots: { main: {} } },
+  { name: 'article', kind: 'page', schema: { type: 'object', properties: { date: { type: 'string' } } }, slots: { main: {} } },
+  { name: 'report', kind: 'page', base: 'article' },
+  { name: 'news', kind: 'item', schema: newsSchema },
+  { name: 'news-press', kind: 'item', base: 'news' },
+  { name: 'news-event', kind: 'item', base: 'news' },
+  { name: 'text', kind: 'item' },
+  { name: 'list', kind: 'item', schema: { type: 'object', required: ['entries'], properties: { entries: { $ref: 'selection' } } } }
+]);
+
+describe('Selections', () => {
+  let store;
+  let pages;
+  let resolver;
+
+  beforeEach(() => {
+    store = new ContentStore(registry);
+    pages = new PagesMiddleware(mockLogger, store);
+    resolver = new SelectionResolver(registry, store, pages);
+  });
+
+  const addItem = (type, data) => {
+    const item = { id: uuidv4(), type, data };
+    const result = store.prepareIndependentItem(item);
+    expect(result.violations).toEqual([]);
+    store.applyIndependentItem(result.plan);
+    return item;
+  };
+
+  const addPage = (page) => {
+    const req = { body: page, params: { id: page.id }, method: 'POST' };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    pages.validatePage(req, res, () => pages.createPage(req, res));
+    expect(res.status).toHaveBeenCalledWith(201);
+    return page;
+  };
+
+  const ids = (result) => result.entries.map(entry => entry.id);
+
+  describe('format and checks on write', () => {
+    test('a type definition declares a selection property', () => {
+      expect(registry.get('item', 'list').selections).toEqual(['entries']);
+      expect(registry.get('page', 'section').selections).toEqual(['teaser']);
+      expect(registry.get('item', 'news').selections).toEqual([]);
+    });
+
+    test('stores an item with the latest five entries of a category', () => {
+      const result = store.prepareIndependentItem({
+        id: uuidv4(),
+        type: 'list',
+        data: {
+          entries: {
+            pick: 'items',
+            type: 'news',
+            filter: [{ property: 'category', equals: 'sport' }],
+            order: [{ property: 'date', direction: 'desc' }],
+            limit: 5
+          }
+        }
+      });
+
+      expect(result.violations).toEqual([]);
+    });
+
+    test('names an undefined type of the kind it picks', () => {
+      const result = store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries: { pick: 'pages', type: 'news' } } });
+
+      expect(result.violations).toEqual([{ location: '/data/entries/type', message: 'undefined page type "news"' }]);
+    });
+
+    test('lists every violation of a malformed selection', () => {
+      const result = store.prepareIndependentItem({
+        id: uuidv4(),
+        type: 'list',
+        data: { entries: { pick: 'items', type: 'news', filter: [{ equals: 'x' }], order: [{ property: 'date', direction: 'down' }] } }
+      });
+
+      expect(result.violations).toEqual([
+        { location: '/data/entries/filter/0/property', message: "must have required property 'property'" },
+        { location: '/data/entries/order/0/direction', message: 'must be equal to one of the allowed values' }
+      ]);
+    });
+
+    test('a filter compares in exactly one way, and only pages are limited to a branch', () => {
+      const result = store.prepareIndependentItem({
+        id: uuidv4(),
+        type: 'list',
+        data: { entries: { pick: 'items', type: 'news', filter: [{ property: 'a', equals: 1, in: [1] }, { property: 'b' }], below: uuidv4() } }
+      });
+
+      expect(result.violations.map(v => v.location)).toEqual(['/data/entries/filter/0', '/data/entries/filter/1', '/data/entries/below']);
+    });
+
+    test('checks selections in the data of pages and embedded items', () => {
+      const req = {
+        method: 'POST',
+        params: {},
+        body: {
+          id: uuidv4(),
+          type: 'section',
+          data: { teaser: { pick: 'pages', type: 'gallery' } },
+          slots: { main: [{ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: 'blog' } } }] }
+        }
+      };
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+
+      pages.validatePage(req, res, jest.fn());
+
+      expect(res.json.mock.calls[0][0].violations).toEqual([
+        { location: '/data/teaser/type', message: 'undefined page type "gallery"' },
+        { location: '/slots/main/0/data/entries/type', message: 'undefined item type "blog"' }
+      ]);
+    });
+  });
+
+  describe('items', () => {
+    test('picks items of the type and of all types derived from it', () => {
+      const press = addItem('news-press', { date: '2026-01-02' });
+      const event = addItem('news-event', { date: '2026-01-03' });
+      const plain = addItem('news', { date: '2026-01-01' });
+      addItem('text', { date: '2026-01-04' });
+
+      const result = resolver.resolve({ pick: 'items', type: 'news', order: [{ property: 'date' }] });
+
+      expect(ids(result)).toEqual([plain.id, press.id, event.id]);
+      expect(result.total).toBe(3);
+    });
+
+    test('does not pick an embedded item of the same type', () => {
+      const independent = addItem('news', {});
+      addPage({ id: uuidv4(), slots: { main: [{ id: uuidv4(), type: 'news', data: {} }] } });
+
+      expect(ids(resolver.resolve({ pick: 'items', type: 'news' }))).toEqual([independent.id]);
+    });
+
+    test('resolves to an empty list when nothing matches', () => {
+      addItem('news', { category: 'sport' });
+
+      expect(resolver.resolve({ pick: 'items', type: 'news', filter: [{ property: 'category', equals: 'culture' }] })).toEqual({ total: 0, entries: [] });
+    });
+
+    test('filters by value, set and range, every filter must hold', () => {
+      const a = addItem('news', { category: 'sport', date: '2026-03-01' });
+      const b = addItem('news', { category: 'culture', date: '2026-05-01' });
+      addItem('news', { category: 'politics', date: '2026-04-01' });
+      addItem('news', { category: 'sport', date: '2025-12-31' });
+
+      const inSet = resolver.resolve({ pick: 'items', type: 'news', filter: [{ property: 'category', in: ['sport', 'culture'] }, { property: 'date', from: '2026-01-01' }], order: [{ property: 'date' }] });
+      const equals = resolver.resolve({ pick: 'items', type: 'news', filter: [{ property: 'category', equals: 'culture' }] });
+      const range = resolver.resolve({ pick: 'items', type: 'news', filter: [{ property: 'date', from: '2026-03-01', to: '2026-04-30' }], order: [{ property: 'date' }] });
+
+      expect(ids(inSet)).toEqual([a.id, b.id]);
+      expect(ids(equals)).toEqual([b.id]);
+      expect(range.entries.map(item => item.data.date)).toEqual(['2026-03-01', '2026-04-01']);
+    });
+
+    test('a filter on a list property holds if one of its values matches', () => {
+      const tagged = addItem('news', { tags: ['sport', 'local'] });
+      addItem('news', { tags: ['culture'] });
+
+      expect(ids(resolver.resolve({ pick: 'items', type: 'news', filter: [{ property: 'tags', equals: 'local' }] }))).toEqual([tagged.id]);
+    });
+
+    test('orders by several properties, keeps items equal under the ordering in a stable order, then limits and offsets', () => {
+      const items = [
+        addItem('news', { category: 'b', rank: 1 }),
+        addItem('news', { category: 'a', rank: 2 }),
+        addItem('news', { category: 'a', rank: 1 }),
+        addItem('news', { category: 'a', rank: 2 }),
+        addItem('news', { category: 'c' })
+      ];
+      const sameRank = [items[1], items[3]].map(item => item.id).sort();
+
+      const all = resolver.resolve({ pick: 'items', type: 'news', order: [{ property: 'category' }, { property: 'rank', direction: 'desc' }] });
+      const page = resolver.resolve({ pick: 'items', type: 'news', order: [{ property: 'category' }, { property: 'rank', direction: 'desc' }], offset: 1, limit: 2 });
+
+      expect(ids(all)).toEqual([...sameRank, items[2].id, items[0].id, items[4].id]);
+      expect(ids(page)).toEqual([sameRank[1], items[2].id]);
+      expect(page.total).toBe(5);
+    });
+
+    test('items without the ordering property come last in both directions', () => {
+      const without = addItem('news', {});
+      const early = addItem('news', { date: '2026-01-01' });
+      const late = addItem('news', { date: '2026-02-01' });
+
+      expect(ids(resolver.resolve({ pick: 'items', type: 'news', order: [{ property: 'date', direction: 'desc' }] }))).toEqual([late.id, early.id, without.id]);
+      expect(ids(resolver.resolve({ pick: 'items', type: 'news', order: [{ property: 'date' }] }))).toEqual([early.id, late.id, without.id]);
+    });
+
+    test('a new item is picked and a removed item is gone at the next resolution', () => {
+      const selection = { pick: 'items', type: 'news', order: [{ property: 'date', direction: 'desc' }], limit: 1 };
+      const older = addItem('news', { date: '2026-01-01' });
+      expect(ids(resolver.resolve(selection))).toEqual([older.id]);
+
+      const newer = addItem('news', { date: '2026-02-01' });
+      expect(ids(resolver.resolve(selection))).toEqual([newer.id]);
+
+      store.removeIndependentItem(newer.id);
+      expect(ids(resolver.resolve(selection))).toEqual([older.id]);
+    });
+  });
+
+  describe('pages', () => {
+    let root;
+    let sectionA;
+    let sectionB;
+
+    beforeEach(() => {
+      root = addPage({ id: uuidv4(), isRoot: true, slug: '' });
+      sectionA = addPage({ id: uuidv4(), parent: root.id, slug: 'a', type: 'section' });
+      sectionB = addPage({ id: uuidv4(), parent: root.id, slug: 'b', type: 'section' });
+    });
+
+    const article = (parent, slug, date, type = 'article') => addPage({
+      id: uuidv4(), parent: parent.id, slug, type, data: { date }, metadata: { title: slug }, slots: { main: [{ id: uuidv4(), type: 'text' }] }
+    });
+
+    test('picks the three most recent articles, including derived page types, each with its path and without slots', () => {
+      article(sectionA, 'one', '2026-01-01');
+      const two = article(sectionA, 'two', '2026-02-01', 'report');
+      const three = article(sectionB, 'three', '2026-03-01');
+      const deep = article(three, 'four', '2026-04-01');
+
+      const result = resolver.resolve({ pick: 'pages', type: 'article', order: [{ property: 'date', direction: 'desc' }], limit: 3 });
+
+      expect(result.total).toBe(4);
+      expect(result.entries).toEqual([
+        { id: deep.id, type: 'article', data: { date: '2026-04-01' }, metadata: { title: 'four' }, path: '/b/three/four' },
+        { id: three.id, type: 'article', data: { date: '2026-03-01' }, metadata: { title: 'three' }, path: '/b/three' },
+        { id: two.id, type: 'report', data: { date: '2026-02-01' }, metadata: { title: 'two' }, path: '/a/two' }
+      ]);
+    });
+
+    test('limits pages to the pages below one section', () => {
+      const one = article(sectionA, 'one', '2026-01-01');
+      article(sectionB, 'two', '2026-02-01');
+
+      expect(ids(resolver.resolve({ pick: 'pages', type: 'article', below: sectionA.id }))).toEqual([one.id]);
+    });
+
+    test('a page that holds a selection it satisfies is picked like any other, without its slots', () => {
+      const teaser = { pick: 'pages', type: 'section', below: root.id };
+      const holder = addPage({ id: uuidv4(), parent: root.id, slug: 'c', type: 'section', data: { teaser }, slots: { main: [{ id: uuidv4(), type: 'text' }] } });
+
+      const result = resolver.resolve(teaser);
+
+      expect(result.entries.find(page => page.id === holder.id)).toEqual({ id: holder.id, type: 'section', data: { teaser }, metadata: {}, path: '/c' });
+
+      expect(result.entries.map(page => page.path).sort()).toEqual(['/a', '/b', '/c']);
+      expect(result.entries.every(page => page.slots === undefined)).toBe(true);
+    });
+
+    test('a page without type counts as type default; the root page has the path /', () => {
+      expect(resolver.resolve({ pick: 'pages', type: 'default' }).entries).toEqual([
+        { id: root.id, type: 'default', data: {}, metadata: {}, path: '/' }
+      ]);
+    });
+  });
+
+  describe('comparison', () => {
+    test('orders numbers numerically, strings by code point, false before true, missing values last', () => {
+      expect(compareValues(2, 10)).toBeLessThan(0);
+      expect(compareValues('2026-02-01', '2026-10-01')).toBeLessThan(0);
+      expect(compareValues(false, true)).toBeLessThan(0);
+      expect(compareValues(undefined, 1)).toBeGreaterThan(0);
+      expect(compareValues(1, 'a')).toBeLessThan(0);
+    });
+
+    test('a filter value given as text matches a stored number or boolean', () => {
+      const candidates = [{ id: '1', data: { rank: 3, top: true } }, { id: '2', data: { rank: 12, top: false } }];
+
+      expect(ids(applySelection({ filter: [{ property: 'rank', equals: '12' }] }, candidates))).toEqual(['2']);
+      expect(ids(applySelection({ filter: [{ property: 'top', equals: 'true' }] }, candidates))).toEqual(['1']);
+      expect(ids(applySelection({ filter: [{ property: 'rank', from: '4' }] }, candidates))).toEqual(['2']);
+    });
+  });
+});

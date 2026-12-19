@@ -97,6 +97,17 @@ Selections pick independent items or pages. Projects differ in whether an entry 
 
 The filter language is deliberately small: comparison with a value, a set or a range, on properties of the items' data. A source with needs beyond that can still publish a manually composed list as references.
 
+### Selection format
+A selection is a JSON object: `{ "pick": "items" | "pages", "type", "filter", "order", "limit", "offset", "below" }`. A type definition declares that a property of its data holds one with `{ "$ref": "selection" }`; the server provides that schema, so a malformed selection is rejected with the same violations as any other data. Checks the schema cannot express follow: the picked type must be defined for its kind, a filter compares in exactly one way, and only page selections take `below`.
+
+A filter is `{ "property", "equals" }`, `{ "property", "in": [...] }` or `{ "property", "from", "to" }` with inclusive, optional bounds. `property` names a data property, nested ones with dots. On a property that holds a list, a filter holds if one of the values matches, which covers categories and tags. Values compare by type: numbers numerically, strings by code point, so ISO dates in time order. A filter value given as text, as in a query string, takes the type of the stored value.
+
+`order` is a list of `{ "property", "direction": "asc" | "desc" }`. Items without the property come last in either direction, and ties are broken by id, so the result is stable. Without `limit` a selection picks every match.
+
+A picked page carries `id`, `type`, `data`, `metadata` and `path`, the path built from the slugs below the root page.
+
+Alternative considered: a query language such as JSON Logic or a subset of SQL. Rejected because every additional operator has to be supported by every storage engine later, and lists on a website rarely need more.
+
 ### The page tree and slugs stay
 Language branches fit the existing tree: the English start page is a child of the root with slug `en`. Detail pages of records are pages with their own slug. No path property is introduced.
 
