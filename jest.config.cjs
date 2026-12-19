@@ -8,6 +8,9 @@ const baseConfig = {
   clearMocks: true,
   setupFilesAfterEnv: ['./tests/setup.js'],
   automock: false,
+  // Local scratch checkouts in tmp/ are not part of this project
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/tmp/'],
+  modulePathIgnorePatterns: ['<rootDir>/tmp/'],
   transform: {
     '^.+\\.jsx?$': 'babel-jest'
   },
