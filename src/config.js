@@ -21,9 +21,6 @@ export default {
     format: process.env.LOG_FORMAT || 'json',
   },
   
-  // Item types enum
-  itemTypes: ['dynamic', 'list', 'news', 'project', 'event'],
-  
   // Status values
   statusValues: ['Option1', 'Option2'],
 };

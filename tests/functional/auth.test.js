@@ -15,8 +15,8 @@ describe('Authentication Tests', () => {
   const testItem = {
     id: uuidv4(),
     name: 'Auth Test Item',
-    parent: uuidv4(),
-    type: 'dynamic'
+    type: 'dynamic',
+    data: { text: 'Auth test' }
   };
 
   test('POST /backend/pages - Should reject requests without API key', async () => {

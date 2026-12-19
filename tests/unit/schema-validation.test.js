@@ -4,6 +4,9 @@
 import { describe, test, expect, beforeEach, jest } from "@jest/globals";
 import PagesMiddleware from '../../src/middleware/pages.js';
 import ItemsMiddleware from '../../src/middleware/items.js';
+import { ContentStore } from '../../src/services/content/content-store.js';
+import { TypeRegistry } from '../../src/services/types/type-registry.js';
+import path from 'path';
 
 // Mock Express request and response
 const mockRequest = (body = {}, params = {}, method = 'POST') => ({
@@ -33,8 +36,9 @@ describe('Schema Validation Functions', () => {
   
   beforeEach(() => {
     mockNext.mockClear();
-    pagesMiddleware = new PagesMiddleware(mockLogger);
-    itemsMiddleware = new ItemsMiddleware(mockLogger, pagesMiddleware);
+    const contentStore = new ContentStore(TypeRegistry.fromDirectory(path.join(process.cwd(), 'templates/types')));
+    pagesMiddleware = new PagesMiddleware(mockLogger, contentStore);
+    itemsMiddleware = new ItemsMiddleware(mockLogger, contentStore);
   });
 
   describe('validatePage', () => {
@@ -88,80 +92,48 @@ describe('Schema Validation Functions', () => {
     });
   });
 
-  describe('validateItem', () => {
+  describe('item validation', () => {
+    const createItem = (body) => {
+      const res = mockResponse();
+      itemsMiddleware.createItem({ body, params: {} }, res);
+      return res;
+    };
+
     test('should pass validation with valid item data', () => {
-      const req = mockRequest({
+      const res = createItem({
         id: '123e4567-e89b-12d3-a456-426614174000',
         name: 'Valid Item Name',
-        description: 'This is a valid item description',
         type: 'list',
-        parent: '123e4567-e89b-12d3-a456-426614174001'
+        data: { layout: 'grid', columns: 3 }
       });
-      const res = mockResponse();
-      
-      // Mock page existence
-      pagesMiddleware.pages.set('123e4567-e89b-12d3-a456-426614174001', {
-        id: '123e4567-e89b-12d3-a456-426614174001'
-      });
-      
-      itemsMiddleware.validateItem(req, res, mockNext);
-      
-      expect(mockNext).toHaveBeenCalled();
-      expect(res.status).not.toHaveBeenCalled();
-      expect(res.json).not.toHaveBeenCalled();
+
+      expect(res.status).toHaveBeenCalledWith(201);
     });
 
     test('should fail validation with missing required fields', () => {
-      const req = mockRequest({
-        // Missing required fields
-        id: '123e4567-e89b-12d3-a456-426614174000'
-      });
-      const res = mockResponse();
-      
-      itemsMiddleware.validateItem(req, res, mockNext);
-      
-      expect(mockNext).not.toHaveBeenCalled();
+      const res = createItem({ id: '123e4567-e89b-12d3-a456-426614174000' });
+
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        error: expect.stringContaining('required')
+        violations: [{ location: '/type', message: 'type is required' }]
       }));
     });
 
-    test('should fail validation with invalid item type', () => {
-      const req = mockRequest({
-        id: '123e4567-e89b-12d3-a456-426614174000',
-        name: 'Valid Item Name',
-        description: 'This is a valid item description',
-        type: 'invalidType', // Invalid type
-        parent: '123e4567-e89b-12d3-a456-426614174001'
-      });
-      const res = mockResponse();
-      
-      itemsMiddleware.validateItem(req, res, mockNext);
-      
-      expect(mockNext).not.toHaveBeenCalled();
+    test('should fail validation with an undefined item type', () => {
+      const res = createItem({ id: '123e4567-e89b-12d3-a456-426614174000', type: 'invalidType' });
+
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        error: expect.stringContaining('type')
+        violations: [{ location: '/type', message: 'undefined item type "invalidType"' }]
       }));
     });
 
-    test('should fail validation with invalid parent ID', () => {
-      const req = mockRequest({
-        id: '123e4567-e89b-12d3-a456-426614174000',
-        name: 'Valid Item Name',
-        description: 'This is a valid item description',
-        type: 'list',
-        parent: 'invalid-uuid' // Invalid UUID
-      });
-      const res = mockResponse();
-      
-      itemsMiddleware.validateItem(req, res, mockNext);
-      
-      expect(mockNext).not.toHaveBeenCalled();
+    test('should fail validation with data that violates the schema of the type', () => {
+      const res = createItem({ id: '123e4567-e89b-12d3-a456-426614174000', type: 'list', data: { columns: 'three' } });
+
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        error: expect.stringContaining('Invalid UUID')
+        violations: [{ location: '/data/columns', message: 'must be integer' }]
       }));
     });
   });

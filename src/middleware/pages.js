@@ -5,11 +5,22 @@ import { Router } from 'express';
 import { isValidUUID } from './utils.js';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
+import { LocalePolicy } from '../services/content/locales.js';
+
+/** Kinds of page assets and the property that names where each is loaded from. */
+export const ASSET_KINDS = ['style', 'script'];
 
 class PagesMiddleware {
-  constructor(logger) {
+  /**
+   * @param {Object} logger
+   * @param {import('../services/content/content-store.js').ContentStore} [contentStore] - holds the page's slots
+   * @param {LocalePolicy} [localePolicy] - the locales pages of this site may have
+   */
+  constructor(logger, contentStore = null, localePolicy = new LocalePolicy()) {
     this.router = Router();
     this.logger = logger;
+    this.contentStore = contentStore;
+    this.localePolicy = localePolicy;
     this.pages = new Map();
     this.setupRoutes();
   }
@@ -112,13 +123,139 @@ class PagesMiddleware {
       return res.status(400).json({ error: 'Metadata keywords must be an array' });
     }
 
-    // Ensure items is an array if provided
-    if (page.items && !Array.isArray(page.items)) {
-      return res.status(400).json({ error: 'Items must be an array' });
+    // The items array is replaced by slots
+    if (page.items !== undefined) {
+      return res.status(400).json({ error: 'items is replaced by slots: the page states its items per slot' });
+    }
+
+    // Validate type, data, locale, assets and slots; every violation is reported
+    const violations = [...this.checkLocale(page), ...this.checkAssets(page)];
+    if (this.contentStore) {
+      const type = page.type === undefined ? 'default' : page.type;
+      const typeViolations = this.checkType(type, page.data);
+      violations.push(...typeViolations);
+      if (!typeViolations.some(v => v.location === '/type')) {
+        const result = this.contentStore.preparePageSlots({ id: page.id, type, slots: page.slots });
+        violations.push(...result.violations);
+        req.slotsPlan = result.plan;
+      }
+    } else if (page.slots !== undefined || page.type !== undefined || page.data !== undefined) {
+      return res.status(400).json({ error: 'type, data and slots are not supported without a content store' });
+    }
+    if (violations.length) {
+      this.logger.warn(`Invalid page ${page.id}: ${violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
+      return res.status(400).json({ error: 'Invalid page', violations });
     }
 
     next();
   };
+
+  /**
+   * Checks the page type and validates the page data against its schema.
+   */
+  checkType(type, data) {
+    if (typeof type !== 'string' || !this.contentStore.typeRegistry.has('page', type)) {
+      return [{ location: '/type', message: `undefined page type "${type}"` }];
+    }
+    return this.contentStore.typeRegistry.validate('page', type, data).violations.map(v => ({
+      location: `/data${v.location === '/' ? '' : v.location}`,
+      message: v.message
+    }));
+  }
+
+  /**
+   * Checks a given locale against the site's locales and stores it in its canonical spelling.
+   */
+  checkLocale(page) {
+    if (page.locale === undefined) {
+      return [];
+    }
+    const result = this.localePolicy.check(page.locale);
+    if (result.message) {
+      return [{ location: '/locale', message: result.message }];
+    }
+    page.locale = result.locale;
+    return [];
+  }
+
+  /**
+   * Checks the page assets: a list of { kind: style|script, src }.
+   */
+  checkAssets(page) {
+    if (page.assets === undefined) {
+      return [];
+    }
+    if (!Array.isArray(page.assets)) {
+      return [{ location: '/assets', message: 'assets must be a list' }];
+    }
+    const violations = [];
+    page.assets.forEach((asset, index) => {
+      const location = `/assets/${index}`;
+      if (!asset || typeof asset !== 'object' || Array.isArray(asset)) {
+        violations.push({ location, message: 'an asset must be an object with kind and src' });
+        return;
+      }
+      if (!ASSET_KINDS.includes(asset.kind)) {
+        violations.push({ location: `${location}/kind`, message: `kind must be one of: ${ASSET_KINDS.join(', ')}` });
+      }
+      if (typeof asset.src !== 'string' || asset.src === '') {
+        violations.push({ location: `${location}/src`, message: 'src must name where the asset is loaded from' });
+      }
+    });
+    return violations;
+  }
+
+  /**
+   * The locale of a page, or of its nearest ancestor that has one.
+   * @returns {string|undefined}
+   */
+  effectiveLocale(id) {
+    const seen = new Set();
+    let page = this.pages.get(id);
+    while (page && !seen.has(page.id)) {
+      if (page.locale !== undefined) {
+        return page.locale;
+      }
+      seen.add(page.id);
+      page = page.parent ? this.pages.get(page.parent) : undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Stores a page document; its slots are kept by the content store.
+   */
+  storePage(page, slotsPlan) {
+    const document = { ...page };
+    delete document.slots;
+    if (this.contentStore && slotsPlan) {
+      this.contentStore.applySlots('page', page.id, slotsPlan);
+    }
+    this.pages.set(page.id, document);
+  }
+
+  /**
+   * A page with its slot entries, or undefined.
+   */
+  getPageWithSlots(id) {
+    const page = this.pages.get(id);
+    if (!page || !this.contentStore) {
+      return page;
+    }
+    return { ...page, slots: this.contentStore.publicSlots('page', id) };
+  }
+
+  /**
+   * A page as it is delivered: with its slot entries and its effective locale.
+   */
+  getDeliveredPage(id) {
+    const page = this.getPageWithSlots(id);
+    if (!page) {
+      return page;
+    }
+    const locale = this.effectiveLocale(id);
+    return locale === undefined ? page : { ...page, locale };
+  }
 
   // Using validateIdMatch from validation.js module
 
@@ -141,7 +278,7 @@ class PagesMiddleware {
    * Get all pages
    */
   getAllPages(req, res) {
-    const pagesArray = Array.from(this.pages.values());
+    const pagesArray = Array.from(this.pages.keys()).map(id => this.getPageWithSlots(id));
     res.status(200).json(pagesArray);
   }
 
@@ -156,8 +293,7 @@ class PagesMiddleware {
       return res.status(404).json({ error: 'Page not found' });
     }
     
-    const page = this.pages.get(id);
-    res.status(200).json(page);
+    res.status(200).json(this.getPageWithSlots(id));
   }
 
   /**
@@ -165,7 +301,7 @@ class PagesMiddleware {
    */
   createPage(req, res) {
     const page = req.body;
-    this.pages.set(page.id, page);
+    this.storePage(page, req.slotsPlan);
     
     this.logger.info(`Created page with ID: ${page.id}`);
     res.status(201).json({ success: true, id: page.id });
@@ -183,7 +319,7 @@ class PagesMiddleware {
     }
     
     const page = req.body;
-    this.pages.set(id, page);
+    this.storePage(page, req.slotsPlan);
     
     this.logger.info(`Updated page with ID: ${id}`);
     res.status(200).json({ success: true });
@@ -202,15 +338,18 @@ class PagesMiddleware {
     
     const page = this.pages.get(id);
     
-    // Check if it's the root page with children
-    if (page.isRoot === true && this.hasChildren(id)) {
-      this.logger.warn(`Cannot delete root page with children: ${id}`);
-      return res.status(400).json({ 
-        error: 'Cannot delete the root page while it has child pages. Delete all child pages first.' 
+    // A page with child pages cannot be deleted
+    if (this.hasChildren(id)) {
+      this.logger.warn(`Cannot delete page with children: ${id}`);
+      return res.status(400).json({
+        error: `Cannot delete ${page.isRoot === true ? 'the root page' : 'a page'} while it has child pages. Delete all child pages first.`
       });
     }
     
     this.pages.delete(id);
+    if (this.contentStore) {
+      this.contentStore.removePage(id);
+    }
     
     this.logger.info(`Deleted page with ID: ${id}`);
     res.status(204).send();

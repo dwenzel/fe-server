@@ -46,7 +46,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = pagesMiddleware.getDataStore().get(id);
+    const page = pagesMiddleware.getDeliveredPage(id);
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -124,7 +124,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   pagesRouter.get('/api/v1/items/:id', (req, res) => {
     const id = req.params.id;
 
-    const item = itemsMiddleware.getDataStore().get(id);
+    const item = itemsMiddleware.getItem(id);
     if (!item) {
       logger.warn(`Item not found with ID: ${id}`);
 
@@ -175,7 +175,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
   // Route for items list
   pagesRouter.get('/api/v1/items', (req, res) => {
-    const itemsArray = Array.from(itemsMiddleware.getDataStore().values());
+    const itemsArray = itemsMiddleware.listItems();
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -248,7 +248,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = req.resolvedPage;
+    const page = pagesMiddleware.getDeliveredPage(req.resolvedPage.id) || req.resolvedPage;
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);

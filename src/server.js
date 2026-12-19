@@ -10,6 +10,10 @@ import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
 import templateConfig from './config/templates.js';
+import typesConfig from './config/types.js';
+import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
+import { ContentStore } from './services/content/content-store.js';
+import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
@@ -38,9 +42,34 @@ app.use(bodyParser.json());
 // Get API version from config
 const apiVersion = config.api.version;
 
+// Load the type definitions; the server does not start with an invalid set
+let typeRegistry;
+try {
+  typeRegistry = TypeRegistry.fromDirectory(typesConfig.directory);
+  logger.info(`Loaded ${typeRegistry.list().length} type definitions from ${typesConfig.directory}`);
+} catch (error) {
+  if (error instanceof TypeDefinitionError) {
+    error.problems.forEach(problem => logger.error(`Type definition ${problem.definition}: ${problem.message}`));
+  } else {
+    logger.error(`Failed to load type definitions: ${error.message}`, error);
+  }
+  process.exit(1);
+}
+
+// The locales of this site (LOCALES=de-DE,en-US); without them every well-formed locale is accepted
+let localePolicy;
+try {
+  localePolicy = LocalePolicy.fromList(process.env.LOCALES);
+  logger.info(localePolicy.allowed.length ? `Locales of this site: ${localePolicy.allowed.join(', ')}` : 'No locales configured; every well-formed locale is accepted');
+} catch (error) {
+  logger.error(`LOCALES: ${error instanceof LocaleConfigurationError ? error.message : error}`);
+  process.exit(1);
+}
+
 // Create API middleware instances
-let pagesMiddleware = new PagesMiddleware(logger);
-let itemsMiddleware = new ItemsMiddleware(logger, pagesMiddleware);
+let contentStore = new ContentStore(typeRegistry);
+let pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
+let itemsMiddleware = new ItemsMiddleware(logger, contentStore);
 
 // Create template renderer
 let templateRenderer = new TemplateRenderer(templateConfig, logger);
@@ -53,7 +82,7 @@ let pagesRouter;
 // Function to create/recreate routers with current middleware instances
 function setupRouters() {
   // Create our routers
-  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware);
+  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry);
   pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer);
 
   // Remove existing routes if app._router exists
@@ -102,8 +131,9 @@ try {
       logger.info(`Reset requested by: ${markerContent}`);
 
       // Recreate middleware instances
-      pagesMiddleware = new PagesMiddleware(logger);
-      itemsMiddleware = new ItemsMiddleware(logger, pagesMiddleware);
+      contentStore = new ContentStore(typeRegistry);
+      pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
+      itemsMiddleware = new ItemsMiddleware(logger, contentStore);
       templateRenderer = new TemplateRenderer(templateConfig, logger);
 
       // Reconfigure routers

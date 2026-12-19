@@ -19,7 +19,11 @@ paths:
         '201':
           description: Page created
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
   /api/v1/backend/pages/{id}:
@@ -44,13 +48,20 @@ paths:
         '200':
           description: Page updated
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
         '404':
           description: Page not found
     delete:
       summary: Delete a page
+      description: >-
+        Removes the page with every item embedded in it, at any depth. Independent items it
+        referred to stay stored.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -63,13 +74,18 @@ paths:
       responses:
         '204':
           description: Page deleted
+        '400':
+          description: The page has child pages
         '401':
           description: Unauthorized
         '404':
           description: Page not found
   /api/v1/backend/items:
     post:
-      summary: Create a new item
+      summary: Create or replace an independent item
+      description: >-
+        Items written here are independent: they are stored without a place and can be referenced
+        from any number of slots with { "ref": id }. Removing one removes every reference to it.
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -82,7 +98,11 @@ paths:
         '201':
           description: Item created
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
   /api/v1/backend/items/{id}:
@@ -107,11 +127,17 @@ paths:
         '200':
           description: Item updated
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
         '404':
           description: Item not found
+        '409':
+          description: The item is embedded in a page or item and can only be written or removed with it
     delete:
       summary: Delete an item
       security:
@@ -130,6 +156,8 @@ paths:
           description: Unauthorized
         '404':
           description: Item not found
+        '409':
+          description: The item is embedded in a page or item and can only be written or removed with it
   /api/v1/pages:
     get:
       summary: Get all pages (public)
@@ -216,6 +244,56 @@ paths:
                 $ref: '#/components/schemas/Item'
         '404':
           description: Item not found
+  /api/v1/types:
+    get:
+      summary: List type definitions (public)
+      description: >-
+        Lists the page and item type definitions the server holds. Definitions are provided with the
+        frontend's templates; there is no endpoint to create or change them.
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [page, item]
+      responses:
+        '200':
+          description: Type definitions without their schemas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TypeSummary'
+        '400':
+          description: Unknown kind
+  /api/v1/types/{kind}/{name}:
+    get:
+      summary: Get a type definition (public)
+      description: Returns a type definition including the JSON Schema of the type's own data.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [page, item]
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9-]*$'
+      responses:
+        '200':
+          description: Type definition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeDefinition'
+        '404':
+          description: Type definition not found
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -223,6 +301,42 @@ components:
       in: header
       name: X-Api-Key
   schemas:
+    TypeSummary:
+      type: object
+      required: [name, kind, base, slots, delivery, template]
+      properties:
+        name:
+          type: string
+          description: Name of the type, unique per kind.
+        kind:
+          type: string
+          enum: [page, item]
+        base:
+          type: string
+          nullable: true
+          description: Name of the type this one is derived from, or null.
+        slots:
+          type: object
+          description: One key per slot that can hold child items; the value holds options of the slot.
+          additionalProperties:
+            type: object
+        delivery:
+          type: string
+          enum: [template, data]
+          description: Rendered as part of its page, or provided to an application as data.
+        template:
+          type: string
+          nullable: true
+          description: Template that renders content of this type, or null.
+    TypeDefinition:
+      allOf:
+        - $ref: '#/components/schemas/TypeSummary'
+        - type: object
+          required: [schema]
+          properties:
+            schema:
+              type: object
+              description: JSON Schema for the type's own data. A derived type's content must also satisfy the schemas of its bases.
     Page:
       type: object
       required:
@@ -257,11 +371,41 @@ components:
           description: The ID of the parent page, if any. Not required for the root page.
         metadata:
           $ref: '#/components/schemas/Metadata'
-        items:
+        type:
+          type: string
+          default: default
+          description: Name of a page type definition (see /api/v1/types). An undefined type is rejected.
+        data:
+          type: object
+          description: The page's content, validated against the JSON Schema of its type.
+        locale:
+          type: string
+          example: en-US
+          pattern: '^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?$'
+          description: >-
+            Language with optional script and region, e.g. de, de-DE, es-419, zh-Hant-TW. Stored in
+            canonical spelling (de-de becomes de-DE). When the site is configured with locales, only
+            those are accepted. A page without a locale is delivered with the locale of its nearest
+            ancestor that has one.
+        assets:
           type: array
+          description: Styles and scripts this page loads in addition to those every page loads.
           items:
-            $ref: '#/components/schemas/Item'
-          description: The items associated with the page.
+            $ref: '#/components/schemas/PageAsset'
+        slots:
+          $ref: '#/components/schemas/Slots'
+    PageAsset:
+      type: object
+      required:
+        - kind
+        - src
+      properties:
+        kind:
+          type: string
+          enum: [style, script]
+        src:
+          type: string
+          description: Where the asset is loaded from.
     Metadata:
       type: object
       description: The metadata of the page.
@@ -280,38 +424,65 @@ components:
       type: object
       required:
         - id
-        - parent
         - type
       properties:
         id:
           type: string
           format: uuid
-          description: The item's ID.
+          description: >-
+            The item's ID, chosen by the source. A source without UUIDs derives them
+            deterministically, for example as UUID version 5.
         name:
           type: string
-          description: The item's name.
-        attributes:
-          type: object
-          additionalProperties:
-            oneOf:
-              - type: string
-              - type: integer
-              - type: string
-                enum: [Option1, Option2]
-          description: Item attributes, key-value pairs.
-        content:
-          type: string
-          description: The content of the item.
-        parent:
-          type: string
-          format: uuid
-          description: The ID of the parent page or item.
+          description: A label for editors and logs; not used for delivery.
         type:
           type: string
-          enum:
-            - dynamic
-            - list
-            - news
-            - project
-            - event
-          description: The type of the item.
+          description: Name of an item type definition (see /api/v1/types). An undefined type is rejected.
+        data:
+          type: object
+          description: >-
+            The item's content, validated against the JSON Schema of its type. Missing data is
+            validated as an empty object.
+        slots:
+          $ref: '#/components/schemas/Slots'
+    Slots:
+      type: object
+      description: >-
+        One ordered list per slot name the type defines. Each entry is an embedded item, given as a
+        complete item document and stored with its holder, or a reference to an independent item.
+      additionalProperties:
+        type: array
+        items:
+          $ref: '#/components/schemas/SlotEntry'
+    SlotEntry:
+      oneOf:
+        - $ref: '#/components/schemas/ItemReference'
+        - $ref: '#/components/schemas/Item'
+    ItemReference:
+      type: object
+      required:
+        - ref
+      additionalProperties: false
+      properties:
+        ref:
+          type: string
+          format: uuid
+          description: ID of an independent item, written through /api/v1/backend/items.
+    ValidationError:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        violations:
+          type: array
+          items:
+            type: object
+            required: [location, message]
+            properties:
+              location:
+                type: string
+                description: JSON Pointer into the submitted document.
+              message:
+                type: string

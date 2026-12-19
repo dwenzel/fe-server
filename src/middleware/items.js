@@ -1,75 +1,24 @@
 /**
  * Items API Middleware
+ *
+ * Items written here are independent: stored without a place, referenced from slots with { "ref": id }.
+ * Items embedded in a page or item are written with their holder and answer direct writes with 409.
  */
 import { Router } from 'express';
-import { isValidUUID, VALID_ITEM_TYPES, VALID_STATUS_VALUES } from './utils.js';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
 
 class ItemsMiddleware {
-  constructor(logger, pagesMiddleware) {
+  /**
+   * @param {Object} logger
+   * @param {import('../services/content/content-store.js').ContentStore} contentStore
+   */
+  constructor(logger, contentStore) {
     this.router = Router();
     this.logger = logger;
-    this.items = new Map();
-    this.pagesMiddleware = pagesMiddleware; // Reference to pages middleware for parent validation
+    this.contentStore = contentStore;
     this.setupRoutes();
   }
-
-  /**
-   * Validation middleware for Items
-   */
-  validateItem = (req, res, next) => {
-    const item = req.body;
-
-    // Check required fields
-    if (!item.id) {
-      return res.status(400).json({ error: 'Item ID is required' });
-    }
-
-    if (!item.parent) {
-      return res.status(400).json({ error: 'Parent ID is required' });
-    }
-
-    if (!item.type) {
-      return res.status(400).json({ error: 'Item type is required' });
-    }
-
-    // Validate UUID format
-    if (!isValidUUID(item.id)) {
-      return res.status(400).json({ error: 'Invalid UUID format for item ID' });
-    }
-
-    if (!isValidUUID(item.parent)) {
-      return res.status(400).json({ error: 'Invalid UUID format for parent ID' });
-    }
-
-    // Validate item type
-    if (!VALID_ITEM_TYPES.includes(item.type)) {
-      return res.status(400).json({ error: `Invalid item type. Must be one of: ${VALID_ITEM_TYPES.join(', ')}` });
-    }
-
-    // Validate attributes if provided
-    if (item.attributes && item.attributes.status) {
-      if (!VALID_STATUS_VALUES.includes(item.attributes.status)) {
-        return res.status(400).json({ error: `Invalid status. Must be one of: ${VALID_STATUS_VALUES.join(', ')}` });
-      }
-    }
-
-    // Validate parent exists (could be a page or another item)
-    const parentId = item.parent;
-    const parentIsPage = this.pagesMiddleware && this.pagesMiddleware.hasPage(parentId);
-    const parentIsItem = this.items.has(parentId);
-    
-    // We only perform this validation during creation, not update
-    if (req.method === 'POST' && !parentIsPage && !parentIsItem) {
-      this.logger.warn(`Parent not found with ID: ${parentId}`);
-      return res.status(400).json({ error: 'Parent ID does not reference an existing page or item' });
-    }
-
-    next();
-  };
-
-  // Using validateIdMatch from validation.js module
 
   /**
    * Setup API routes
@@ -78,34 +27,58 @@ class ItemsMiddleware {
     // Apply API key validation to all routes
     this.router.use(validateApiKey);
 
-    // Routes for Items
-    this.router.post('/', this.validateItem, this.createItem.bind(this));
-    this.router.put('/:id', this.validateItem, validateIdMatch, this.updateItem.bind(this));
+    this.router.post('/', this.createItem.bind(this));
+    this.router.put('/:id', validateIdMatch, this.updateItem.bind(this));
     this.router.delete('/:id', this.deleteItem.bind(this));
-    this.router.get('/:id', this.getItem.bind(this));
+    this.router.get('/:id', this.handleGetItem.bind(this));
     this.router.get('/', this.getAllItems.bind(this));
+  }
+
+  /**
+   * Answers a write to an embedded item.
+   */
+  conflict(res, id, holder) {
+    this.logger.warn(`Item ${id} is embedded in ${holder.kind} ${holder.id}`);
+    return res.status(409).json({
+      error: `Item ${id} is embedded in ${holder.kind} ${holder.id}; write or remove it with that ${holder.kind}`,
+      holder
+    });
+  }
+
+  /**
+   * Validates and stores an independent item. Returns false if a response has been sent.
+   */
+  writeItem(req, res) {
+    const result = this.contentStore.prepareIndependentItem(req.body);
+    if (result.conflict) {
+      this.conflict(res, req.body.id, result.conflict.holder);
+      return false;
+    }
+    if (result.violations.length) {
+      this.logger.warn(`Invalid item ${req.body && req.body.id}: ${result.violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
+      res.status(400).json({ error: 'Invalid item', violations: result.violations });
+      return false;
+    }
+    this.contentStore.applyIndependentItem(result.plan);
+    return true;
   }
 
   /**
    * Get all items
    */
   getAllItems(req, res) {
-    const itemsArray = Array.from(this.items.values());
-    res.status(200).json(itemsArray);
+    res.status(200).json(this.listItems());
   }
 
   /**
    * Get a specific item
    */
-  getItem(req, res) {
-    const id = req.params.id;
-    
-    if (!this.items.has(id)) {
-      this.logger.warn(`Item not found with ID: ${id}`);
+  handleGetItem(req, res) {
+    const item = this.getItem(req.params.id);
+    if (!item) {
+      this.logger.warn(`Item not found with ID: ${req.params.id}`);
       return res.status(404).json({ error: 'Item not found' });
     }
-    
-    const item = this.items.get(id);
     res.status(200).json(item);
   }
 
@@ -113,11 +86,11 @@ class ItemsMiddleware {
    * Handle item creation
    */
   createItem(req, res) {
-    const item = req.body;
-    this.items.set(item.id, item);
-    
-    this.logger.info(`Created item with ID: ${item.id}`);
-    res.status(201).json({ success: true, id: item.id });
+    if (!this.writeItem(req, res)) {
+      return;
+    }
+    this.logger.info(`Created item with ID: ${req.body.id}`);
+    res.status(201).json({ success: true, id: req.body.id });
   }
 
   /**
@@ -125,34 +98,50 @@ class ItemsMiddleware {
    */
   updateItem(req, res) {
     const id = req.params.id;
-    
-    if (!this.items.has(id)) {
+    const holder = this.contentStore.holderOf(id);
+    if (holder) {
+      return this.conflict(res, id, holder);
+    }
+    if (!this.contentStore.hasItem(id)) {
       this.logger.warn(`Item not found with ID: ${id}`);
       return res.status(404).json({ error: 'Item not found' });
     }
-    
-    const item = req.body;
-    this.items.set(id, item);
-    
+    if (!this.writeItem(req, res)) {
+      return;
+    }
     this.logger.info(`Updated item with ID: ${id}`);
     res.status(200).json({ success: true });
   }
 
   /**
-   * Handle item deletion
+   * Handle item deletion: removes the item, its embedded items and every reference to it.
    */
   deleteItem(req, res) {
     const id = req.params.id;
-    
-    if (!this.items.has(id)) {
+    const result = this.contentStore.removeIndependentItem(id);
+    if (result.conflict) {
+      return this.conflict(res, id, result.conflict.holder);
+    }
+    if (!result.removed) {
       this.logger.warn(`Item not found with ID: ${id}`);
       return res.status(404).json({ error: 'Item not found' });
     }
-    
-    this.items.delete(id);
-    
     this.logger.info(`Deleted item with ID: ${id}`);
     res.status(204).send();
+  }
+
+  /**
+   * An item with its slot entries, or null.
+   */
+  getItem(id) {
+    return this.contentStore.getItem(id);
+  }
+
+  /**
+   * All stored items, embedded and independent.
+   */
+  listItems() {
+    return this.contentStore.listItems();
   }
 
   /**
@@ -160,13 +149,6 @@ class ItemsMiddleware {
    */
   getRouter() {
     return this.router;
-  }
-
-  /**
-   * Get the data store (for testing)
-   */
-  getDataStore() {
-    return this.items;
   }
 }
 

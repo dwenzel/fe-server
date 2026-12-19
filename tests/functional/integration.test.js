@@ -15,31 +15,28 @@ describe('Integration Tests', () => {
       title: 'Integration Test Page',
       description: 'A page for integration testing',
       keywords: ['integration', 'test']
-    },
-    items: []
+    }
   };
 
   const items = [
     {
       id: uuidv4(),
       name: 'First Item',
-      parent: pageId,
-      type: 'dynamic',
-      content: '<p>First item content</p>'
+      type: 'list',
+      data: { layout: 'grid', text: '<p>First item content</p>' },
+      slots: { entries: [] } // Will refer to the nested item
     },
     {
       id: uuidv4(),
       name: 'Second Item',
-      parent: pageId,
-      type: 'list',
-      content: '<p>Second item content</p>'
+      type: 'dynamic',
+      data: { text: '<p>Second item content</p>' }
     },
     {
       id: uuidv4(),
       name: 'Nested Item',
-      parent: '', // Will be set to the first item's ID
       type: 'news',
-      content: '<p>Nested item content</p>'
+      data: { date: '2026-12-19', text: '<p>Nested item content</p>' }
     }
   ];
 
@@ -58,7 +55,7 @@ describe('Integration Tests', () => {
       .set('X-Api-Key', API_KEY);
   });
 
-  test('Create page and multiple items with parent-child relationships', async () => {
+  test('Create a page and independent items placed through slots and references', async () => {
     // 1. Create the page
     const pageResponse = await request(API_URL)
       .post('/api/v1/backend/pages')
@@ -67,31 +64,22 @@ describe('Integration Tests', () => {
 
     expect(pageResponse.status).toBe(201);
 
-    // 2. Create the first two items
-    for (let i = 0; i < 2; i++) {
+    // 2. Create the nested item first, then the item that refers to it, then the second item
+    items[0].slots.entries = [{ ref: items[2].id }];
+    for (const item of [items[2], items[0], items[1]]) {
       const response = await request(API_URL)
         .post('/api/v1/backend/items')
         .set('X-Api-Key', API_KEY)
-        .send(items[i]);
+        .send(item);
 
       expect(response.status).toBe(201);
     }
 
-    // 3. Create a nested item (item that has another item as parent)
-    items[2].parent = items[0].id; // Set the first item as parent
-
-    const nestedItemResponse = await request(API_URL)
-      .post('/api/v1/backend/items')
-      .set('X-Api-Key', API_KEY)
-      .send(items[2]);
-
-    expect(nestedItemResponse.status).toBe(201);
-
-    // 4. Update the page with multiple items
+    // 3. Update the page with references to the first two items
     const updatedPage = {
       ...page,
       name: 'Updated Integration Test Page',
-      items: [items[0], items[1]] // Add items to the page
+      slots: { main: [{ ref: items[0].id }, { ref: items[1].id }] }
     };
 
     const updatePageResponse = await request(API_URL)
@@ -100,6 +88,11 @@ describe('Integration Tests', () => {
       .send(updatedPage);
 
     expect(updatePageResponse.status).toBe(200);
+
+    const stored = await request(API_URL)
+      .get(`/api/v1/backend/pages/${pageId}`)
+      .set('X-Api-Key', API_KEY);
+    expect(stored.body.slots).toEqual({ main: [{ ref: items[0].id }, { ref: items[1].id }] });
   });
 
   test('Delete operations should fail with 404 after items are deleted', async () => {

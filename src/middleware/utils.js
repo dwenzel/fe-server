@@ -9,8 +9,5 @@ export const isValidUUID = (uuid) => {
   return uuidRegex.test(uuid);
 };
 
-// Valid item types enum from config
-export const VALID_ITEM_TYPES = config.itemTypes;
-
 // Valid attribute status values from config
 export const VALID_STATUS_VALUES = config.statusValues;

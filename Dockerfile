@@ -8,6 +8,7 @@ RUN npm install --production
 
 # Copy application files
 COPY src/ ./src/
+COPY templates/ ./templates/
 
 # Create logs directory
 RUN mkdir -p logs

@@ -65,6 +65,24 @@ Embedded items live and die with their parent, so a source never has to send del
 
 Alternative considered: all items independent, slots hold only references. Rejected because every text block of every page would need its own publishing step and its own explicit removal, and a lost removal would leave stale content.
 
+### Wire format of slots and references
+`slots` is an object with one array per slot name. An entry is either a complete item document, which embeds it, or `{ "ref": "<id>" }`, which refers to an independent item. An entry with `ref` carries no other property, so the two cannot be confused. Reading a page or item returns its slots as `{ "id": ... }` for embedded and `{ "ref": ... }` for referenced items; the items themselves are read by id. Delivery may later resolve them in place.
+
+A write that touches an embedded item directly, or embeds an item that is already held elsewhere, is answered with 409 and the holder `{ "kind", "id" }`, so the source can see where the item lives. Validation errors are answered with 400 and a list of `{ "location", "message" }`, where `location` is a JSON Pointer into the submitted document.
+
+Alternative considered: slots as an array of `{ "slot", "items" }`. Rejected because slot names are unique within a type, and an object makes that structural.
+
+### Page locale and assets
+A page's `locale` is a language (ISO 639, two or three letters), optionally a script (ISO 15924) and optionally a region (ISO 3166-1 alpha-2, or UN M.49 such as `419`): the subset of BCP 47 that HTML `lang` attributes use in practice. Extensions and private use subtags are refused. The region stays optional, so a site with one German version can use `de`; a site that distinguishes `de-DE` and `de-AT` states the region.
+
+The locale is stored in its canonical spelling (`de-de` becomes `de-DE`), so selections and comparisons do not depend on how a source spells it. Each site configures its locales (`LOCALES=de-DE,en-US`); a page with any other locale is refused, which also catches well-formed typos such as `de-ED`. The server does not start with an entry that is not a locale. Without the setting every well-formed locale is accepted, which suits development and tests.
+
+The stored page keeps the locale the source sent, in canonical spelling; the delivered page carries the effective locale, inherited from the nearest ancestor that has one.
+
+Alternative considered: requiring the region. Rejected because a site with one version per language gains nothing from it, and the list of locales per site already enforces it where a site wants it.
+
+An asset entry is `{ "kind": "style" | "script", "src": "<url>" }`. Further loading options, such as module scripts or media queries, can be added as optional properties later.
+
 ### Removing an independent item removes its references
 An editor who withdraws a news entry expects it to disappear wherever it was shown.
 
