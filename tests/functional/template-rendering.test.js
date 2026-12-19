@@ -10,21 +10,6 @@ import {
 import { retryRequest, setupTestPages, cleanupTestPages } from '../fixtures/test-helpers.js';
 import { resetServerState } from '../fixtures/reset-helper.js';
 
-// Helper function commented out for now as it's not being used
-// Can be uncommented when needed for HTML parsing tests
-/*
-const cheerioHelper = {
-  load: (html) => {
-    try {
-      return cheerio.load(html);
-    } catch (e) {
-      console.error('Failed to parse HTML:', e);
-      return null;
-    }
-  }
-};
-*/
-
 // Constants
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const API_KEY = process.env.API_KEY || 'test-api-key';
