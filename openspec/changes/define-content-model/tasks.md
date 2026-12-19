@@ -21,6 +21,7 @@
 
 - [x] 3.1 Add `type` (default `default`), `data`, `locale` with inheritance and `assets`, validated on write; verify with unit tests for each rejection in the delta spec
 - [x] 3.2 Refuse deletion of any page with child pages and remove the page's embedded items with it, leaving referenced independent items stored; verify with functional tests
+- [x] 3.3 Restrict `locale` to a language with optional script and region, store it in canonical spelling and accept only the locales configured for the site (`LOCALES`), refusing to start with an invalid entry; verify with unit tests for each rule and a functional test for the canonical spelling
 
 ## 4. Selections
 

@@ -13,6 +13,7 @@ import templateConfig from './config/templates.js';
 import typesConfig from './config/types.js';
 import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
 import { ContentStore } from './services/content/content-store.js';
+import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
@@ -55,9 +56,19 @@ try {
   process.exit(1);
 }
 
+// The locales of this site (LOCALES=de-DE,en-US); without them every well-formed locale is accepted
+let localePolicy;
+try {
+  localePolicy = LocalePolicy.fromList(process.env.LOCALES);
+  logger.info(localePolicy.allowed.length ? `Locales of this site: ${localePolicy.allowed.join(', ')}` : 'No locales configured; every well-formed locale is accepted');
+} catch (error) {
+  logger.error(`LOCALES: ${error instanceof LocaleConfigurationError ? error.message : error}`);
+  process.exit(1);
+}
+
 // Create API middleware instances
 let contentStore = new ContentStore(typeRegistry);
-let pagesMiddleware = new PagesMiddleware(logger, contentStore);
+let pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
 let itemsMiddleware = new ItemsMiddleware(logger, contentStore);
 
 // Create template renderer
@@ -121,7 +132,7 @@ try {
 
       // Recreate middleware instances
       contentStore = new ContentStore(typeRegistry);
-      pagesMiddleware = new PagesMiddleware(logger, contentStore);
+      pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
       itemsMiddleware = new ItemsMiddleware(logger, contentStore);
       templateRenderer = new TemplateRenderer(templateConfig, logger);
 

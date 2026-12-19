@@ -5,33 +5,22 @@ import { Router } from 'express';
 import { isValidUUID } from './utils.js';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
+import { LocalePolicy } from '../services/content/locales.js';
 
 /** Kinds of page assets and the property that names where each is loaded from. */
 export const ASSET_KINDS = ['style', 'script'];
-
-/**
- * Whether a value is a well-formed language tag (BCP 47), such as en or en-US.
- */
-export function isLanguageTag(value) {
-  if (typeof value !== 'string' || value === '') {
-    return false;
-  }
-  try {
-    return Intl.getCanonicalLocales(value).length === 1;
-  } catch {
-    return false;
-  }
-}
 
 class PagesMiddleware {
   /**
    * @param {Object} logger
    * @param {import('../services/content/content-store.js').ContentStore} [contentStore] - holds the page's slots
+   * @param {LocalePolicy} [localePolicy] - the locales pages of this site may have
    */
-  constructor(logger, contentStore = null) {
+  constructor(logger, contentStore = null, localePolicy = new LocalePolicy()) {
     this.router = Router();
     this.logger = logger;
     this.contentStore = contentStore;
+    this.localePolicy = localePolicy;
     this.pages = new Map();
     this.setupRoutes();
   }
@@ -175,13 +164,18 @@ class PagesMiddleware {
   }
 
   /**
-   * Checks that a given locale is a language tag.
+   * Checks a given locale against the site's locales and stores it in its canonical spelling.
    */
   checkLocale(page) {
-    if (page.locale === undefined || isLanguageTag(page.locale)) {
+    if (page.locale === undefined) {
       return [];
     }
-    return [{ location: '/locale', message: 'locale must be a language tag such as en or en-US' }];
+    const result = this.localePolicy.check(page.locale);
+    if (result.message) {
+      return [{ location: '/locale', message: result.message }];
+    }
+    page.locale = result.locale;
+    return [];
   }
 
   /**

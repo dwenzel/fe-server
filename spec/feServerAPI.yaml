@@ -381,9 +381,12 @@ components:
         locale:
           type: string
           example: en-US
+          pattern: '^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?$'
           description: >-
-            Language tag (BCP 47). A page without a locale is delivered with the locale of its
-            nearest ancestor that has one.
+            Language with optional script and region, e.g. de, de-DE, es-419, zh-Hant-TW. Stored in
+            canonical spelling (de-de becomes de-DE). When the site is configured with locales, only
+            those are accepted. A page without a locale is delivered with the locale of its nearest
+            ancestor that has one.
         assets:
           type: array
           description: Styles and scripts this page loads in addition to those every page loads.

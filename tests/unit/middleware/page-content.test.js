@@ -3,7 +3,8 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { describe, test, beforeEach, jest, expect } from '@jest/globals';
-import PagesMiddleware, { isLanguageTag } from '../../../src/middleware/pages.js';
+import PagesMiddleware from '../../../src/middleware/pages.js';
+import { LocalePolicy } from '../../../src/services/content/locales.js';
 import { ContentStore } from '../../../src/services/content/content-store.js';
 import { TypeRegistry } from '../../../src/services/types/type-registry.js';
 
@@ -119,15 +120,29 @@ describe('Page content', () => {
   });
 
   describe('locale', () => {
-    test.each(['en', 'en-US', 'de-CH', 'zh-Hant-TW'])('accepts the language tag %s', (locale) => {
-      expect(isLanguageTag(locale)).toBe(true);
+    test('stores the locale in its canonical spelling', () => {
+      const page = { id: uuidv4(), locale: 'de-de' };
+
+      expect(write(page).status).toHaveBeenCalledWith(201);
+      expect(pages.getPageWithSlots(page.id).locale).toBe('de-DE');
     });
 
-    test.each(['', 'en-', 'en_US', 'e', 42])('rejects %p', (locale) => {
+    test.each(['', 'english', 'en-', 'en_US', 42])('rejects %p', (locale) => {
       const res = write({ id: uuidv4(), locale });
 
       expect(res.status).toHaveBeenCalledWith(400);
-      expect(violationsOf(res)).toEqual([{ location: '/locale', message: 'locale must be a language tag such as en or en-US' }]);
+      expect(violationsOf(res)).toEqual([{
+        location: '/locale',
+        message: 'locale must be a language with an optional script and region, such as de, de-DE or zh-Hant-TW'
+      }]);
+    });
+
+    test('rejects a locale the site does not list', () => {
+      pages = new PagesMiddleware(mockLogger, store, LocalePolicy.fromList('de-DE,en-US'));
+
+      const res = write({ id: uuidv4(), locale: 'fr-FR' });
+
+      expect(violationsOf(res)).toEqual([{ location: '/locale', message: 'locale "fr-FR" is not one of the locales of this site: de-DE, en-US' }]);
     });
 
     test('a page without locale inherits the locale of its nearest ancestor that has one', () => {

@@ -29,7 +29,7 @@ The system SHALL accept `slots` on a page as defined for items in the `content-i
 - **THEN** the system responds with status 400 and stores neither the page nor any of its items
 
 ### Requirement: Page locale
-The system SHALL accept an optional `locale` on a page, given as a language tag. A page without a locale SHALL inherit the locale of its nearest ancestor that has one.
+The system SHALL accept an optional `locale` on a page, given as a language with an optional script and an optional region, such as `de`, `de-DE` or `zh-Hant-TW`, and SHALL store it in its canonical spelling. When the site is configured with a list of locales, the system SHALL accept only those. A page without a locale SHALL inherit the locale of its nearest ancestor that has one.
 
 #### Scenario: Language branch
 - **GIVEN** a page with slug `en` and locale `en-US` below the root
@@ -37,8 +37,17 @@ The system SHALL accept an optional `locale` on a page, given as a language tag.
 - **THEN** the effective locale of that page is `en-US`
 
 #### Scenario: Malformed locale
-- **WHEN** a client submits a page whose locale is not a language tag
+- **WHEN** a client submits a page whose locale is not a language with an optional script and region, such as `english` or `en_US`
 - **THEN** the system responds with status 400
+
+#### Scenario: Locale in another spelling
+- **WHEN** a client submits a page with locale `de-de`
+- **THEN** the system stores the locale as `de-DE`
+
+#### Scenario: Locale the site does not have
+- **GIVEN** a site configured with the locales `de-DE` and `en-US`
+- **WHEN** a client submits a page with locale `fr-FR` or `de`
+- **THEN** the system responds with status 400 and names the locales of the site
 
 ### Requirement: Page assets
 The system SHALL accept an optional list of `assets` on a page. Each entry SHALL state whether it is a style or a script and where it is loaded from. The list is in addition to the assets every page of the frontend loads.

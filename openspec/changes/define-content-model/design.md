@@ -73,7 +73,13 @@ A write that touches an embedded item directly, or embeds an item that is alread
 Alternative considered: slots as an array of `{ "slot", "items" }`. Rejected because slot names are unique within a type, and an object makes that structural.
 
 ### Page locale and assets
-A page's `locale` is checked as a well-formed BCP 47 language tag; whether the language exists is not checked. The stored page keeps what the source sent; the delivered page carries the effective locale, inherited from the nearest ancestor that has one.
+A page's `locale` is a language (ISO 639, two or three letters), optionally a script (ISO 15924) and optionally a region (ISO 3166-1 alpha-2, or UN M.49 such as `419`): the subset of BCP 47 that HTML `lang` attributes use in practice. Extensions and private use subtags are refused. The region stays optional, so a site with one German version can use `de`; a site that distinguishes `de-DE` and `de-AT` states the region.
+
+The locale is stored in its canonical spelling (`de-de` becomes `de-DE`), so selections and comparisons do not depend on how a source spells it. Each site configures its locales (`LOCALES=de-DE,en-US`); a page with any other locale is refused, which also catches well-formed typos such as `de-ED`. The server does not start with an entry that is not a locale. Without the setting every well-formed locale is accepted, which suits development and tests.
+
+The stored page keeps the locale the source sent, in canonical spelling; the delivered page carries the effective locale, inherited from the nearest ancestor that has one.
+
+Alternative considered: requiring the region. Rejected because a site with one version per language gains nothing from it, and the list of locales per site already enforces it where a site wants it.
 
 An asset entry is `{ "kind": "style" | "script", "src": "<url>" }`. Further loading options, such as module scripts or media queries, can be added as optional properties later.
 

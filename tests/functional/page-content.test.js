@@ -49,6 +49,12 @@ describe('Page content', () => {
     expect(response.body.violations.map(v => v.location)).toEqual(['/locale', '/assets/0/kind', '/type']);
   });
 
+  test('the locale is stored in its canonical spelling', async () => {
+    const page = await createPage({ id: uuidv4(), locale: 'en-gb' });
+
+    expect((await backend.get(`/pages/${page.id}`)).body.locale).toBe('en-GB');
+  });
+
   test('a page without locale is delivered with the locale of its nearest ancestor', async () => {
     const branch = await createPage({ id: uuidv4(), slug: 'en-branch', locale: 'en-US' });
     const child = await createPage({ id: uuidv4(), parent: branch.id, slug: 'child' });
