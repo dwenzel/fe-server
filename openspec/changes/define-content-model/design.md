@@ -108,6 +108,13 @@ A picked page carries `id`, `type`, `data`, `metadata` and `path`, the path buil
 
 Alternative considered: a query language such as JSON Logic or a subset of SQL. Rejected because every additional operator has to be supported by every storage engine later, and lists on a website rarely need more.
 
+### Public query
+`GET /api/v1/query/items` and `GET /api/v1/query/pages` take a selection as query parameters: `type`, `eq.<property>`, `in.<property>` (repeated), `from.<property>`, `to.<property>`, `order=-date,title`, `limit`, `offset` and, for pages, `below`. The response is `{ total, offset, limit, entries }`. An undefined type is answered with 404, a malformed query with 400 and the violations by parameter, including unknown parameters, so that a typo does not silently widen the result.
+
+The query has its own path instead of extending `GET /api/v1/items`, which keeps returning a plain list, and it cannot clash with reading an item by id. The limit defaults to 20 and is at most 100, so that a public endpoint cannot be asked for all content at once; selections in content have no such cap.
+
+Alternative considered: the selection as one JSON parameter. Rejected because query parameters can be written by hand, cached by URL and read in logs.
+
 ### The page tree and slugs stay
 Language branches fit the existing tree: the English start page is a child of the root with slug `en`. Detail pages of records are pages with their own slug. No path property is introduced.
 
