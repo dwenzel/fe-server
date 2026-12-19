@@ -33,8 +33,7 @@ export const rootPage = {
     status: 'Option1',
     author: 'Test Author', 
     category: 'Root Category'
-  },
-  items: []
+  }
 };
 
 export const aboutPage = {
@@ -53,8 +52,7 @@ export const aboutPage = {
     status: 'Option1',
     author: 'Test Author',
     category: 'Test Category'
-  },
-  items: []
+  }
 };
 
 export const teamPage = {
@@ -73,8 +71,7 @@ export const teamPage = {
     status: 'Option1',
     author: 'Team Author',
     category: 'Team Category'
-  },
-  items: []
+  }
 };
 
 export const productsPage = {
@@ -93,8 +90,7 @@ export const productsPage = {
     status: 'Option1',
     author: 'Products Author',
     category: 'Products Category'
-  },
-  items: []
+  }
 };
 
 export const productDetailPage = {
@@ -113,21 +109,16 @@ export const productDetailPage = {
     status: 'Option1',
     author: 'Product Author',
     category: 'Product Category'
-  },
-  items: []
+  }
 };
 
 export const testItem = {
   id: itemId,
   name: 'Test Template Item',
-  parent: aboutId,
   type: 'dynamic',
-  content: '<p>This is <strong>formatted</strong> content for template testing</p>',
-  attributes: {
-    position: 1,
-    visibility: 'Option1',
-    priority: 'high',
-    status: 'Option1'
+  data: {
+    text: '<p>This is <strong>formatted</strong> content for template testing</p>',
+    position: '1'
   }
 };
 
@@ -148,8 +139,7 @@ export const generalPage = {
     status: 'Option1',
     author: 'Test Author',
     category: 'General Category'
-  },
-  items: []
+  }
 };
 
 export const newsPage = {
@@ -168,20 +158,15 @@ export const newsPage = {
     status: 'Option1',
     author: 'News Author',
     category: 'News Category'
-  },
-  items: []
+  }
 };
 
 export const generalItem = {
   id: generalItemId,
   name: 'General Test Item',
-  parent: generalPageId,
-  type: 'dynamic', // Use valid enum value from the schema
-  content: '<p>This is a general test item</p>',
-  attributes: {
-    position: 1,
-    visibility: 'Option1',
-    priority: 'medium',
-    status: 'Option1'
+  type: 'dynamic',
+  data: {
+    text: '<p>This is a general test item</p>',
+    position: '1'
   }
 };

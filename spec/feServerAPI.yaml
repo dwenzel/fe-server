@@ -19,7 +19,11 @@ paths:
         '201':
           description: Page created
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
   /api/v1/backend/pages/{id}:
@@ -44,7 +48,11 @@ paths:
         '200':
           description: Page updated
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
         '404':
@@ -69,7 +77,10 @@ paths:
           description: Page not found
   /api/v1/backend/items:
     post:
-      summary: Create a new item
+      summary: Create or replace an independent item
+      description: >-
+        Items written here are independent: they are stored without a place and can be referenced
+        from any number of slots with { "ref": id }. Removing one removes every reference to it.
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -82,7 +93,11 @@ paths:
         '201':
           description: Item created
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
   /api/v1/backend/items/{id}:
@@ -107,11 +122,17 @@ paths:
         '200':
           description: Item updated
         '400':
-          description: Invalid input
+          description: Invalid input; every violation is listed with its location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
         '404':
           description: Item not found
+        '409':
+          description: The item is embedded in a page or item and can only be written or removed with it
     delete:
       summary: Delete an item
       security:
@@ -130,6 +151,8 @@ paths:
           description: Unauthorized
         '404':
           description: Item not found
+        '409':
+          description: The item is embedded in a page or item and can only be written or removed with it
   /api/v1/pages:
     get:
       summary: Get all pages (public)
@@ -343,11 +366,8 @@ components:
           description: The ID of the parent page, if any. Not required for the root page.
         metadata:
           $ref: '#/components/schemas/Metadata'
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Item'
-          description: The items associated with the page.
+        slots:
+          $ref: '#/components/schemas/Slots'
     Metadata:
       type: object
       description: The metadata of the page.
@@ -366,38 +386,65 @@ components:
       type: object
       required:
         - id
-        - parent
         - type
       properties:
         id:
           type: string
           format: uuid
-          description: The item's ID.
+          description: >-
+            The item's ID, chosen by the source. A source without UUIDs derives them
+            deterministically, for example as UUID version 5.
         name:
           type: string
-          description: The item's name.
-        attributes:
-          type: object
-          additionalProperties:
-            oneOf:
-              - type: string
-              - type: integer
-              - type: string
-                enum: [Option1, Option2]
-          description: Item attributes, key-value pairs.
-        content:
-          type: string
-          description: The content of the item.
-        parent:
-          type: string
-          format: uuid
-          description: The ID of the parent page or item.
+          description: A label for editors and logs; not used for delivery.
         type:
           type: string
-          enum:
-            - dynamic
-            - list
-            - news
-            - project
-            - event
-          description: The type of the item.
+          description: Name of an item type definition (see /api/v1/types). An undefined type is rejected.
+        data:
+          type: object
+          description: >-
+            The item's content, validated against the JSON Schema of its type. Missing data is
+            validated as an empty object.
+        slots:
+          $ref: '#/components/schemas/Slots'
+    Slots:
+      type: object
+      description: >-
+        One ordered list per slot name the type defines. Each entry is an embedded item, given as a
+        complete item document and stored with its holder, or a reference to an independent item.
+      additionalProperties:
+        type: array
+        items:
+          $ref: '#/components/schemas/SlotEntry'
+    SlotEntry:
+      oneOf:
+        - $ref: '#/components/schemas/ItemReference'
+        - $ref: '#/components/schemas/Item'
+    ItemReference:
+      type: object
+      required:
+        - ref
+      additionalProperties: false
+      properties:
+        ref:
+          type: string
+          format: uuid
+          description: ID of an independent item, written through /api/v1/backend/items.
+    ValidationError:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        violations:
+          type: array
+          items:
+            type: object
+            required: [location, message]
+            properties:
+              location:
+                type: string
+                description: JSON Pointer into the submitted document.
+              message:
+                type: string

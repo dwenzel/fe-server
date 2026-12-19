@@ -47,8 +47,7 @@ describe('Pages Middleware', () => {
       name: 'Test Page',
       metadata: {
         keywords: ['test']
-      },
-      items: []
+      }
     };
 
     const req = mockRequest(validPage);
@@ -190,10 +189,10 @@ describe('Pages Middleware', () => {
     expect(mockNext).not.toHaveBeenCalled();
   });
 
-  test('validatePage should reject page with non-array items', () => {
+  test('validatePage should reject the retired items array', () => {
     const invalidPage = {
       id: uuidv4(),
-      items: 'not-an-array'
+      items: []
     };
 
     const req = mockRequest(invalidPage);
@@ -201,7 +200,16 @@ describe('Pages Middleware', () => {
 
     pagesMiddleware.validatePage(req, res, mockNext);
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.json).toHaveBeenCalledWith({ error: 'Items must be an array' });
+    expect(res.json).toHaveBeenCalledWith({ error: 'items is replaced by slots: the page states its items per slot' });
+    expect(mockNext).not.toHaveBeenCalled();
+  });
+
+  test('validatePage should reject slots without a content store', () => {
+    const req = mockRequest({ id: uuidv4(), slots: { main: [] } });
+    const res = mockResponse();
+
+    pagesMiddleware.validatePage(req, res, mockNext);
+    expect(res.status).toHaveBeenCalledWith(400);
     expect(mockNext).not.toHaveBeenCalled();
   });
 

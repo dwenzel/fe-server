@@ -12,6 +12,7 @@ import config from './config.js';
 import templateConfig from './config/templates.js';
 import typesConfig from './config/types.js';
 import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
+import { ContentStore } from './services/content/content-store.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
@@ -55,8 +56,9 @@ try {
 }
 
 // Create API middleware instances
-let pagesMiddleware = new PagesMiddleware(logger);
-let itemsMiddleware = new ItemsMiddleware(logger, pagesMiddleware);
+let contentStore = new ContentStore(typeRegistry);
+let pagesMiddleware = new PagesMiddleware(logger, contentStore);
+let itemsMiddleware = new ItemsMiddleware(logger, contentStore);
 
 // Create template renderer
 let templateRenderer = new TemplateRenderer(templateConfig, logger);
@@ -118,8 +120,9 @@ try {
       logger.info(`Reset requested by: ${markerContent}`);
 
       // Recreate middleware instances
-      pagesMiddleware = new PagesMiddleware(logger);
-      itemsMiddleware = new ItemsMiddleware(logger, pagesMiddleware);
+      contentStore = new ContentStore(typeRegistry);
+      pagesMiddleware = new PagesMiddleware(logger, contentStore);
+      itemsMiddleware = new ItemsMiddleware(logger, contentStore);
       templateRenderer = new TemplateRenderer(templateConfig, logger);
 
       // Reconfigure routers

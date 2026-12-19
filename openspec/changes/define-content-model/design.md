@@ -65,6 +65,13 @@ Embedded items live and die with their parent, so a source never has to send del
 
 Alternative considered: all items independent, slots hold only references. Rejected because every text block of every page would need its own publishing step and its own explicit removal, and a lost removal would leave stale content.
 
+### Wire format of slots and references
+`slots` is an object with one array per slot name. An entry is either a complete item document, which embeds it, or `{ "ref": "<id>" }`, which refers to an independent item. An entry with `ref` carries no other property, so the two cannot be confused. Reading a page or item returns its slots as `{ "id": ... }` for embedded and `{ "ref": ... }` for referenced items; the items themselves are read by id. Delivery may later resolve them in place.
+
+A write that touches an embedded item directly, or embeds an item that is already held elsewhere, is answered with 409 and the holder `{ "kind", "id" }`, so the source can see where the item lives. Validation errors are answered with 400 and a list of `{ "location", "message" }`, where `location` is a JSON Pointer into the submitted document.
+
+Alternative considered: slots as an array of `{ "slot", "items" }`. Rejected because slot names are unique within a type, and an object makes that structural.
+
 ### Removing an independent item removes its references
 An editor who withdraws a news entry expects it to disappear wherever it was shown.
 

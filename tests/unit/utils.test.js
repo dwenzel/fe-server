@@ -1,7 +1,7 @@
 /**
  * Unit tests for utility functions
  */
-import { isValidUUID, VALID_ITEM_TYPES, VALID_STATUS_VALUES } from '../../src/middleware/utils.js';
+import { isValidUUID, VALID_STATUS_VALUES } from '../../src/middleware/utils.js';
 import { describe, test, expect } from "@jest/globals";
 import { v4 as uuidv4 } from 'uuid';
 
@@ -26,16 +26,6 @@ describe('Utility Functions', () => {
       invalidUUIDs.forEach(uuid => {
         expect(isValidUUID(uuid)).toBe(false);
       });
-    });
-  });
-
-  describe('VALID_ITEM_TYPES', () => {
-    test('should contain the expected values', () => {
-      expect(VALID_ITEM_TYPES).toContain('dynamic');
-      expect(VALID_ITEM_TYPES).toContain('list');
-      expect(VALID_ITEM_TYPES).toContain('news');
-      expect(VALID_ITEM_TYPES).toContain('project');
-      expect(VALID_ITEM_TYPES).toContain('event');
     });
   });
 

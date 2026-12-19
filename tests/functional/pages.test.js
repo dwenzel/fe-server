@@ -24,8 +24,7 @@ describe('Pages API (old)', () => {
       description: 'A test page',
       robots: 'index,follow',
       keywords: ['test', 'page']
-    },
-    items: [] // Empty items array
+    }
   };
 
   const updatedPage = {

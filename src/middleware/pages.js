@@ -7,9 +7,14 @@ import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
 
 class PagesMiddleware {
-  constructor(logger) {
+  /**
+   * @param {Object} logger
+   * @param {import('../services/content/content-store.js').ContentStore} [contentStore] - holds the page's slots
+   */
+  constructor(logger, contentStore = null) {
     this.router = Router();
     this.logger = logger;
+    this.contentStore = contentStore;
     this.pages = new Map();
     this.setupRoutes();
   }
@@ -112,13 +117,48 @@ class PagesMiddleware {
       return res.status(400).json({ error: 'Metadata keywords must be an array' });
     }
 
-    // Ensure items is an array if provided
-    if (page.items && !Array.isArray(page.items)) {
-      return res.status(400).json({ error: 'Items must be an array' });
+    // The items array is replaced by slots
+    if (page.items !== undefined) {
+      return res.status(400).json({ error: 'items is replaced by slots: the page states its items per slot' });
+    }
+
+    // Validate the slots and their embedded items against the type definitions
+    if (this.contentStore) {
+      const result = this.contentStore.preparePageSlots({ id: page.id, type: page.type || 'default', slots: page.slots });
+      if (result.violations.length) {
+        this.logger.warn(`Invalid page ${page.id}: ${result.violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
+        return res.status(400).json({ error: 'Invalid page', violations: result.violations });
+      }
+      req.slotsPlan = result.plan;
+    } else if (page.slots !== undefined) {
+      return res.status(400).json({ error: 'slots are not supported without a content store' });
     }
 
     next();
   };
+
+  /**
+   * Stores a page document; its slots are kept by the content store.
+   */
+  storePage(page, slotsPlan) {
+    const document = { ...page };
+    delete document.slots;
+    if (this.contentStore && slotsPlan) {
+      this.contentStore.applySlots('page', page.id, slotsPlan);
+    }
+    this.pages.set(page.id, document);
+  }
+
+  /**
+   * A page with its slot entries, or undefined.
+   */
+  getPageWithSlots(id) {
+    const page = this.pages.get(id);
+    if (!page || !this.contentStore) {
+      return page;
+    }
+    return { ...page, slots: this.contentStore.publicSlots('page', id) };
+  }
 
   // Using validateIdMatch from validation.js module
 
@@ -141,7 +181,7 @@ class PagesMiddleware {
    * Get all pages
    */
   getAllPages(req, res) {
-    const pagesArray = Array.from(this.pages.values());
+    const pagesArray = Array.from(this.pages.keys()).map(id => this.getPageWithSlots(id));
     res.status(200).json(pagesArray);
   }
 
@@ -156,8 +196,7 @@ class PagesMiddleware {
       return res.status(404).json({ error: 'Page not found' });
     }
     
-    const page = this.pages.get(id);
-    res.status(200).json(page);
+    res.status(200).json(this.getPageWithSlots(id));
   }
 
   /**
@@ -165,7 +204,7 @@ class PagesMiddleware {
    */
   createPage(req, res) {
     const page = req.body;
-    this.pages.set(page.id, page);
+    this.storePage(page, req.slotsPlan);
     
     this.logger.info(`Created page with ID: ${page.id}`);
     res.status(201).json({ success: true, id: page.id });
@@ -183,7 +222,7 @@ class PagesMiddleware {
     }
     
     const page = req.body;
-    this.pages.set(id, page);
+    this.storePage(page, req.slotsPlan);
     
     this.logger.info(`Updated page with ID: ${id}`);
     res.status(200).json({ success: true });
@@ -211,6 +250,9 @@ class PagesMiddleware {
     }
     
     this.pages.delete(id);
+    if (this.contentStore) {
+      this.contentStore.removePage(id);
+    }
     
     this.logger.info(`Deleted page with ID: ${id}`);
     res.status(204).send();

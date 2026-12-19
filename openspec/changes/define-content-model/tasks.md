@@ -10,12 +10,12 @@
 
 ## 2. Items and slots
 
-- [ ] 2.1 Replace the fixed type list and the status check with validation against the registry, returning every violation with its location, and drop `parent`; verify with unit tests for unknown type, missing required property and valid nested data
-- [ ] 2.2 Accept `slots` on pages and items with embedded items and references, validated against the slot names of the type and recursively against the types of the embedded items; verify with unit tests for two columns, an undefined slot and an invalid embedded item
-- [ ] 2.3 Store embedded items with their parent, replace and remove them with it, keep them readable by id and answer direct writes with status 409; verify with functional tests for each scenario in the delta spec
-- [ ] 2.4 Treat items written through the item endpoints as independent, check that references resolve to independent items, and reject cycles; verify with unit tests and a functional test with one item referenced from two pages
-- [ ] 2.5 Remove references when an independent item is removed; verify with a functional test that reads the referring page afterwards
-- [ ] 2.6 Update `Item` and `Page` in `spec/feServerAPI.yaml`, the fixtures and the existing item tests to `data` and `slots`; verify with `npm run test:unit`, the functional item tests and the OpenAPI conformance test
+- [x] 2.1 Replace the fixed type list and the status check with validation against the registry, returning every violation with its location, and drop `parent`; verify with unit tests for unknown type, missing required property and valid nested data
+- [x] 2.2 Accept `slots` on pages and items with embedded items and references, validated against the slot names of the type and recursively against the types of the embedded items; verify with unit tests for two columns, an undefined slot and an invalid embedded item
+- [x] 2.3 Store embedded items with their parent, replace and remove them with it, keep them readable by id and answer direct writes with status 409; verify with functional tests for each scenario in the delta spec
+- [x] 2.4 Treat items written through the item endpoints as independent, check that references resolve to independent items, and reject cycles; verify with unit tests and a functional test with one item referenced from two pages
+- [x] 2.5 Remove references when an independent item is removed; verify with a functional test that reads the referring page afterwards
+- [x] 2.6 Update `Item` and `Page` in `spec/feServerAPI.yaml`, the fixtures and the existing item tests to `data` and `slots`; verify with `npm run test:unit`, the functional item tests and the OpenAPI conformance test
 
 ## 3. Pages
 

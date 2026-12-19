@@ -9,5 +9,8 @@
       }
     }
   },
+  "slots": {
+    "main": {}
+  },
   "template": "pages/list"
 }

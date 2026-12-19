@@ -26,9 +26,8 @@ describe('API Public Endpoints', () => {
   const testItem = {
     id: itemId,
     name: 'Test API Item',
-    parent: pageId,
     type: 'dynamic',
-    content: '<p>This is test content for public API</p>'
+    data: { text: '<p>This is test content for public API</p>' }
   };
 
   // Setup: Create test page and item using authenticated API
@@ -144,7 +143,7 @@ describe('API Public Endpoints', () => {
       const foundItem = response.body.find(item => item.id === itemId);
       expect(foundItem).toBeDefined();
       expect(foundItem.name).toBe('Test API Item');
-      expect(foundItem.parent).toBe(pageId);
+      expect(foundItem.data).toEqual({ text: '<p>This is test content for public API</p>' });
     });
 
     test('GET /api/v1/items/{id} - Should return a specific item', async () => {

@@ -153,47 +153,20 @@ describe('OpenAPI Specification Tests', () => {
   });
 
   describe('Item Schema Conformance', () => {
-    test('POST /backend/items should conform to Item schema', async () => {
-      if (!validPageId) {
-        validPageId = uuidv4();
-        // Create a page first
-        await request(API_URL)
-          .post('/api/v1/backend/pages')
-          .set('X-Api-Key', API_KEY)
-          .send({ id: validPageId, name: 'Parent Page' });
-      }
+    const validateItem = (item) => ajv.validate({ $ref: 'OpenAPI#/components/schemas/Item' }, item);
 
+    test('POST /backend/items should conform to Item schema', async () => {
+      const embedded = { id: uuidv4(), type: 'dynamic', data: { text: 'Embedded entry' } };
       const validItem = {
         id: uuidv4(),
         name: 'Test Item',
-        parent: validPageId,
         type: 'list',
-        attributes: {
-          status: 'Option1',
-          order: 1
-        },
-        content: 'Test item content'
+        data: { layout: 'grid', columns: 2 },
+        slots: { entries: [embedded] }
       };
 
-      // Direct validation without references
-      const isValid = ajv.validate({
-        type: 'object',
-        required: ['id', 'parent', 'type'],
-        properties: {
-          id: { type: 'string', format: 'uuid' },
-          name: { type: 'string' },
-          parent: { type: 'string', format: 'uuid' },
-          type: { 
-            type: 'string', 
-            enum: ['dynamic', 'list', 'news', 'project', 'event']
-          },
-          attributes: { type: 'object' },
-          content: { type: 'string' }
-        }
-      }, validItem);
-      expect(isValid).toBe(true);
+      expect(validateItem(validItem)).toBe(true);
 
-      // Test API with valid item
       const response = await request(API_URL)
         .post('/api/v1/backend/items')
         .set('X-Api-Key', API_KEY)
@@ -204,64 +177,45 @@ describe('OpenAPI Specification Tests', () => {
     });
 
     test('PUT /backend/items/{id} should conform to Item schema', async () => {
-      if (!validItemId || !validPageId) {
+      if (!validItemId) {
         validItemId = uuidv4();
-        validPageId = uuidv4();
-        
-        // Create a page and item first
-        await request(API_URL)
-          .post('/api/v1/backend/pages')
-          .set('X-Api-Key', API_KEY)
-          .send({ id: validPageId, name: 'Parent Page' });
-          
         await request(API_URL)
           .post('/api/v1/backend/items')
           .set('X-Api-Key', API_KEY)
-          .send({ 
-            id: validItemId, 
-            name: 'Initial Item', 
-            parent: validPageId,
-            type: 'dynamic' 
-          });
+          .send({ id: validItemId, name: 'Initial Item', type: 'list' });
       }
+      const other = uuidv4();
+      await request(API_URL)
+        .post('/api/v1/backend/items')
+        .set('X-Api-Key', API_KEY)
+        .send({ id: other, type: 'news', data: { date: '2026-12-19' } });
 
       const updatedItem = {
         id: validItemId,
         name: 'Updated Test Item',
-        parent: validPageId,
-        type: 'news',
-        attributes: {
-          status: 'Option2',
-          order: 2
-        },
-        content: 'Updated test item content'
+        type: 'list',
+        data: { layout: 'list' },
+        slots: { entries: [{ ref: other }] }
       };
 
-      // Direct validation without references
-      const isValid = ajv.validate({
-        type: 'object',
-        required: ['id', 'parent', 'type'],
-        properties: {
-          id: { type: 'string', format: 'uuid' },
-          name: { type: 'string' },
-          parent: { type: 'string', format: 'uuid' },
-          type: { 
-            type: 'string', 
-            enum: ['dynamic', 'list', 'news', 'project', 'event']
-          },
-          attributes: { type: 'object' },
-          content: { type: 'string' }
-        }
-      }, updatedItem);
-      expect(isValid).toBe(true);
+      expect(validateItem(updatedItem)).toBe(true);
 
-      // Test API with valid updated item
       const response = await request(API_URL)
         .put(`/api/v1/backend/items/${validItemId}`)
         .set('X-Api-Key', API_KEY)
         .send(updatedItem);
 
       expect(response.status).toBe(200);
+    });
+
+    test('a validation error should conform to ValidationError', async () => {
+      const response = await request(API_URL)
+        .post('/api/v1/backend/items')
+        .set('X-Api-Key', API_KEY)
+        .send({ id: uuidv4(), type: 'list', data: { columns: 'three' } });
+
+      expect(response.status).toBe(400);
+      expect(ajv.validate({ $ref: 'OpenAPI#/components/schemas/ValidationError' }, response.body)).toBe(true);
     });
   });
 
@@ -279,7 +233,6 @@ describe('OpenAPI Specification Tests', () => {
         .send({ 
           id: uuidv4(), 
           name: 'Test Item',
-          parent: uuidv4(),
           type: 'dynamic'
         });
 
@@ -298,7 +251,7 @@ describe('OpenAPI Specification Tests', () => {
       
       // Check all defined properties exist
       const expectedProperties = [
-        'id', 'name', 'attributes', 'parent', 'metadata', 'items'
+        'id', 'name', 'attributes', 'parent', 'metadata', 'slots'
       ];
       
       for (const prop of expectedProperties) {
@@ -307,25 +260,16 @@ describe('OpenAPI Specification Tests', () => {
     });
 
     test('Item schema should define all required properties', () => {
-      const requiredProperties = ['id', 'parent', 'type'];
-      
-      expect(itemSchema.required).toBeDefined();
-      for (const prop of requiredProperties) {
-        expect(itemSchema.required).toContain(prop);
-      }
-      
-      // Check all defined properties exist
-      const expectedProperties = [
-        'id', 'name', 'attributes', 'content', 'parent', 'type'
-      ];
-      
-      for (const prop of expectedProperties) {
+      expect(itemSchema.required).toEqual(['id', 'type']);
+
+      for (const prop of ['id', 'name', 'type', 'data', 'slots']) {
         expect(itemSchema.properties[prop]).toBeDefined();
       }
-      
-      // Check enum values for type
-      const expectedTypes = ['dynamic', 'list', 'news', 'project', 'event'];
-      expect(itemSchema.properties.type.enum).toEqual(expectedTypes);
+      for (const prop of ['parent', 'attributes', 'content']) {
+        expect(itemSchema.properties[prop]).toBeUndefined();
+      }
+      // Item types are defined by type definitions, not by an enum
+      expect(itemSchema.properties.type.enum).toBeUndefined();
     });
   });
 });

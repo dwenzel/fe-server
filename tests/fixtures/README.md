@@ -14,13 +14,13 @@ Contains sample page objects with the following structure:
 - `parent`: (Optional) Parent page UUID
 
 ### items.json
-Contains sample item objects with the following structure:
+Contains sample independent items with the following structure:
 - `id`: UUID for the item
-- `parent`: UUID of the parent page or item
-- `type`: Item type (dynamic, list, news, project, event)
-- `name`: Display name of the item
-- `attributes`: Object containing item attributes
-- `content`: Content text for the item
+- `type`: Name of an item type definition in `templates/types/`
+- `name`: Label of the item
+- `data`: Content of the item, valid against the schema of its type
+
+Items are placed on pages through the page's `slots`, either embedded or as a reference `{ "ref": id }`.
 
 ## Usage
 
