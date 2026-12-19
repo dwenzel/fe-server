@@ -1,0 +1,35 @@
+# Tasks
+
+## 1. Template sets
+
+- [ ] 1.1 Define the manifest format and load a set from a configured directory, optionally assembled from a bundle directory and a description directory; verify with unit tests for a complete set and for each missing manifest entry
+- [ ] 1.2 Index templates by handle and reject duplicate handles; verify with unit tests including a template in a nested directory
+- [ ] 1.3 Validate a set (types, templates named by types, compilation) and report all problems together; verify with unit tests for each failure in the delta spec
+- [ ] 1.4 Activate at start with fallback to the default set, and on an authenticated request with atomic swap; document the endpoint in `spec/feServerAPI.yaml`; verify with functional tests for successful and failed activation
+- [ ] 1.5 Report name and version of the active set on the version endpoint; verify with a functional test
+- [ ] 1.6 Produce the compatibility report on activation; verify with a unit test using a set whose schema gained a required property
+- [ ] 1.7 Turn `templates/` into the default set with manifest and type definitions, keeping the Pug and Mustache templates in place; verify that the existing rendering tests pass against it
+
+## 2. Rendering
+
+- [ ] 2.1 Add `handlebars-layouts` and register layout helpers; verify with a unit test for an extended layout with a supplied and a defaulted block
+- [ ] 2.2 Implement the `render` helper with default-from-root, empty fallback, merge and variant suffix; verify with unit tests for each scenario in the delta spec
+- [ ] 2.3 Inject shared data into every render with explicit values taking precedence; verify with a unit test three levels deep
+- [ ] 2.4 Render the item tree leaves first and apply slot bindings (markup and list); verify with unit tests for page content, columns and an empty slot
+- [ ] 2.5 Hand the items picked by a selection to the template as a list of id, type and data; verify with a unit test for a filled and an empty selection
+- [ ] 2.6 Select templates by type definition, skip items with delivery mode `data` and ignore `template` on content, leaving the `engine` parameter as it is; verify with unit tests, update the functional tests that used content-chosen templates, and check that the existing `engine` tests still pass
+- [ ] 2.7 Render the shell with metadata, effective locale, set assets and page assets; verify with a functional test that checks language, title, and the loaded styles and scripts
+- [ ] 2.8 Answer a failed render with status 500 in the negotiated format; verify with a functional test using a type whose template refers to an unknown handle
+
+## 3. Static files
+
+- [ ] 3.1 Serve the static files of the active set under its public path, ahead of page resolution; verify with functional tests for an existing and a missing file
+
+## 4. Example set and use by a project
+
+- [ ] 4.1 Write a neutral example set under `tests/fixtures/` with templates in nested directories, a base layout, a page type, a text item type, a two-column container type using both kinds of slot binding, and a list type with a selection; verify with a functional test that publishes a page using all of them and checks the markup
+- [ ] 4.2 Make the set location configurable by environment variable and describe in the README how a project runs a released server with its own set; verify by starting the server with the example set copied to a directory outside the repository
+
+## 5. Integration
+
+- [ ] 5.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass

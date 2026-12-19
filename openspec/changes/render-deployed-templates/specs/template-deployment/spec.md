@@ -1,0 +1,88 @@
+# Spec Delta
+
+## Purpose
+
+A template set is what a frontend project deploys to a server instance: templates, the type definitions that describe the data they need, static files, and a manifest. Deploying a set does not involve the content source.
+
+## ADDED Requirements
+
+### Requirement: Template set
+The system SHALL render with exactly one active template set. A set SHALL consist of a manifest, templates, type definitions and static files. The manifest SHALL state the set's name, its version, its default template language, the public path of its static files, the styles and scripts every page loads, the shell template, and the names of shared data.
+
+#### Scenario: Set with all parts
+- **WHEN** a set with a complete manifest, templates, type definitions and static files is activated
+- **THEN** the system renders pages with its templates and validates content against its type definitions
+
+#### Scenario: Manifest incomplete
+- **WHEN** a set's manifest lacks the name, the version or the template language
+- **THEN** the system does not activate the set and reports the missing entries
+
+### Requirement: A project supplies its set by configuration
+The system SHALL take the location of the template set from its configuration, so that a project can run an unmodified release of the server with its own set.
+
+#### Scenario: Set outside the server's source tree
+- **GIVEN** a released server and a template set in a directory outside it
+- **WHEN** the server is started with that directory configured as set location
+- **THEN** the set is validated and activated without any change to the server's files
+
+### Requirement: Deployment without the content source
+The system SHALL take a template set from a location on the instance that the frontend's deployment writes to. Activating a set SHALL NOT require a change to, or a deployment of, the content source.
+
+#### Scenario: New frontend version
+- **GIVEN** content has been published
+- **WHEN** a new version of the template set is deployed and activated
+- **THEN** the published content is rendered with the new templates without being published again
+
+### Requirement: Validation before activation
+The system SHALL validate a set before activating it: the type definitions form a valid set, every type with delivery mode `template` names a template that exists, every template handle is unique within the set, and every template compiles. All problems found SHALL be reported together.
+
+#### Scenario: Type names a missing template
+- **WHEN** a set contains a type definition whose template does not exist in the set
+- **THEN** the system does not activate the set and names the type and the missing template
+
+#### Scenario: Duplicate handle
+- **WHEN** two templates of a set have the same handle
+- **THEN** the system does not activate the set and names both files
+
+#### Scenario: Template with a syntax error
+- **WHEN** a template of the set does not compile
+- **THEN** the system does not activate the set and reports the template and the error
+
+### Requirement: Activation
+The system SHALL activate a set when the server starts and on an authenticated activation request. A request in progress SHALL be answered entirely with the set that was active when it began. If validation fails, the previously active set SHALL stay active.
+
+#### Scenario: Activation while serving
+- **WHEN** a set is activated while requests are being served
+- **THEN** every response is rendered entirely with either the old or the new set
+
+#### Scenario: Failed activation
+- **GIVEN** a set is active
+- **WHEN** activation of another set fails validation
+- **THEN** the system keeps rendering with the active set and reports the problems to the caller
+
+#### Scenario: No valid set at start
+- **WHEN** the server starts and the configured set fails validation
+- **THEN** the system activates the default set shipped with the server and logs the problems
+
+### Requirement: Active set is identifiable
+The system SHALL report the name and version of the active set on the public version endpoint.
+
+#### Scenario: Source checks the frontend version
+- **WHEN** a client requests the version endpoint
+- **THEN** the response contains the name and version of the active template set
+
+### Requirement: Compatibility report
+The system SHALL report, on activation, which stored pages and items are not valid against the type definitions of the new set. Incompatible content SHALL NOT prevent activation.
+
+#### Scenario: Schema gained a required property
+- **GIVEN** stored items of a type
+- **WHEN** a set is activated whose schema for that type requires a property those items lack
+- **THEN** the set becomes active
+- **AND** the activation result lists the affected items with the violation
+
+### Requirement: Sets contain no executable code
+The system SHALL NOT execute program code from a template set. Helpers available to templates are provided by the server.
+
+#### Scenario: Set contains script files beside templates
+- **WHEN** a set contains program files among its templates
+- **THEN** the system does not load or run them

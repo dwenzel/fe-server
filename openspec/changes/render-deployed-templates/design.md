@@ -1,0 +1,58 @@
+# Design
+
+## Context
+
+See `proposal.md`. Frontend bundles built around a Fractal pattern library ship Handlebars templates in nested directories, each beside a context file with fixture data, together with styles, scripts, fonts and images. Such a bundle contains no document shell, no manifest and no type definitions; in a CMS integration the shell and the template helpers come from the CMS.
+
+Templates of this kind use, beyond core Handlebars: a `render` helper, partials addressed by handle, and `extend` / `content` / `block` for layouts. Page and container templates expect the markup of nested content under keys of their context, either as one string or as a list of entries. Interface labels are read from a context key that the integration merges into every render.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Render templates of such a bundle unchanged.
+- Keep everything that belongs to a project in its set, nothing in the server.
+- Let a frontend deployment change templates without touching the CMS.
+- Let a project run a released server with its own set.
+
+**Non-Goals:**
+- A transport for deployment (upload endpoint, package registry). The frontend's pipeline places the set on the instance; the server activates it.
+- New capabilities for the Pug and Mustache adapters.
+- Caching of rendered pages.
+
+## Decisions
+
+### The set is a directory with a manifest
+`template-set.json` at the root of the set holds name, version, default language, public path, styles, scripts, shell template and shared data names. Type definitions live in `types/`, one JSON file per type.
+
+A set can be assembled from two directories: the frontend's build output (templates and static files) and a set description (manifest, types, shell). This lets a project use an existing bundle as it is built today and keep the description beside it. In the long run the frontend's pipeline packages a complete set.
+
+Alternative considered: generate the description from the pattern library's fixtures. Rejected as the starting point because the fixtures are not reliable as a contract; see `define-content-model/design.md`.
+
+### Slot bindings map the item tree onto what the templates expect
+A type definition declares per slot `{ "key": "mainContent", "as": "markup" }` or `{ "key": "columnLeft", "as": "list", "entryKey": "renderedContent" }`. Existing templates keep reading the keys they read today, while the published data contains no markup.
+
+Alternative considered: require templates to iterate over child items. Rejected because templates of an existing project must keep working in its pattern library and, during a transition, in its CMS.
+
+### `render` does not fall back to fixture data
+With no context, Fractal renders a component with its fixture data. CMS integrations of the same templates fall back to the value under the handle in the root data, or to an empty context. The server does the latter; otherwise missing data would show demonstration texts on a live page.
+
+### Handlebars with `handlebars-layouts`; helpers come from the server
+The trial used `handlebars` 4.7 and `handlebars-layouts` 3.1 with a synchronous `render` helper of about fifteen lines. The server offers a fixed list of helpers. Sets cannot add helpers, because that would mean executing code from a deployment artefact. Program files in a bundle, such as fixture files, are ignored.
+
+### Pug and Mustache stay as they are
+The server is meant to support several template languages, and a set declares its language. For now the work goes into Handlebars only. The Pug and Mustache adapters, their demo templates in the default set and the `engine` parameter stay untouched; handles, `render`, layouts and slot bindings are not built for them. A set in one of those languages is therefore limited to what the adapters offer today.
+
+### The shell is a template of the set
+The server must not know which fonts a project preloads or which class its body carries.
+
+### Activation by restart or request
+An authenticated request re-reads the configured location, validates, and swaps the active set in one assignment. This is enough for a deployment script and keeps the server free of archive handling.
+
+### Example set in the test fixtures
+The tests need a set that uses every feature. It is written for this repository with neutral names and content. Rendering a real project's bundle is tested in that project.
+
+## Risks / Trade-offs
+
+- [Handlebars in Node differs in details from the implementation a CMS uses for the same templates] → A project compares the output of both for a set of pages and reports differences; fixes that are general go into the server.
+- [Slot bindings and shell repeat knowledge that also lives in a CMS integration] → Accepted during a transition; afterwards the set is the only place.
+- [Interface labels are shared data but have no owner yet] → Until decided, the source publishes them; see change `publish-to-targets`.
