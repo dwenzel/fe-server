@@ -64,7 +64,7 @@ jobs:
 
       - name: Run template-specific tests
         if: steps.check_templates.outputs.templates_exist == 'true'
-        run: npm run test:functional -- --testPathPattern=template-rendering
+        run: npm run test:functional -- --testPathPatterns=template-rendering
         env:
           API_URL: http://localhost:8080
           API_KEY: test-api-key
