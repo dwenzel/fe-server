@@ -38,4 +38,4 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass
+- [x] 6.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass
