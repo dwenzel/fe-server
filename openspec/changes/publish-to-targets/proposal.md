@@ -32,5 +32,6 @@ The existing endpoints for single pages and items stay.
 - New endpoints in `spec/feServerAPI.yaml` under the backend API.
 - A storage layer behind `src/middleware/pages.js` and `src/middleware/items.js`.
 - The test reset mechanism (`src/testUtils/resetServer.js`, `tests/fixtures/reset-helper.js`) must clear durable storage.
-- New configuration: target name, storage location.
+- New configuration: target name, location of the database file.
+- Storage uses the built-in `node:sqlite` module, which requires Node 22.13 or later.
 - Depends on `define-content-model` (types, slots, embedded and independent items, validation).
