@@ -244,6 +244,170 @@ paths:
                 $ref: '#/components/schemas/Item'
         '404':
           description: Item not found
+  /api/v1/query/items:
+    get:
+      summary: Query the independent items of a type
+      description: >-
+        Picks the independent items of the type and of the types derived from it that satisfy
+        every filter. Embedded items are not picked. Filter values given as text match stored
+        numbers and booleans.
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Name of the type; the types derived from it are included.
+        - name: eq.<property>
+          in: query
+          schema:
+            type: string
+          description: Data property equals the value. Nested properties are separated by dots.
+        - name: in.<property>
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          description: Data property equals one of the values; repeat the parameter per value.
+        - name: from.<property>
+          in: query
+          schema:
+            type: string
+          description: Data property is at least the value.
+        - name: to.<property>
+          in: query
+          schema:
+            type: string
+          description: Data property is at most the value.
+        - name: order
+          in: query
+          schema:
+            type: string
+            example: -date,title
+          description: Comma separated data properties; a leading minus orders descending. Ties are ordered by id.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: The matching items in the requested order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/QueryResult'
+                  - type: object
+                    properties:
+                      entries:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Item'
+        '400':
+          description: The query is malformed; every violation is listed with the parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '404':
+          description: The type has no item type definition
+  /api/v1/query/pages:
+    get:
+      summary: Query the pages of a page type
+      description: >-
+        Picks the stored pages of the page type and of the page types derived from it that
+        satisfy every filter, wherever they are in the page tree, each with its path and
+        without slots. A page without type counts as type default.
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Name of the type; the types derived from it are included.
+        - name: eq.<property>
+          in: query
+          schema:
+            type: string
+          description: Data property equals the value. Nested properties are separated by dots.
+        - name: in.<property>
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          description: Data property equals one of the values; repeat the parameter per value.
+        - name: from.<property>
+          in: query
+          schema:
+            type: string
+          description: Data property is at least the value.
+        - name: to.<property>
+          in: query
+          schema:
+            type: string
+          description: Data property is at most the value.
+        - name: order
+          in: query
+          schema:
+            type: string
+            example: -date,title
+          description: Comma separated data properties; a leading minus orders descending. Ties are ordered by id.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: below
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Only pages below this page, at any depth.
+      responses:
+        '200':
+          description: The matching pages in the requested order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/QueryResult'
+                  - type: object
+                    properties:
+                      entries:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PageSummary'
+        '400':
+          description: The query is malformed; every violation is listed with the parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '404':
+          description: The type has no page type definition
   /api/v1/types:
     get:
       summary: List type definitions (public)
@@ -301,6 +465,107 @@ components:
       in: header
       name: X-Api-Key
   schemas:
+    QueryResult:
+      type: object
+      required: [total, offset, limit, entries]
+      properties:
+        total:
+          type: integer
+          description: The number of all matches, regardless of limit and offset.
+        offset:
+          type: integer
+        limit:
+          type: integer
+        entries:
+          type: array
+          items: {}
+    PageSummary:
+      type: object
+      required: [id, type, data, metadata, path]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        data:
+          type: object
+        metadata:
+          $ref: '#/components/schemas/Metadata'
+        path:
+          type: string
+          nullable: true
+          description: The URL path from the slugs, e.g. /news/article; null if a page on the way has no slug.
+    Selection:
+      type: object
+      description: >-
+        Picks independent items or pages by type, filter and order. A type definition declares
+        that a data property holds a selection with { "$ref": "selection" }.
+      required: [pick, type]
+      additionalProperties: false
+      properties:
+        pick:
+          type: string
+          enum: [items, pages]
+        type:
+          type: string
+          description: Defined type of the picked kind; derived types are included.
+        filter:
+          type: array
+          description: Every filter must hold. A filter compares in exactly one way.
+          items:
+            type: object
+            required: [property]
+            additionalProperties: false
+            properties:
+              property:
+                type: string
+                description: Data property, nested properties separated by dots.
+              equals:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+              in:
+                type: array
+                minItems: 1
+                items:
+                  oneOf:
+                    - type: string
+                    - type: number
+                    - type: boolean
+              from:
+                oneOf:
+                  - type: string
+                  - type: number
+              to:
+                oneOf:
+                  - type: string
+                  - type: number
+        order:
+          type: array
+          items:
+            type: object
+            required: [property]
+            additionalProperties: false
+            properties:
+              property:
+                type: string
+              direction:
+                type: string
+                enum: [asc, desc]
+                default: asc
+        limit:
+          type: integer
+          minimum: 0
+          description: Without a limit every match is picked.
+        offset:
+          type: integer
+          minimum: 0
+        below:
+          type: string
+          format: uuid
+          description: Pages only. Limits the selection to the pages below this page.
     TypeSummary:
       type: object
       required: [name, kind, base, slots, delivery, template]

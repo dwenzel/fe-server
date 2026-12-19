@@ -5,15 +5,17 @@ import { Router } from 'express';
 import logger from '../services/logger.js';
 import config from '../config.js';
 import { createTypesRouter } from './typesRouter.js';
+import { createQueryRouter } from './queryRouter.js';
 
 /**
  * Creates and configures the API router
  * @param {Object} pagesMiddleware - Pages middleware instance
  * @param {Object} itemsMiddleware - Items middleware instance
  * @param {Object} [typeRegistry] - Type registry; without it, no type endpoints are mounted
+ * @param {Object} [selectionResolver] - Resolves selections; without it, no query endpoints are mounted
  * @returns {Router} Configured Express router
  */
-export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry) {
+export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver) {
   const apiRouter = Router();
   const apiVersion = config.api.version;
   
@@ -33,6 +35,11 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry) 
   // Read-only type definitions
   if (typeRegistry) {
     apiRouter.use('/types', createTypesRouter(typeRegistry));
+  }
+
+  // Public query of independent items and pages by type
+  if (typeRegistry && selectionResolver) {
+    apiRouter.use('/query', createQueryRouter(selectionResolver, typeRegistry));
   }
 
   // Mount backend routes for CRUD operations

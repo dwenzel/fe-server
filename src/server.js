@@ -14,6 +14,7 @@ import typesConfig from './config/types.js';
 import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
 import { ContentStore } from './services/content/content-store.js';
 import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
+import { SelectionResolver } from './services/content/selections.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
@@ -82,7 +83,8 @@ let pagesRouter;
 // Function to create/recreate routers with current middleware instances
 function setupRouters() {
   // Create our routers
-  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry);
+  const selectionResolver = new SelectionResolver(typeRegistry, contentStore, pagesMiddleware);
+  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver);
   pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer);
 
   // Remove existing routes if app._router exists

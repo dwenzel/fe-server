@@ -6,6 +6,7 @@ import { isValidUUID } from './utils.js';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
 import { LocalePolicy } from '../services/content/locales.js';
+import { checkSelectionsInData } from '../services/content/selections.js';
 
 /** Kinds of page assets and the property that names where each is loaded from. */
 export const ASSET_KINDS = ['style', 'script'];
@@ -157,7 +158,12 @@ class PagesMiddleware {
     if (typeof type !== 'string' || !this.contentStore.typeRegistry.has('page', type)) {
       return [{ location: '/type', message: `undefined page type "${type}"` }];
     }
-    return this.contentStore.typeRegistry.validate('page', type, data).violations.map(v => ({
+    const registry = this.contentStore.typeRegistry;
+    const result = registry.validate('page', type, data);
+    if (result.valid) {
+      return checkSelectionsInData(registry.get('page', type), data, registry, '/data');
+    }
+    return result.violations.map(v => ({
       location: `/data${v.location === '/' ? '' : v.location}`,
       message: v.message
     }));
@@ -243,6 +249,59 @@ class PagesMiddleware {
       return page;
     }
     return { ...page, slots: this.contentStore.publicSlots('page', id) };
+  }
+
+  /**
+   * The stored pages, without slots.
+   * @returns {Array<Object>}
+   */
+  listPages() {
+    return Array.from(this.pages.values());
+  }
+
+  /**
+   * The ancestors of a page, nearest first; stops at a missing parent or a cycle.
+   * @returns {Array<Object>}
+   */
+  ancestorsOf(id) {
+    const ancestors = [];
+    const seen = new Set([id]);
+    let page = this.pages.get(id);
+    while (page && page.parent && !seen.has(page.parent) && this.pages.has(page.parent)) {
+      seen.add(page.parent);
+      page = this.pages.get(page.parent);
+      ancestors.push(page);
+    }
+    return ancestors;
+  }
+
+  /**
+   * The URL path of a page from its slugs, e.g. /en/news/article; the root page has /.
+   * @returns {string|null} null for an unknown page or a page without slug below the root
+   */
+  pathOf(id) {
+    const page = this.pages.get(id);
+    if (!page) {
+      return null;
+    }
+    const segments = [];
+    for (const current of [page, ...this.ancestorsOf(id)]) {
+      if (current.isRoot === true) {
+        break;
+      }
+      if (!current.slug) {
+        return null;
+      }
+      segments.unshift(current.slug);
+    }
+    return `/${segments.join('/')}`;
+  }
+
+  /**
+   * Whether a page lies below another page, at any depth.
+   */
+  isBelow(id, ancestorId) {
+    return this.ancestorsOf(id).some(ancestor => ancestor.id === ancestorId);
   }
 
   /**

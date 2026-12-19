@@ -1,0 +1,283 @@
+/**
+ * Selections pick independent items, or pages, by type, filter and order.
+ *
+ * A selection:
+ *   {
+ *     "pick": "items" | "pages",
+ *     "type": "news",                       // includes the types derived from it
+ *     "filter": [                           // every filter must hold
+ *       { "property": "category", "equals": "sport" },
+ *       { "property": "category", "in": ["sport", "culture"] },
+ *       { "property": "date", "from": "2026-01-01", "to": "2026-12-31" }   // inclusive, either bound optional
+ *     ],
+ *     "order": [{ "property": "date", "direction": "desc" }],
+ *     "limit": 5,
+ *     "offset": 0,
+ *     "below": "<page id>"                  // pages only: limit to the pages below this page
+ *   }
+ *
+ * A property names a property of the data, nested properties separated by dots. A filter on a
+ * property that holds a list holds if one of its values matches.
+ */
+
+export const SELECTION_SCHEMA_ID = 'selection';
+
+export const SELECTION_SCHEMA = {
+  $id: SELECTION_SCHEMA_ID,
+  type: 'object',
+  required: ['pick', 'type'],
+  additionalProperties: false,
+  properties: {
+    pick: { enum: ['items', 'pages'] },
+    type: { type: 'string', minLength: 1 },
+    filter: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['property'],
+        additionalProperties: false,
+        properties: {
+          property: { type: 'string', minLength: 1 },
+          equals: { type: ['string', 'number', 'boolean'] },
+          in: { type: 'array', minItems: 1, items: { type: ['string', 'number', 'boolean'] } },
+          from: { type: ['string', 'number'] },
+          to: { type: ['string', 'number'] }
+        }
+      }
+    },
+    order: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['property'],
+        additionalProperties: false,
+        properties: {
+          property: { type: 'string', minLength: 1 },
+          direction: { enum: ['asc', 'desc'] }
+        }
+      }
+    },
+    limit: { type: 'integer', minimum: 0 },
+    offset: { type: 'integer', minimum: 0 },
+    below: { type: 'string', format: 'uuid' }
+  }
+};
+
+const KIND_OF_PICK = { items: 'item', pages: 'page' };
+
+/**
+ * The names of the top-level data properties that a type declares as selections.
+ * @param {Array<Object>} schemas - the schemas of a type and its ancestors
+ * @returns {Array<string>}
+ */
+export function selectionProperties(schemas) {
+  const names = new Set();
+  for (const schema of schemas) {
+    for (const [name, property] of Object.entries((schema && schema.properties) || {})) {
+      if (property && property.$ref === SELECTION_SCHEMA_ID) {
+        names.add(name);
+      }
+    }
+  }
+  return [...names];
+}
+
+/**
+ * Checks what the schema cannot: that the picked type exists, that each filter compares in
+ * exactly one way, and that only page selections are limited to a branch.
+ * Expects a selection that is valid against SELECTION_SCHEMA.
+ *
+ * @param {Object} selection
+ * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
+ * @param {string} location - location of the selection in the submitted document
+ * @returns {Array<{location: string, message: string}>}
+ */
+export function checkSelection(selection, typeRegistry, location) {
+  const violations = [];
+  const kind = KIND_OF_PICK[selection.pick];
+  if (!typeRegistry.has(kind, selection.type)) {
+    violations.push({ location: `${location}/type`, message: `undefined ${kind} type "${selection.type}"` });
+  }
+  (selection.filter || []).forEach((filter, index) => {
+    const ways = ['equals', 'in'].filter(way => filter[way] !== undefined);
+    if (filter.from !== undefined || filter.to !== undefined) {
+      ways.push('range');
+    }
+    if (ways.length !== 1) {
+      violations.push({
+        location: `${location}/filter/${index}`,
+        message: 'a filter compares in exactly one way: equals, in, or a range with from and/or to'
+      });
+    }
+  });
+  if (selection.below !== undefined && selection.pick !== 'pages') {
+    violations.push({ location: `${location}/below`, message: 'only a selection of pages can be limited to the pages below a page' });
+  }
+  return violations;
+}
+
+/**
+ * Checks every selection in the data of an item or page of the given type.
+ * @returns {Array<{location: string, message: string}>}
+ */
+export function checkSelectionsInData(type, data, typeRegistry, dataLocation) {
+  if (!type || !data || typeof data !== 'object') {
+    return [];
+  }
+  return (type.selections || [])
+    .filter(name => data[name] !== undefined)
+    .flatMap(name => checkSelection(data[name], typeRegistry, `${dataLocation}/${name}`));
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Resolution
+ * ---------------------------------------------------------------------------------------------- */
+
+const TYPE_RANK = { number: 0, string: 1, boolean: 2 };
+
+function valueAt(data, property) {
+  let value = data;
+  for (const key of property.split('.')) {
+    if (value === null || typeof value !== 'object') {
+      return undefined;
+    }
+    value = value[key];
+  }
+  return value;
+}
+
+/** A filter value given as text (from a query string) takes the type of the stored value. */
+function alike(expected, sample) {
+  if (typeof expected !== 'string') {
+    return expected;
+  }
+  if (typeof sample === 'number' && expected.trim() !== '' && !Number.isNaN(Number(expected))) {
+    return Number(expected);
+  }
+  if (typeof sample === 'boolean' && (expected === 'true' || expected === 'false')) {
+    return expected === 'true';
+  }
+  return expected;
+}
+
+/**
+ * Orders two values: numbers numerically, strings by code point (so ISO dates in time order),
+ * false before true; values of different types by type; missing values last.
+ */
+export function compareValues(a, b) {
+  const missingA = a === undefined || a === null;
+  const missingB = b === undefined || b === null;
+  if (missingA || missingB) {
+    return missingA === missingB ? 0 : (missingA ? 1 : -1);
+  }
+  const rankA = TYPE_RANK[typeof a] ?? 3;
+  const rankB = TYPE_RANK[typeof b] ?? 3;
+  if (rankA !== rankB) {
+    return rankA - rankB;
+  }
+  if (rankA === 3) {
+    return 0;
+  }
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+function holds(filter, data) {
+  const stored = valueAt(data, filter.property);
+  const values = Array.isArray(stored) ? stored : [stored];
+  return values.some(value => {
+    if (value === undefined || value === null) {
+      return false;
+    }
+    if (filter.equals !== undefined) {
+      return value === alike(filter.equals, value);
+    }
+    if (filter.in !== undefined) {
+      return filter.in.some(candidate => value === alike(candidate, value));
+    }
+    if (filter.from !== undefined) {
+      const from = alike(filter.from, value);
+      if (typeof from !== typeof value || compareValues(value, from) < 0) {
+        return false;
+      }
+    }
+    if (filter.to !== undefined) {
+      const to = alike(filter.to, value);
+      if (typeof to !== typeof value || compareValues(value, to) > 0) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+/**
+ * Filters, orders and pages candidates.
+ * @param {Array<{id: string, data: Object}>} candidates
+ * @returns {{ total: number, entries: Array }}
+ */
+export function applySelection(selection, candidates) {
+  const filters = selection.filter || [];
+  const order = selection.order || [];
+  const matches = candidates
+    .filter(candidate => filters.every(filter => holds(filter, candidate.data || {})))
+    .sort((a, b) => {
+      for (const { property, direction } of order) {
+        const result = compareValues(valueAt(a.data || {}, property), valueAt(b.data || {}, property));
+        if (result !== 0) {
+          const missing = valueAt(a.data || {}, property) == null || valueAt(b.data || {}, property) == null;
+          return direction === 'desc' && !missing ? -result : result;
+        }
+      }
+      return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+    });
+  const offset = selection.offset || 0;
+  const end = selection.limit === undefined ? undefined : offset + selection.limit;
+  return { total: matches.length, entries: matches.slice(offset, end) };
+}
+
+/**
+ * Resolves selections against the stored content.
+ */
+export class SelectionResolver {
+  /**
+   * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
+   * @param {import('./content-store.js').ContentStore} contentStore
+   * @param {Object} pageSource - { listPages(), pathOf(id), isBelow(id, ancestorId) }
+   */
+  constructor(typeRegistry, contentStore, pageSource) {
+    this.typeRegistry = typeRegistry;
+    this.contentStore = contentStore;
+    this.pageSource = pageSource;
+  }
+
+  /**
+   * @param {Object} selection - a valid selection
+   * @returns {{ total: number, entries: Array }}
+   */
+  resolve(selection) {
+    return selection.pick === 'pages' ? this.resolvePages(selection) : this.resolveItems(selection);
+  }
+
+  resolveItems(selection) {
+    const candidates = this.contentStore.listItems({ independentOnly: true })
+      .filter(item => this.typeRegistry.isA('item', item.type, selection.type));
+    return applySelection(selection, candidates);
+  }
+
+  resolvePages(selection) {
+    const candidates = this.pageSource.listPages()
+      .filter(page => this.typeRegistry.isA('page', page.type === undefined ? 'default' : page.type, selection.type))
+      .filter(page => selection.below === undefined || this.pageSource.isBelow(page.id, selection.below));
+    const result = applySelection(selection, candidates);
+    return {
+      total: result.total,
+      entries: result.entries.map(page => ({
+        id: page.id,
+        type: page.type === undefined ? 'default' : page.type,
+        data: page.data === undefined ? {} : page.data,
+        metadata: page.metadata === undefined ? {} : page.metadata,
+        path: this.pageSource.pathOf(page.id)
+      }))
+    };
+  }
+}
