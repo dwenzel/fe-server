@@ -32,7 +32,9 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware) {
   apiRouter.use('/backend/pages', pagesMiddleware.getRouter());
   apiRouter.use('/backend/items', itemsMiddleware.getRouter());
   
-  // Error handling middleware
+  // Error handling middleware: Express recognises it by its four parameters,
+  // so next must stay even though it is not called.
+  // eslint-disable-next-line no-unused-vars
   apiRouter.use((err, req, res, next) => {
     logger.error(`API error: ${err.stack}`);
     res.status(500).json({ error: 'Internal server error' });
