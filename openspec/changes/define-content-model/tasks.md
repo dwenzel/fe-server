@@ -19,8 +19,8 @@
 
 ## 3. Pages
 
-- [ ] 3.1 Add `type` (default `default`), `data`, `locale` with inheritance and `assets`, validated on write; verify with unit tests for each rejection in the delta spec
-- [ ] 3.2 Refuse deletion of any page with child pages and remove the page's embedded items with it, leaving referenced independent items stored; verify with functional tests
+- [x] 3.1 Add `type` (default `default`), `data`, `locale` with inheritance and `assets`, validated on write; verify with unit tests for each rejection in the delta spec
+- [x] 3.2 Refuse deletion of any page with child pages and remove the page's embedded items with it, leaving referenced independent items stored; verify with functional tests
 
 ## 4. Selections
 

@@ -46,7 +46,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = pagesMiddleware.getPageWithSlots(id);
+    const page = pagesMiddleware.getDeliveredPage(id);
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -248,7 +248,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = pagesMiddleware.getPageWithSlots(req.resolvedPage.id) || req.resolvedPage;
+    const page = pagesMiddleware.getDeliveredPage(req.resolvedPage.id) || req.resolvedPage;
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);

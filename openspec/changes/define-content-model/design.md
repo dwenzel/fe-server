@@ -72,6 +72,11 @@ A write that touches an embedded item directly, or embeds an item that is alread
 
 Alternative considered: slots as an array of `{ "slot", "items" }`. Rejected because slot names are unique within a type, and an object makes that structural.
 
+### Page locale and assets
+A page's `locale` is checked as a well-formed BCP 47 language tag; whether the language exists is not checked. The stored page keeps what the source sent; the delivered page carries the effective locale, inherited from the nearest ancestor that has one.
+
+An asset entry is `{ "kind": "style" | "script", "src": "<url>" }`. Further loading options, such as module scripts or media queries, can be added as optional properties later.
+
 ### Removing an independent item removes its references
 An editor who withdraws a news entry expects it to disappear wherever it was shown.
 

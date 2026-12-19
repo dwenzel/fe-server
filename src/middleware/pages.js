@@ -6,6 +6,23 @@ import { isValidUUID } from './utils.js';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
 
+/** Kinds of page assets and the property that names where each is loaded from. */
+export const ASSET_KINDS = ['style', 'script'];
+
+/**
+ * Whether a value is a well-formed language tag (BCP 47), such as en or en-US.
+ */
+export function isLanguageTag(value) {
+  if (typeof value !== 'string' || value === '') {
+    return false;
+  }
+  try {
+    return Intl.getCanonicalLocales(value).length === 1;
+  } catch {
+    return false;
+  }
+}
+
 class PagesMiddleware {
   /**
    * @param {Object} logger
@@ -122,20 +139,94 @@ class PagesMiddleware {
       return res.status(400).json({ error: 'items is replaced by slots: the page states its items per slot' });
     }
 
-    // Validate the slots and their embedded items against the type definitions
+    // Validate type, data, locale, assets and slots; every violation is reported
+    const violations = [...this.checkLocale(page), ...this.checkAssets(page)];
     if (this.contentStore) {
-      const result = this.contentStore.preparePageSlots({ id: page.id, type: page.type || 'default', slots: page.slots });
-      if (result.violations.length) {
-        this.logger.warn(`Invalid page ${page.id}: ${result.violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
-        return res.status(400).json({ error: 'Invalid page', violations: result.violations });
+      const type = page.type === undefined ? 'default' : page.type;
+      const typeViolations = this.checkType(type, page.data);
+      violations.push(...typeViolations);
+      if (!typeViolations.some(v => v.location === '/type')) {
+        const result = this.contentStore.preparePageSlots({ id: page.id, type, slots: page.slots });
+        violations.push(...result.violations);
+        req.slotsPlan = result.plan;
       }
-      req.slotsPlan = result.plan;
-    } else if (page.slots !== undefined) {
-      return res.status(400).json({ error: 'slots are not supported without a content store' });
+    } else if (page.slots !== undefined || page.type !== undefined || page.data !== undefined) {
+      return res.status(400).json({ error: 'type, data and slots are not supported without a content store' });
+    }
+    if (violations.length) {
+      this.logger.warn(`Invalid page ${page.id}: ${violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
+      return res.status(400).json({ error: 'Invalid page', violations });
     }
 
     next();
   };
+
+  /**
+   * Checks the page type and validates the page data against its schema.
+   */
+  checkType(type, data) {
+    if (typeof type !== 'string' || !this.contentStore.typeRegistry.has('page', type)) {
+      return [{ location: '/type', message: `undefined page type "${type}"` }];
+    }
+    return this.contentStore.typeRegistry.validate('page', type, data).violations.map(v => ({
+      location: `/data${v.location === '/' ? '' : v.location}`,
+      message: v.message
+    }));
+  }
+
+  /**
+   * Checks that a given locale is a language tag.
+   */
+  checkLocale(page) {
+    if (page.locale === undefined || isLanguageTag(page.locale)) {
+      return [];
+    }
+    return [{ location: '/locale', message: 'locale must be a language tag such as en or en-US' }];
+  }
+
+  /**
+   * Checks the page assets: a list of { kind: style|script, src }.
+   */
+  checkAssets(page) {
+    if (page.assets === undefined) {
+      return [];
+    }
+    if (!Array.isArray(page.assets)) {
+      return [{ location: '/assets', message: 'assets must be a list' }];
+    }
+    const violations = [];
+    page.assets.forEach((asset, index) => {
+      const location = `/assets/${index}`;
+      if (!asset || typeof asset !== 'object' || Array.isArray(asset)) {
+        violations.push({ location, message: 'an asset must be an object with kind and src' });
+        return;
+      }
+      if (!ASSET_KINDS.includes(asset.kind)) {
+        violations.push({ location: `${location}/kind`, message: `kind must be one of: ${ASSET_KINDS.join(', ')}` });
+      }
+      if (typeof asset.src !== 'string' || asset.src === '') {
+        violations.push({ location: `${location}/src`, message: 'src must name where the asset is loaded from' });
+      }
+    });
+    return violations;
+  }
+
+  /**
+   * The locale of a page, or of its nearest ancestor that has one.
+   * @returns {string|undefined}
+   */
+  effectiveLocale(id) {
+    const seen = new Set();
+    let page = this.pages.get(id);
+    while (page && !seen.has(page.id)) {
+      if (page.locale !== undefined) {
+        return page.locale;
+      }
+      seen.add(page.id);
+      page = page.parent ? this.pages.get(page.parent) : undefined;
+    }
+    return undefined;
+  }
 
   /**
    * Stores a page document; its slots are kept by the content store.
@@ -158,6 +249,18 @@ class PagesMiddleware {
       return page;
     }
     return { ...page, slots: this.contentStore.publicSlots('page', id) };
+  }
+
+  /**
+   * A page as it is delivered: with its slot entries and its effective locale.
+   */
+  getDeliveredPage(id) {
+    const page = this.getPageWithSlots(id);
+    if (!page) {
+      return page;
+    }
+    const locale = this.effectiveLocale(id);
+    return locale === undefined ? page : { ...page, locale };
   }
 
   // Using validateIdMatch from validation.js module
@@ -241,11 +344,11 @@ class PagesMiddleware {
     
     const page = this.pages.get(id);
     
-    // Check if it's the root page with children
-    if (page.isRoot === true && this.hasChildren(id)) {
-      this.logger.warn(`Cannot delete root page with children: ${id}`);
-      return res.status(400).json({ 
-        error: 'Cannot delete the root page while it has child pages. Delete all child pages first.' 
+    // A page with child pages cannot be deleted
+    if (this.hasChildren(id)) {
+      this.logger.warn(`Cannot delete page with children: ${id}`);
+      return res.status(400).json({
+        error: `Cannot delete ${page.isRoot === true ? 'the root page' : 'a page'} while it has child pages. Delete all child pages first.`
       });
     }
     
