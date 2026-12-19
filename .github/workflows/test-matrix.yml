@@ -48,12 +48,13 @@ jobs:
           API_KEY: test-api-key
 
       - name: Run ${{ matrix.test-type }} tests
+        if: matrix.test-type == 'unit'
         run: npm run test:${{ matrix.test-type }}
         env:
           API_URL: http://localhost:8080
           API_KEY: test-api-key
 
-      - name: Run ${{ matrix.test-type }} tests
+      - name: Run ${{ matrix.test-type }} tests sequentially
         if: matrix.test-type == 'functional'
         run: npm run test:${{ matrix.test-type }} -- --runInBand
         env:
