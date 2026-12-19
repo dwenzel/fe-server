@@ -51,7 +51,7 @@ class PugAdapter {
       return fs.readFileSync(templatePath, 'utf8');
     } catch (err) {
       this.logger.error(`Error loading Pug template: ${templatePath}`, err);
-      throw new Error(`Template not found: ${templateName}`);
+      throw new Error(`Template not found: ${templateName}`, { cause: err });
     }
   }
 
@@ -69,7 +69,7 @@ class PugAdapter {
       });
     } catch (err) {
       this.logger.error(`Error compiling Pug template`, err);
-      throw new Error(`Template compilation error: ${err.message}`);
+      throw new Error(`Template compilation error: ${err.message}`, { cause: err });
     }
   }
 
@@ -100,7 +100,7 @@ class PugAdapter {
       return compiled;
     } catch (err) {
       this.logger.error(`Error compiling Pug template: ${templatePath}`, err);
-      throw new Error(`Template compilation error: ${err.message}`);
+      throw new Error(`Template compilation error: ${err.message}`, { cause: err });
     }
   }
 
@@ -122,7 +122,7 @@ class PugAdapter {
       });
     } catch (err) {
       this.logger.error(`Error rendering Pug template: ${templateName}`, err);
-      throw new Error(`Template rendering error: ${err.message}`);
+      throw new Error(`Template rendering error: ${err.message}`, { cause: err });
     }
   }
 }

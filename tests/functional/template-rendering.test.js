@@ -71,7 +71,7 @@ describe('Template Rendering', () => {
           { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json' },
           aboutPage
         );
-      } catch (error) {
+      } catch {
         // Page may already exist, that's ok
       }
         
@@ -91,7 +91,7 @@ describe('Template Rendering', () => {
           { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json' },
           testItem
         );
-      } catch (error) {
+      } catch {
         // Item may already exist, that's ok
       }
         

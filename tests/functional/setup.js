@@ -31,7 +31,7 @@ afterAll(async () => {
   // Reset server state after all tests
   try {
     await resetServerState('functional-test-cleanup');
-  } catch (error) {
+  } catch {
     console.warn('WARNING: Could not reset server state after tests.');
   }
 });
