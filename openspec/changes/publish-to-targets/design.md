@@ -39,20 +39,45 @@ The key already separates instances. The name guards against a source whose conf
 ### Fingerprint computed by the server
 The server hashes the canonical form of what it stored. A source that wants to skip unchanged pages compares fingerprints it remembered from earlier responses; it does not have to reproduce the hashing.
 
-### Storage behind a repository interface, file-based first
-Pages, items and shared data are read and written through one interface. The first implementation writes one JSON document per page (with its items) and per shared document, replacing files atomically by rename, and keeps an in-memory index for path resolution. This needs no service besides the server and is enough for the proof of concept.
+### Storage behind a repository interface, SQLite first
+Pages, items and shared data are read and written through one repository interface with asynchronous calls. It is defined by the operations this change and `define-content-model` need:
+- replace a page together with its item tree in one transaction,
+- replace or remove an independent item,
+- read a page with its item tree,
+- resolve a path,
+- resolve a selection,
+- read, write and remove shared documents,
+- list the publication status.
 
-Relation to `feature/persistence`: the direction is the same, a repository between middleware and storage with asynchronous calls. The interface there is generic record access per collection. What this change needs is narrower and different in kind: replace a page together with its item tree in one step, read a tree, resolve a path, and hold shared documents. Its database adapters would have to be extended for that and tested for the first time, against three database products.
+The first implementation uses the built-in `node:sqlite` module, available without a flag from Node 22.13. A target has one database file. Documents are stored as JSON, with indexes on path, type and the properties selections filter and order by. It needs no service besides the server.
 
-Proposed: take over the approach and what fits (asynchronous middleware, repository classes, the memory adapter and its tests), define the interface by the operations named above, and leave the database adapters on their branch until there is a deployment that needs one.
+Content is read from the database per request. SQLite's page cache and the operating system's file cache keep frequently read content in memory without the whole site having to fit into it.
+
+Selections reach the repository in the engine-neutral form defined by `define-content-model`, and each implementation translates them into its own query. No SQL leaves the implementation, so supporting another engine means adding an implementation, not changing callers. One test suite runs against every implementation.
+
+Alternatives considered:
+- JSON files with all content held in memory. Rejected because the content of a large site with several thousand pages and many independent items cannot be assumed to fit into memory.
+- JSON files with a cache of limited size and an index of our own for paths and selection properties. Rejected because filtering, ordering and paging over that index would be a query engine of our own, which a database already provides.
+
+### Taking over from `feature/persistence`
+The branch `feature/persistence` points the same way: a repository between middleware and storage, with asynchronous calls. Its interface is generic record access per collection, which does not cover page trees and selections.
+
+Decided on 2026-12-19:
+- Taken over: the asynchronous middleware, the repository classes and the tests that still apply. An in-memory SQLite database may replace the separate memory adapter in tests.
+- Left on the branch: the MongoDB, MySQL and PostgreSQL adapters, until a deployment needs one of them. There is no preference for a database product yet.
+
+### Measurable against TYPO3
+It must be possible to run meaningful performance and load tests that compare fe-server with TYPO3 delivering the same content. The storage design keeps the cost of a request explainable: a delivery is a small number of indexed queries, and a batch is applied in one short transaction per entry, so a request waits at most for the entry being written. Measurements report a cold start and a warm cache separately, as for TYPO3 with an empty and a filled page cache. The tests themselves, with their content set, scenarios and metrics, are a separate change.
 
 ## Risks / Trade-offs
 
-- [File storage does not support several instances serving one target] → Accepted for the proof of concept; the repository interface allows a database later.
+- [One SQLite file per instance does not support several instances serving one target] → Accepted for the proof of concept; the repository interface allows a database server later.
+- [`node:sqlite` is experimental in Node 22 and a release candidate in Node 24, so details of its API may still change] → Its use is confined to the SQLite implementation, and the test matrix covers both versions.
+- [`node:sqlite` calls are synchronous and hold up other requests while they run] → Indexed queries take well under a millisecond; the load tests show whether this becomes a limit. The asynchronous interface allows moving queries to a worker thread without changing callers.
 - [Replacing a page's whole item tree changes item ids if the source does not derive them deterministically] → Stated in `define-content-model/design.md`.
 - [The status endpoint lists pages only] → It is extended to independent items in the same form, since they are published separately.
 - [Large batches as one request body] → The body size limit is made configurable and the response is produced per entry; chunking is the source's choice.
 
 ## Open Questions
 
-- Whether the proposal for `feature/persistence` above is accepted, or the database adapters are to be brought along now.
+- Which item properties are indexed. Initially, indexes are created for the properties that the selections in the deployed type definitions use. Whether type definitions should declare them explicitly can be decided after the load tests; it does not change the repository interface.
