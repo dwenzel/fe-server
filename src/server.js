@@ -15,6 +15,7 @@ import { TypeRegistry, TypeDefinitionError } from './services/types/type-registr
 import { ContentStore } from './services/content/content-store.js';
 import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
 import { SelectionResolver } from './services/content/selections.js';
+import { ContentDelivery } from './services/content/delivery.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
@@ -85,7 +86,8 @@ function setupRouters() {
   // Create our routers
   const selectionResolver = new SelectionResolver(typeRegistry, contentStore, pagesMiddleware);
   apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver);
-  pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer);
+  const delivery = new ContentDelivery(typeRegistry, contentStore, selectionResolver);
+  pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, typeRegistry);
 
   // Remove existing routes if app._router exists
   if (app._router && app._router.stack) {

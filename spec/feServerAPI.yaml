@@ -184,11 +184,11 @@ paths:
             pattern: '^[a-z0-9-_]+$'
       responses:
         '200':
-          description: Page details
+          description: The page with its item tree and selections resolved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/DeliveredPage'
         '404':
           description: Page not found
   /api/v1/pages/{id}:
@@ -204,11 +204,11 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Page details
+          description: The page with its item tree and selections resolved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/DeliveredPage'
         '404':
           description: Page not found
   /api/v1/items:
@@ -227,7 +227,10 @@ paths:
   /api/v1/items/{id}:
     get:
       summary: Get a specific item (public)
-      description: Public endpoint to retrieve a specific item without authentication
+      description: >-
+        Public endpoint to retrieve a specific item with its item tree and selections resolved,
+        without authentication. An item whose type has the delivery mode `data` has no template
+        and is always delivered as JSON.
       parameters:
         - name: id
           in: path
@@ -237,11 +240,11 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Item details
+          description: The item with its item tree and selections resolved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Item'
+                $ref: '#/components/schemas/DeliveredItem'
         '404':
           description: Item not found
   /api/v1/query/items:
@@ -733,6 +736,58 @@ components:
           type: string
           format: uuid
           description: ID of an independent item, written through /api/v1/backend/items.
+    DeliveredPage:
+      description: >-
+        A page as delivered: its slots hold complete items, references are replaced by the items
+        they refer to, and what the selections in its data pick is given under selected.
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            slots:
+              $ref: '#/components/schemas/DeliveredSlots'
+            selected:
+              $ref: '#/components/schemas/Selected'
+    DeliveredItem:
+      description: >-
+        An item as delivered, like a delivered page. An item that a selection picks while it is
+        already being delivered further up the tree comes without slots and selected.
+      allOf:
+        - $ref: '#/components/schemas/Item'
+        - type: object
+          properties:
+            slots:
+              $ref: '#/components/schemas/DeliveredSlots'
+            selected:
+              $ref: '#/components/schemas/Selected'
+    DeliveredSlots:
+      type: object
+      description: One ordered list of delivered items per slot name.
+      additionalProperties:
+        type: array
+        items:
+          $ref: '#/components/schemas/DeliveredItem'
+    Selected:
+      type: object
+      description: >-
+        What each selection in the data picks, by the name of the data property that holds it.
+        The selection itself stays in the data. It is resolved each time the content is delivered.
+      additionalProperties:
+        type: object
+        required:
+          - total
+          - entries
+        properties:
+          total:
+            type: integer
+            description: The number of matches before limit and offset.
+          entries:
+            type: array
+            description: Delivered items for a selection of items, page summaries for a selection of pages.
+            items:
+              anyOf:
+                - $ref: '#/components/schemas/DeliveredItem'
+                - $ref: '#/components/schemas/PageSummary'
     ValidationError:
       type: object
       required:

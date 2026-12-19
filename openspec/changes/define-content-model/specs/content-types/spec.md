@@ -50,6 +50,11 @@ The system SHALL support two delivery modes for item types: `template`, where th
 - **WHEN** a client requests the item by id as JSON
 - **THEN** the system responds with the item's data
 
+#### Scenario: Data item asked for as HTML
+- **GIVEN** an item whose type has the delivery mode `data`
+- **WHEN** a client requests the item by id as HTML
+- **THEN** the system responds with the item's data as JSON
+
 ### Requirement: Type definitions are not written by content sources
 The system SHALL NOT offer content sources a way to create or change type definitions. Definitions are provided together with the frontend's templates.
 
