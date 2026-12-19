@@ -61,7 +61,7 @@ const testConfigs = {
 // Determine which tests to run based on the test environment variable
 // If no TEST_TYPE is specified, run all tests
 const testType = process.env.TEST_TYPE;
-let projects = [];
+let projects;
 
 if (!testType || testType === 'all') {
   // Run all test types
@@ -119,7 +119,7 @@ try {
       includeSuiteFailure: true
     }]
   );
-} catch (e) {
+} catch {
   console.log('jest-html-reporter not available, skipping HTML reports');
 }
 

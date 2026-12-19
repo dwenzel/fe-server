@@ -54,7 +54,7 @@ class MustacheAdapter {
       return fs.readFileSync(templatePath, 'utf8');
     } catch (err) {
       this.logger.error(`Error loading Mustache template: ${templatePath}`, err);
-      throw new Error(`Template not found: ${templateName}`);
+      throw new Error(`Template not found: ${templateName}`, { cause: err });
     }
   }
 
@@ -130,7 +130,7 @@ class MustacheAdapter {
       return this.engine.render(template, data, partials);
     } catch (err) {
       this.logger.error(`Error rendering Mustache template: ${templateName}`, err);
-      throw new Error(`Template rendering error: ${err.message}`);
+      throw new Error(`Template rendering error: ${err.message}`, { cause: err });
     }
   }
 }

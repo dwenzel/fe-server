@@ -226,7 +226,7 @@ class TemplateRenderer {
             error: err.message,
             stack: process.env.NODE_ENV === 'development' ? err.stack : null
           });
-        } catch (renderErr) {
+        } catch {
           // If even the error template fails, return a basic error message
           return `<h1>Error rendering ${contentType}</h1><p>${err.message}</p>`;
         }

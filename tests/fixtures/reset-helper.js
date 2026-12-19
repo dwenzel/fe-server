@@ -21,7 +21,7 @@ export async function isServerRunning(apiUrl = 'http://localhost:8080') {
     // so we'll just check if we get any response
     await fetch(`${apiUrl}/api/v1`);
     return true; // If we get any response, assume server is running
-  } catch (err) {
+  } catch {
     return false;
   }
 }

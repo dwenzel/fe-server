@@ -58,7 +58,7 @@ class HandlebarsAdapter {
       return fs.readFileSync(templatePath, 'utf8');
     } catch (err) {
       this.logger.error(`Error loading Handlebars template: ${templatePath}`, err);
-      throw new Error(`Template not found: ${templateName}`);
+      throw new Error(`Template not found: ${templateName}`, { cause: err });
     }
   }
 
@@ -73,7 +73,7 @@ class HandlebarsAdapter {
       return this.engine.compile(templateSource, options);
     } catch (err) {
       this.logger.error(`Error compiling Handlebars template`, err);
-      throw new Error(`Template compilation error: ${err.message}`);
+      throw new Error(`Template compilation error: ${err.message}`, { cause: err });
     }
   }
 
@@ -159,7 +159,7 @@ class HandlebarsAdapter {
             ...data,
             body: content
           });
-        } catch (layoutErr) {
+        } catch {
           this.logger.warn(`Layout ${layoutName} not found, using template directly`);
           return template(data);
         }
@@ -169,7 +169,7 @@ class HandlebarsAdapter {
       return template(data);
     } catch (err) {
       this.logger.error(`Error rendering Handlebars template: ${templateName}`, err);
-      throw new Error(`Template rendering error: ${err.message}`);
+      throw new Error(`Template rendering error: ${err.message}`, { cause: err });
     }
   }
 }

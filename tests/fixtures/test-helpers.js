@@ -102,7 +102,7 @@ export async function setupTestPages(apiUrl, apiKey, pages, testIdentifier = 'se
       await retryRequest(apiUrl, `/api/v1/backend/items/${testItem.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if item doesn't exist
     }
   }
@@ -112,7 +112,7 @@ export async function setupTestPages(apiUrl, apiKey, pages, testIdentifier = 'se
       await retryRequest(apiUrl, `/api/v1/backend/pages/${productDetailPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -122,7 +122,7 @@ export async function setupTestPages(apiUrl, apiKey, pages, testIdentifier = 'se
       await retryRequest(apiUrl, `/api/v1/backend/pages/${teamPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -132,7 +132,7 @@ export async function setupTestPages(apiUrl, apiKey, pages, testIdentifier = 'se
       await retryRequest(apiUrl, `/api/v1/backend/pages/${productsPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -142,7 +142,7 @@ export async function setupTestPages(apiUrl, apiKey, pages, testIdentifier = 'se
       await retryRequest(apiUrl, `/api/v1/backend/pages/${aboutPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -152,7 +152,7 @@ export async function setupTestPages(apiUrl, apiKey, pages, testIdentifier = 'se
       await retryRequest(apiUrl, `/api/v1/backend/pages/${rootPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -232,7 +232,7 @@ export async function cleanupTestPages(apiUrl, apiKey, pages, testIdentifier = '
       await retryRequest(apiUrl, `/api/v1/backend/items/${testItem.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if item doesn't exist
     }
   }
@@ -242,7 +242,7 @@ export async function cleanupTestPages(apiUrl, apiKey, pages, testIdentifier = '
       await retryRequest(apiUrl, `/api/v1/backend/pages/${productDetailPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -252,7 +252,7 @@ export async function cleanupTestPages(apiUrl, apiKey, pages, testIdentifier = '
       await retryRequest(apiUrl, `/api/v1/backend/pages/${teamPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -262,7 +262,7 @@ export async function cleanupTestPages(apiUrl, apiKey, pages, testIdentifier = '
       await retryRequest(apiUrl, `/api/v1/backend/pages/${productsPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -272,7 +272,7 @@ export async function cleanupTestPages(apiUrl, apiKey, pages, testIdentifier = '
       await retryRequest(apiUrl, `/api/v1/backend/pages/${aboutPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }
@@ -282,7 +282,7 @@ export async function cleanupTestPages(apiUrl, apiKey, pages, testIdentifier = '
       await retryRequest(apiUrl, `/api/v1/backend/pages/${rootPage.id}`, 'DELETE', 
         { 'X-Api-Key': apiKey }
       );
-    } catch (error) {
+    } catch {
       // Ignore errors if page doesn't exist
     }
   }

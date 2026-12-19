@@ -223,7 +223,7 @@ describe('TemplateRenderer', () => {
         templateRenderer.renderContent({ name: 'Test' }, 'page', {
           errorTemplate: 'errors/default'
         });
-      } catch (error) {
+      } catch {
         // Error is still thrown after attempting to render error template
       }
       
