@@ -10,6 +10,8 @@ import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
 import templateConfig from './config/templates.js';
+import typesConfig from './config/types.js';
+import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
@@ -38,6 +40,20 @@ app.use(bodyParser.json());
 // Get API version from config
 const apiVersion = config.api.version;
 
+// Load the type definitions; the server does not start with an invalid set
+let typeRegistry;
+try {
+  typeRegistry = TypeRegistry.fromDirectory(typesConfig.directory);
+  logger.info(`Loaded ${typeRegistry.list().length} type definitions from ${typesConfig.directory}`);
+} catch (error) {
+  if (error instanceof TypeDefinitionError) {
+    error.problems.forEach(problem => logger.error(`Type definition ${problem.definition}: ${problem.message}`));
+  } else {
+    logger.error(`Failed to load type definitions: ${error.message}`, error);
+  }
+  process.exit(1);
+}
+
 // Create API middleware instances
 let pagesMiddleware = new PagesMiddleware(logger);
 let itemsMiddleware = new ItemsMiddleware(logger, pagesMiddleware);
@@ -53,7 +69,7 @@ let pagesRouter;
 // Function to create/recreate routers with current middleware instances
 function setupRouters() {
   // Create our routers
-  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware);
+  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry);
   pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer);
 
   // Remove existing routes if app._router exists

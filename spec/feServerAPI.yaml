@@ -216,6 +216,56 @@ paths:
                 $ref: '#/components/schemas/Item'
         '404':
           description: Item not found
+  /api/v1/types:
+    get:
+      summary: List type definitions (public)
+      description: >-
+        Lists the page and item type definitions the server holds. Definitions are provided with the
+        frontend's templates; there is no endpoint to create or change them.
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [page, item]
+      responses:
+        '200':
+          description: Type definitions without their schemas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TypeSummary'
+        '400':
+          description: Unknown kind
+  /api/v1/types/{kind}/{name}:
+    get:
+      summary: Get a type definition (public)
+      description: Returns a type definition including the JSON Schema of the type's own data.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [page, item]
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9-]*$'
+      responses:
+        '200':
+          description: Type definition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeDefinition'
+        '404':
+          description: Type definition not found
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -223,6 +273,42 @@ components:
       in: header
       name: X-Api-Key
   schemas:
+    TypeSummary:
+      type: object
+      required: [name, kind, base, slots, delivery, template]
+      properties:
+        name:
+          type: string
+          description: Name of the type, unique per kind.
+        kind:
+          type: string
+          enum: [page, item]
+        base:
+          type: string
+          nullable: true
+          description: Name of the type this one is derived from, or null.
+        slots:
+          type: object
+          description: One key per slot that can hold child items; the value holds options of the slot.
+          additionalProperties:
+            type: object
+        delivery:
+          type: string
+          enum: [template, data]
+          description: Rendered as part of its page, or provided to an application as data.
+        template:
+          type: string
+          nullable: true
+          description: Template that renders content of this type, or null.
+    TypeDefinition:
+      allOf:
+        - $ref: '#/components/schemas/TypeSummary'
+        - type: object
+          required: [schema]
+          properties:
+            schema:
+              type: object
+              description: JSON Schema for the type's own data. A derived type's content must also satisfy the schemas of its bases.
     Page:
       type: object
       required:

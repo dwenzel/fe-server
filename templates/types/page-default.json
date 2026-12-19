@@ -1,0 +1,13 @@
+{
+  "name": "default",
+  "kind": "page",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "description": {
+        "type": "string"
+      }
+    }
+  },
+  "template": "pages/default"
+}

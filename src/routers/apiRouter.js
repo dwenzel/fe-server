@@ -4,14 +4,16 @@
 import { Router } from 'express';
 import logger from '../services/logger.js';
 import config from '../config.js';
+import { createTypesRouter } from './typesRouter.js';
 
 /**
  * Creates and configures the API router
  * @param {Object} pagesMiddleware - Pages middleware instance
  * @param {Object} itemsMiddleware - Items middleware instance
+ * @param {Object} [typeRegistry] - Type registry; without it, no type endpoints are mounted
  * @returns {Router} Configured Express router
  */
-export function createApiRouter(pagesMiddleware, itemsMiddleware) {
+export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry) {
   const apiRouter = Router();
   const apiVersion = config.api.version;
   
@@ -28,6 +30,11 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware) {
     });
   });
   
+  // Read-only type definitions
+  if (typeRegistry) {
+    apiRouter.use('/types', createTypesRouter(typeRegistry));
+  }
+
   // Mount backend routes for CRUD operations
   apiRouter.use('/backend/pages', pagesMiddleware.getRouter());
   apiRouter.use('/backend/items', itemsMiddleware.getRouter());
