@@ -2,9 +2,9 @@
 
 ## 1. Type definitions
 
-- [ ] 1.1 Add a type registry that loads definitions from a configured directory and rejects the whole set on an invalid or duplicate definition; verify with unit tests for a valid set, an invalid schema and a duplicate name
-- [ ] 1.2 Move `ajv` and `ajv-formats` to runtime dependencies and compile each schema once at load; verify with `npm ls ajv` and a unit test that validates nested data
-- [ ] 1.3 Resolve derived types at load (combined schema, inherited slots, delivery mode and template) and reject an unknown base, a base of the other kind and a cycle; verify with unit tests for each scenario in the delta spec
+- [x] 1.1 Add a type registry that loads definitions from a configured directory and rejects the whole set on an invalid or duplicate definition; verify with unit tests for a valid set, an invalid schema and a duplicate name
+- [x] 1.2 Move `ajv` and `ajv-formats` to runtime dependencies and compile each schema once at load; verify with `npm ls ajv` and a unit test that validates nested data
+- [x] 1.3 Resolve derived types at load (combined schema, inherited slots, delivery mode and template) and reject an unknown base, a base of the other kind and a cycle; verify with unit tests for each scenario in the delta spec
 - [ ] 1.4 Add read endpoints for the list of definitions and a single definition, and document them in `spec/feServerAPI.yaml`; verify with functional tests including the 404 case, the base of a derived type in the list, and the OpenAPI conformance test
 - [ ] 1.5 Add a small set of definitions for the bundled demo templates (page type `default`, item types for the existing fixtures); verify that the server starts with them and the list endpoint returns them
 

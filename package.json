@@ -29,6 +29,8 @@
   "license": "Unlicense",
   "private": true,
   "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "axios": "^1.20.0",
     "body-parser": "^1.20.9",
     "cors": "^2.8.5",
@@ -45,8 +47,6 @@
     "@babel/plugin-syntax-import-meta": "^7.10.4",
     "@babel/preset-env": "^7.24.0",
     "@eslint/js": "^10.0.1",
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1",
     "babel-jest": "^30.5.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
