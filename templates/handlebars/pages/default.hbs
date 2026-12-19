@@ -16,31 +16,10 @@
   </div>
   {{/if}}
   
-  {{#if attributes}}
-  <div class="attributes">
-    <h3>Attributes:</h3>
-    <ul>
-      {{#each attributes}}
-      <li><strong>{{@key}}:</strong> {{this}}</li>
-      {{/each}}
-    </ul>
+  <div class="content">
+    {{> content-body}}
   </div>
-  {{/if}}
-  
-  {{#if items}}
-  <div class="items">
-    <h2>Items</h2>
-    {{#each items}}
-    <div class="item">
-      <h3>{{name}}</h3>
-      <p>Type: {{type}}</p>
-      {{#if content}}
-      <div class="content">{{{content}}}</div>
-      {{/if}}
-    </div>
-    {{/each}}
-  </div>
-  {{else}}
+  {{#unless slotList.length}}
   <p>No items found on this page.</p>
-  {{/if}}
+  {{/unless}}
 </div>

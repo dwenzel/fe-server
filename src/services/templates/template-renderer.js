@@ -8,6 +8,41 @@ import HandlebarsAdapter from './handlebars-adapter.js';
 import PugAdapter from './pug-adapter.js';
 import MustacheAdapter from './mustache-adapter.js';
 
+/**
+ * Adds lists to a delivered page or item that every engine can walk, including Mustache, which
+ * cannot iterate over the keys of an object:
+ *   label         the name, or the type when there is no name
+ *   dataList      [{ key, value }] of the data, objects and arrays as JSON
+ *   slotList      [{ name, items }] of the slots, each item prepared the same way
+ *   selectedList  [{ name, total, entries }] of what the selections pick
+ * Every key is set, also when empty, so that Mustache does not look it up in an outer item.
+ * @param {Object} node - a delivered page or item, or a picked page
+ * @returns {Object} the node with the lists added
+ */
+export function treeView(node) {
+  const data = node.data && typeof node.data === 'object' ? node.data : {};
+  const slots = node.slots && typeof node.slots === 'object' ? node.slots : {};
+  const selected = node.selected && typeof node.selected === 'object' ? node.selected : {};
+  return {
+    ...node,
+    label: node.name || node.type || '',
+    path: node.path === undefined ? null : node.path,
+    dataList: Object.entries(data).map(([key, value]) => ({
+      key,
+      value: value !== null && typeof value === 'object' ? JSON.stringify(value) : value
+    })),
+    slotList: Object.entries(slots).map(([name, items]) => ({
+      name,
+      items: Array.isArray(items) ? items.map(treeView) : []
+    })),
+    selectedList: Object.entries(selected).map(([name, result]) => ({
+      name,
+      total: result.total,
+      entries: Array.isArray(result.entries) ? result.entries.map(treeView) : []
+    }))
+  };
+}
+
 class TemplateRenderer {
   /**
    * Create a new TemplateRenderer instance
@@ -148,7 +183,7 @@ class TemplateRenderer {
   transformData(content, options = {}) {
     // Create a base object with the original content
     const transformed = {
-      ...content,
+      ...treeView(content),
       meta: {
         title: content.metadata?.title || content.name || 'Untitled',
         description: content.metadata?.description || '',

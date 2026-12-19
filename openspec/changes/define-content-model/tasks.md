@@ -32,9 +32,9 @@
 
 ## 5. Delivery
 
-- [ ] 5.1 Build the item tree of a page from its slots, with references and selections resolved, and include it in the page JSON; verify with functional tests for nested items, a referenced item, a selection and a page without items
-- [ ] 5.2 Deliver the data of an item with delivery mode `data` by id; verify with a functional test
-- [ ] 5.3 Adapt the bundled demo templates to read `data` and the item tree; verify with the existing template rendering tests
+- [x] 5.1 Build the item tree of a page from its slots, with references and selections resolved, and include it in the page JSON; verify with functional tests for nested items, a referenced item, a selection and a page without items
+- [x] 5.2 Deliver the data of an item with delivery mode `data` by id; verify with a functional test
+- [x] 5.3 Adapt the bundled demo templates to read `data` and the item tree; verify with the existing template rendering tests
 
 ## 6. Integration
 

@@ -14,9 +14,5 @@ block content
               p= page.metadata.description
             .page-meta
               p ID: #{page.id}
-              if page.items && page.items.length
-                p Contains #{page.items.length} item(s)
-              else
-                p No items
     else
       p No pages found.

@@ -9,18 +9,9 @@ block content
         each item in items
           .item-listing
             h2
-              a(href=`/api/v1/items/${item.id}?format=html`) #{item.name}
+              a(href=`/api/v1/items/${item.id}?format=html`) #{item.name || item.type}
             p Type: #{item.type}
-            if item.content
-              .item-preview
-                if item.content.length < 100
-                  != item.content
-                else
-                  != item.content.substring(0, 100) + '...'
             .item-meta
               p ID: #{item.id}
-              p
-                | Parent:
-                a(href=`/api/v1/pages/${item.parent}?format=html`) #{item.parent}
     else
       p No items found.
