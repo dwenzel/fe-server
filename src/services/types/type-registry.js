@@ -7,8 +7,12 @@
  *   base      string, optional; name of a definition of the same kind this one is derived from
  *   schema    JSON Schema for the content's `data`, optional (default: any object)
  *   slots     object, optional; one key per slot name, the value holds options of the slot
+ *             { key, as, entryKey }: how the rendered children reach the template, as one string
+ *             of markup under `key` (as "markup", the default) or as a list under `key` with one
+ *             entry per child holding its markup under `entryKey` (as "list"); key defaults to the
+ *             slot name, entryKey to "markup"
  *   delivery  "template" | "data", optional (default: "template"; pages always "template")
- *   template  string, optional; the template that renders content of this type
+ *   template  string, optional; the handle of the template that renders content of this type
  *
  * A derived type inherits slots, delivery and template from its base unless it states its own.
  * Its content must be valid against the base schema and its own schema.
@@ -51,6 +55,30 @@ export function toViolations(errors = []) {
     }
     return { location: location || '/', message: error.message };
   });
+}
+
+/** How the rendered children of a slot reach the template of their holder. */
+const SLOT_BINDINGS = ['markup', 'list'];
+
+/**
+ * Checks the binding of a slot: { key, as: "markup" | "list", entryKey } (all optional).
+ */
+function checkSlotBinding(name, options) {
+  const messages = [];
+  if (options.key !== undefined && (typeof options.key !== 'string' || !options.key)) {
+    messages.push(`slot ${name}: key must be a non-empty string`);
+  }
+  if (options.as !== undefined && !SLOT_BINDINGS.includes(options.as)) {
+    messages.push(`slot ${name}: as must be one of: ${SLOT_BINDINGS.join(', ')}`);
+  }
+  if (options.entryKey !== undefined) {
+    if (typeof options.entryKey !== 'string' || !options.entryKey) {
+      messages.push(`slot ${name}: entryKey must be a non-empty string`);
+    } else if (options.as !== 'list') {
+      messages.push(`slot ${name}: entryKey applies only to a slot bound as list`);
+    }
+  }
+  return messages;
 }
 
 export class TypeRegistry {
@@ -235,6 +263,10 @@ export class TypeRegistry {
       if (!slots || typeof slots !== 'object' || Array.isArray(slots)
         || Object.values(slots).some(options => !options || typeof options !== 'object' || Array.isArray(options))) {
         messages.push('slots must be an object with one object per slot name');
+      } else {
+        for (const [name, options] of Object.entries(slots)) {
+          messages.push(...checkSlotBinding(name, options));
+        }
       }
     }
     if (definition.delivery !== undefined && !DELIVERY_MODES.includes(definition.delivery)) {

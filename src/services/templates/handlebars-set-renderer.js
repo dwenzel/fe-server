@@ -115,15 +115,26 @@ export class HandlebarsSetRenderer {
   }
 
   /**
-   * Renders the template with a handle.
-   * @param {string} handle
+   * Markup that templates output as it is, also with double braces.
+   * @param {string} markup
+   */
+  safe(markup) {
+    return new this.hbs.SafeString(markup);
+  }
+
+  /**
+   * Renders the template a reference points to.
+   * @param {string} reference - a handle, possibly with a variant suffix
+   * @throws {Error} naming the handle if the set has no such template
    * @param {Object} context
    * @param {Object} [options]
    * @param {Object} [options.root] - the data of the page being rendered, as @root
    * @param {Object} [options.shared] - shared data by name, available in every template
    * @returns {string}
    */
-  render(handle, context = {}, { root, shared } = {}) {
+  render(reference, context = {}, { root, shared } = {}) {
+    const handle = handleOfReference(reference);
+    this.template(handle);
     if (!this.entries.has(handle)) {
       this.entries.set(handle, this.hbs.compile(`{{> ${JSON.stringify(handle)} }}`));
     }

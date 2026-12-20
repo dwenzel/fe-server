@@ -15,7 +15,7 @@
 - [x] 2.1 Add `handlebars-layouts` and register layout helpers; verify with a unit test for an extended layout with a supplied and a defaulted block
 - [x] 2.2 Implement the `render` helper with default-from-root, empty fallback, merge and variant suffix; verify with unit tests for each scenario in the delta spec
 - [x] 2.3 Inject shared data into every render with explicit values taking precedence; verify with a unit test three levels deep
-- [ ] 2.4 Render the item tree leaves first and apply slot bindings (markup and list); verify with unit tests for page content, columns and an empty slot
+- [x] 2.4 Render the item tree leaves first and apply slot bindings (markup and list); verify with unit tests for page content, columns and an empty slot
 - [ ] 2.5 Hand the items picked by a selection to the template as a list of id, type and data; verify with a unit test for a filled and an empty selection
 - [ ] 2.6 Select templates by type definition, skip items with delivery mode `data` and ignore `template` on content, leaving the `engine` parameter as it is; verify with unit tests, update the functional tests that used content-chosen templates, and check that the existing `engine` tests still pass
 - [ ] 2.7 Render the shell with metadata, effective locale, set assets and page assets; verify with a functional test that checks language, title, and the loaded styles and scripts
