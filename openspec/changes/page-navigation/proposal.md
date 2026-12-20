@@ -7,7 +7,7 @@ Pages of a Handlebars set are rendered by type and receive no page tree, so a pr
 ## What Changes
 
 - A page can carry an optional `navigation` object: `title` (the menu title), `hidden` (kept out of menus) and `position` (the order among siblings).
-- The set's manifest can declare named **menus**. Each menu names its kind (`tree` or `breadcrumb`), and for a tree the page it starts from and its depth. It names the field names its templates read (for example `link` instead of `path`) and whether the entries are wrapped in an object (for example `{ "pages": [...] }`).
+- The set's manifest can declare named **menus**. Each menu names its kind (`tree` or `breadcrumb`), and for a tree the page it starts from and its depth. It can set the number of the first level (`firstLevel`, default 1), and a breadcrumb can leave out the root (`includeRoot`). It names the field names its templates read (for example `link` instead of `path`) and whether the entries of the first level are wrapped in an object (for example `{ "pages": [...] }`).
 - When a page is rendered, every declared menu is computed for that page and made available in every template of the set under the menu's name, like shared data. An entry holds the title, path, level, whether it is the current page or an ancestor of it, and for a tree its child entries.
 - An invalid menu declaration makes the set invalid.
 

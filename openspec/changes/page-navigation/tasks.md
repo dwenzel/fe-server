@@ -6,12 +6,12 @@
 
 ## 2. Manifest
 
-- [ ] 2.1 Accept and validate `menus` in the manifest (kind, start, depth, entries, fields) and report every problem; verify with unit tests for valid declarations and each violation
+- [ ] 2.1 Accept and validate `menus` in the manifest (kind, start, depth, firstLevel, includeRoot, entries, fields) and report every problem; verify with unit tests for valid declarations and each violation
 
 ## 3. Rendering
 
-- [ ] 3.1 Compute tree and breadcrumb menus for a page from the page tree: order by position, leave out hidden pages and their subtree, title fallback, levels, active and current; verify with unit tests for each scenario in the delta specs
-- [ ] 3.2 Apply `entries` and `fields`, and hand the menus of a page to every template as shared data; an item rendered by id gets trees without marks and an empty breadcrumb; verify with unit tests three levels deep
+- [ ] 3.1 Compute tree and breadcrumb menus for a page from the page tree: order by position, leave out hidden pages and their subtree, title fallback, levels from `firstLevel`, breadcrumb with or without the root, active and current; verify with unit tests for each scenario in the delta specs
+- [ ] 3.2 Apply `entries` to the first level and `fields` to every level, and hand the menus of a page to every template as shared data; an item rendered by id gets trees without marks and an empty breadcrumb; verify with unit tests three levels deep
 - [ ] 3.3 Compute the menus once per rendered page in the router and pass them to the document renderer; verify with a functional test
 
 ## 4. Example set and documentation
