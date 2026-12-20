@@ -24,7 +24,9 @@ Templates of this kind use, beyond core Handlebars: a `render` helper, partials 
 ### The set is a directory with a manifest
 `template-set.json` at the root of the set holds name, version, default language, public path, styles, scripts, shell template and shared data names. Type definitions live in `types/`, one JSON file per type.
 
-A set can be assembled from two directories: the frontend's build output (templates and static files) and a set description (manifest, types, shell). This lets a project use an existing bundle as it is built today and keep the description beside it. In the long run the frontend's pipeline packages a complete set.
+Templates are the files below `templates/` with an extension of the set's language, at any depth; static files are below `static/`. Every manifest entry is required; the lists may be empty.
+
+A set can be assembled from two directories: the frontend's build output (templates and static files) and a set description (manifest, types, shell). Both may contain `templates/` and `static/`, so a project copies its bundle into that layout. This lets a project use an existing bundle as it is built today and keep the description beside it. In the long run the frontend's pipeline packages a complete set.
 
 Alternative considered: generate the description from the pattern library's fixtures. Rejected as the starting point because the fixtures are not reliable as a contract; see `define-content-model/design.md`.
 
