@@ -2,13 +2,12 @@
  * Test for hierarchical slug-based routing
  */
 import { v4 as uuidv4 } from 'uuid';
-import { expect, describe, test, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import { expect, describe, test, beforeAll, afterAll } from '@jest/globals';
 import {
   rootId, aboutId, teamId, productDetailId,
   rootPage, aboutPage, teamPage, productsPage, productDetailPage
 } from '../fixtures/test-pages.js';
 import { retryRequest, setupTestPages, cleanupTestPages } from '../fixtures/test-helpers.js';
-import { resetServerState } from '../fixtures/reset-helper.js';
 
 // Constants
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -57,16 +56,6 @@ describe('Hierarchical Slug-Based Routing', () => {
       },
       'hierarchical-routing-tests'
     );
-  });
-
-  // Add a beforeEach hook to reset server state between tests
-  beforeEach(async () => {
-    console.log('Starting beforeEach in hierarchical-routing-test...');
-    // Reset server state between tests to ensure consistent behavior
-    await resetServerState('hierarchical-routing-test');
-    // Allow time for server to fully reinitialize
-    await new Promise(resolve => setTimeout(resolve, 500));
-    console.log('Completed beforeEach in hierarchical-routing-test');
   });
 
   test('should serve the root page at /', async () => {

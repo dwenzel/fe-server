@@ -75,6 +75,21 @@ Or:
 npm start
 ```
 
+### Configuration
+
+Environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT`, `HOST` | `8080`, `0.0.0.0` | Address the server listens on |
+| `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the authenticated API |
+| `CONTENT_DATABASE` | `data/content.sqlite` | SQLite database file holding the content of this target; `:memory:` keeps content only while the process runs |
+| `TYPES_DIR` | `templates/types` | Directory with the type definitions |
+| `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
+| `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
+
+Content is kept across restarts in the database file. Requires Node.js 22.13 or later, for the built-in `node:sqlite` module.
+
 ### Running with Docker
 
 1. Build the Docker image:

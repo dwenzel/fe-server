@@ -18,11 +18,19 @@ import { determineResponseFormat } from '../utils/content-negotiation.js';
 export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null) {
   const pagesRouter = Router();
 
-  const deliverPage = id => {
-    const page = pagesMiddleware.getDeliveredPage(id);
+  const deliverPage = async id => {
+    const page = await pagesMiddleware.getDeliveredPage(id);
     return delivery ? delivery.page(page) : page;
   };
-  const deliverItem = id => (delivery ? delivery.item(id) : itemsMiddleware.getItem(id));
+  const deliverItem = async id => (delivery ? delivery.item(id) : itemsMiddleware.getItem(id));
+  // The page tree for navigation, in the form the template renderer reads synchronously
+  const pageTreeSource = async () => {
+    const tree = await pagesMiddleware.pageTree();
+    return {
+      findRootPage: () => (tree ? tree.root : null),
+      findChildPages: id => (tree ? tree.childrenOf(id) : [])
+    };
+  };
   // An item of delivery mode `data` has no template: it is always delivered as JSON
   const isDataItem = item => {
     const type = typeRegistry && typeRegistry.get('item', item.type);
@@ -36,10 +44,10 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   pagesRouter.use(slugResolver);
 
   // Routes for pages with ID
-  pagesRouter.get('/api/v1/pages/:id', (req, res) => {
+  pagesRouter.get('/api/v1/pages/:id', async (req, res) => {
     const id = req.params.id;
 
-    if (!pagesMiddleware.hasPage(id)) {
+    if (!(await pagesMiddleware.hasPage(id))) {
       logger.warn(`Page not found with ID: ${id}`);
 
       // Decide format for error response
@@ -59,7 +67,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = deliverPage(id);
+    const page = await deliverPage(id);
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -72,7 +80,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         // Get parent page if this is a child page
         let parentPage = null;
         if (page.parent && !page.isRoot) {
-          parentPage = pagesMiddleware.getDataStore().get(page.parent);
+          parentPage = await pagesMiddleware.repository.getPage(page.parent);
         }
 
         // Render with the appropriate template
@@ -83,7 +91,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
           engine: req.query.engine,
           req,
           parentPage,
-          pagesMiddleware // Pass pagesMiddleware for hierarchy
+          pagesMiddleware: await pageTreeSource() // the page tree for navigation
         });
 
         res.status(200).type('html').send(html);
@@ -98,8 +106,8 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   });
 
   // Route for pages list
-  pagesRouter.get('/api/v1/pages', (req, res) => {
-    const pagesArray = Array.from(pagesMiddleware.getDataStore().values());
+  pagesRouter.get('/api/v1/pages', async (req, res) => {
+    const pagesArray = await pagesMiddleware.listPages();
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -134,10 +142,10 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   });
 
   // Routes for items
-  pagesRouter.get('/api/v1/items/:id', (req, res) => {
+  pagesRouter.get('/api/v1/items/:id', async (req, res) => {
     const id = req.params.id;
 
-    const item = deliverItem(id);
+    const item = await deliverItem(id);
     if (!item) {
       logger.warn(`Item not found with ID: ${id}`);
 
@@ -187,8 +195,8 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   });
 
   // Route for items list
-  pagesRouter.get('/api/v1/items', (req, res) => {
-    const itemsArray = itemsMiddleware.listItems();
+  pagesRouter.get('/api/v1/items', async (req, res) => {
+    const itemsArray = await itemsMiddleware.listItems();
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -223,7 +231,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   });
 
   // Generic page rendering function (used by both root and non-root routes)
-  const renderResolvedPage = (req, res) => {
+  const renderResolvedPage = async (req, res) => {
     // Enhanced debug logging
     logger.info(`renderResolvedPage handling request path: "${req.path}"`);
     logger.info(`Request query params: ${JSON.stringify(req.query)}`);
@@ -236,13 +244,6 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     // Check if slug was resolved to a page
     if (!req.resolvedPage) {
       logger.warn(`No page found for path: ${req.path}`);
-
-      // Log current pages for debugging
-      const pagesArray = Array.from(pagesMiddleware.getDataStore().values());
-      logger.info(`Available pages (${pagesArray.length}):`);
-      pagesArray.forEach(p => {
-        logger.info(`  Page: ID=${p.id}, slug="${p.slug}", parent=${p.parent || 'none'}, name="${p.name}"`);
-      });
 
       // Decide format for error response
       const format = determineResponseFormat(req);
@@ -261,7 +262,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = deliverPage(req.resolvedPage.id) || req.resolvedPage;
+    const page = (await deliverPage(req.resolvedPage.id)) || req.resolvedPage;
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -274,7 +275,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         // Get parent page if this is a child page
         let parentPage = null;
         if (page.parent && !page.isRoot) {
-          parentPage = pagesMiddleware.getDataStore().get(page.parent);
+          parentPage = await pagesMiddleware.repository.getPage(page.parent);
         }
 
         // Render with the appropriate template
@@ -285,7 +286,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
           engine: req.query.engine,
           req,
           parentPage,
-          pagesMiddleware // Pass pagesMiddleware for hierarchy
+          pagesMiddleware: await pageTreeSource() // the page tree for navigation
         });
 
         res.status(200).type('html').send(html);

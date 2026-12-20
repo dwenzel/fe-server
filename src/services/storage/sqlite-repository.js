@@ -1,0 +1,527 @@
+/**
+ * Content repository on SQLite, using the built-in node:sqlite module (Node 22.13 or later).
+ *
+ * Documents are stored as JSON. Pages and items have columns for what is looked up directly
+ * (parent and slug, type, holder); slot entries are stored per holder, with a table of references
+ * so that removing an independent item finds every slot that refers to it.
+ *
+ * Every write runs in one transaction. A file database uses write-ahead logging, so that readers
+ * see the state before or after a write and are not blocked by it.
+ *
+ * Selections are translated into SQL. Filters, ordering, limit and offset follow the rules of
+ * applySelection in selections.js; the shared repository tests check that both give the same result.
+ * A property that every picked type declares as a plain value (string, number or boolean) is
+ * compared directly, and an index on type and that property is created when a selection first uses
+ * it. Any other property may hold lists and values of mixed kinds; it is evaluated per candidate.
+ */
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { ContentRepository } from './content-repository.js';
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS pages (
+    id TEXT PRIMARY KEY,
+    parent TEXT,
+    slug TEXT,
+    is_root INTEGER NOT NULL DEFAULT 0,
+    type TEXT NOT NULL,
+    doc TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS pages_parent_slug ON pages (parent, slug);
+  CREATE INDEX IF NOT EXISTS pages_type ON pages (type);
+  CREATE INDEX IF NOT EXISTS pages_root ON pages (is_root) WHERE is_root = 1;
+
+  CREATE TABLE IF NOT EXISTS items (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    holder_kind TEXT,
+    holder_id TEXT,
+    doc TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS items_independent_type ON items (type) WHERE holder_kind IS NULL;
+  CREATE INDEX IF NOT EXISTS items_holder ON items (holder_kind, holder_id);
+
+  CREATE TABLE IF NOT EXISTS slots (
+    holder_kind TEXT NOT NULL,
+    holder_id TEXT NOT NULL,
+    entries TEXT NOT NULL,
+    PRIMARY KEY (holder_kind, holder_id)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS refs (
+    holder_kind TEXT NOT NULL,
+    holder_id TEXT NOT NULL,
+    ref TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS refs_ref ON refs (ref);
+  CREATE INDEX IF NOT EXISTS refs_holder ON refs (holder_kind, holder_id);
+`;
+
+/** JSON path of a data property, e.g. date -> $.data."date", link.href -> $.data."link"."href" */
+export function dataPath(property) {
+  return `$.data.${property.split('.').map(key => `"${key.replace(/["\\]/g, '\\$&')}"`).join('.')}`;
+}
+
+const NUMERIC = "('integer', 'real')";
+const BOOLEAN = "('true', 'false')";
+
+export class SqliteRepository extends ContentRepository {
+  /**
+   * @param {Object} [options]
+   * @param {string} [options.location] - path of the database file, or ':memory:' (default)
+   */
+  constructor({ location = ':memory:' } = {}) {
+    super();
+    this.location = location;
+    this.db = new DatabaseSync(location);
+    this.db.exec('PRAGMA foreign_keys = ON');
+    if (location !== ':memory:') {
+      this.db.exec('PRAGMA journal_mode = WAL');
+      this.db.exec('PRAGMA synchronous = NORMAL');
+    }
+    this.db.exec(SCHEMA);
+    this.statements = new Map();
+    this.indexes = new Set();
+  }
+
+  /** A prepared statement, prepared once. */
+  statement(sql) {
+    if (!this.statements.has(sql)) {
+      this.statements.set(sql, this.db.prepare(sql));
+    }
+    return this.statements.get(sql);
+  }
+
+  /** Runs a function in one transaction; rolls back if it throws. */
+  transaction(work) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /** Closes the database; closing it again does nothing. */
+  close() {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.statements.clear();
+    this.db.close();
+  }
+
+  /* Pages ------------------------------------------------------------------------------------- */
+
+  async getPage(id) {
+    const row = this.statement('SELECT doc FROM pages WHERE id = ?').get(id);
+    return row ? JSON.parse(row.doc) : null;
+  }
+
+  async hasPage(id) {
+    return this.statement('SELECT 1 FROM pages WHERE id = ?').get(id) !== undefined;
+  }
+
+  async listPages() {
+    return this.statement('SELECT doc FROM pages ORDER BY rowid').all().map(row => JSON.parse(row.doc));
+  }
+
+  async rootPage() {
+    const row = this.statement('SELECT doc FROM pages WHERE is_root = 1 ORDER BY rowid LIMIT 1').get();
+    return row ? JSON.parse(row.doc) : null;
+  }
+
+  async childrenOf(id) {
+    return this.statement('SELECT doc FROM pages WHERE parent = ? ORDER BY rowid').all(id).map(row => JSON.parse(row.doc));
+  }
+
+  async resolvePath(segments) {
+    let row = this.statement('SELECT id, doc FROM pages WHERE is_root = 1 ORDER BY rowid LIMIT 1').get();
+    for (const segment of segments) {
+      if (!row) {
+        return null;
+      }
+      row = this.statement('SELECT id, doc FROM pages WHERE parent = ? AND slug = ? ORDER BY rowid LIMIT 1').get(row.id, segment);
+    }
+    return row ? JSON.parse(row.doc) : null;
+  }
+
+  async replacePage(page, slotsPlan) {
+    const document = { ...page };
+    delete document.slots;
+    this.transaction(() => {
+      if (slotsPlan) {
+        this.applySlots('page', page.id, slotsPlan);
+      }
+      this.statement(`
+        INSERT INTO pages (id, parent, slug, is_root, type, doc) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET parent = excluded.parent, slug = excluded.slug, is_root = excluded.is_root,
+          type = excluded.type, doc = excluded.doc
+      `).run(
+        page.id,
+        page.parent ?? null,
+        page.slug ?? null,
+        page.isRoot === true ? 1 : 0,
+        page.type === undefined ? 'default' : page.type,
+        JSON.stringify(document)
+      );
+    });
+  }
+
+  async removePage(id) {
+    return this.transaction(() => {
+      if (!this.statement('SELECT 1 FROM pages WHERE id = ?').get(id)) {
+        return false;
+      }
+      this.removeEmbedded('page', id);
+      this.statement('DELETE FROM pages WHERE id = ?').run(id);
+      return true;
+    });
+  }
+
+  /* Items ------------------------------------------------------------------------------------- */
+
+  async getItem(id) {
+    const row = this.statement('SELECT doc FROM items WHERE id = ?').get(id);
+    return row ? JSON.parse(row.doc) : null;
+  }
+
+  async holderOf(id) {
+    const row = this.statement('SELECT holder_kind, holder_id FROM items WHERE id = ?').get(id);
+    return row && row.holder_kind ? { kind: row.holder_kind, id: row.holder_id } : null;
+  }
+
+  async slotsOf(kind, id) {
+    const row = this.statement('SELECT entries FROM slots WHERE holder_kind = ? AND holder_id = ?').get(kind, id);
+    return row ? JSON.parse(row.entries) : {};
+  }
+
+  async listItems({ independentOnly = false } = {}) {
+    const sql = independentOnly
+      ? 'SELECT doc FROM items WHERE holder_kind IS NULL ORDER BY rowid'
+      : 'SELECT doc FROM items ORDER BY rowid';
+    return this.statement(sql).all().map(row => JSON.parse(row.doc));
+  }
+
+  async replaceIndependentItem(plan) {
+    const { item, slots, embedded } = plan;
+    this.transaction(() => {
+      this.statement(`
+        INSERT INTO items (id, type, holder_kind, holder_id, doc) VALUES (?, ?, NULL, NULL, ?)
+        ON CONFLICT (id) DO UPDATE SET type = excluded.type, holder_kind = NULL, holder_id = NULL, doc = excluded.doc
+      `).run(item.id, item.type, JSON.stringify(item));
+      this.applySlots('item', item.id, { slots, embedded });
+    });
+  }
+
+  async removeIndependentItem(id) {
+    return this.transaction(() => {
+      const row = this.statement('SELECT holder_kind, holder_id FROM items WHERE id = ?').get(id);
+      if (!row) {
+        return { removed: false };
+      }
+      if (row.holder_kind) {
+        return { removed: false, conflict: { holder: { kind: row.holder_kind, id: row.holder_id } } };
+      }
+      this.removeEmbedded('item', id);
+      this.statement('DELETE FROM items WHERE id = ?').run(id);
+      const holders = this.statement('SELECT DISTINCT holder_kind, holder_id FROM refs WHERE ref = ?').all(id);
+      for (const holder of holders) {
+        const slots = JSON.parse(this.statement('SELECT entries FROM slots WHERE holder_kind = ? AND holder_id = ?')
+          .get(holder.holder_kind, holder.holder_id).entries);
+        for (const name of Object.keys(slots)) {
+          slots[name] = slots[name].filter(entry => entry.ref !== id);
+        }
+        this.statement('UPDATE slots SET entries = ? WHERE holder_kind = ? AND holder_id = ?')
+          .run(JSON.stringify(slots), holder.holder_kind, holder.holder_id);
+      }
+      this.statement('DELETE FROM refs WHERE ref = ?').run(id);
+      return { removed: true };
+    });
+  }
+
+  /* Selections -------------------------------------------------------------------------------- */
+
+  async selectItems(selection, types, plainKinds = {}) {
+    return this.select('items', selection, ['holder_kind IS NULL', `type IN (${types.map(() => '?').join(', ') || 'NULL'})`], types, plainKinds);
+  }
+
+  async selectPages(selection, types, plainKinds = {}) {
+    const where = [`type IN (${types.map(() => '?').join(', ') || 'NULL'})`];
+    const params = [...types];
+    if (selection.below !== undefined) {
+      where.push(`id IN (
+        WITH RECURSIVE below(id) AS (
+          SELECT id FROM pages WHERE parent = ?
+          UNION SELECT pages.id FROM pages JOIN below ON pages.parent = below.id
+        ) SELECT id FROM below)`);
+      params.push(selection.below);
+    }
+    return this.select('pages', selection, where, params, plainKinds);
+  }
+
+  /**
+   * Counts and picks the rows of a table that satisfy a selection.
+   */
+  select(table, selection, where, params, plainKinds) {
+    const conditions = [...where];
+    const values = [...params];
+    const plain = property => Object.hasOwn(plainKinds, property) ? plainKinds[property] : null;
+    for (const { property } of [...(selection.filter || []), ...(selection.order || [])]) {
+      if (plain(property)) {
+        this.ensureIndex(table, property);
+      }
+    }
+    for (const filter of selection.filter || []) {
+      const condition = plain(filter.property) ? plainFilterCondition(filter, plain(filter.property)) : filterCondition(filter);
+      conditions.push(condition.sql);
+      values.push(...condition.params);
+    }
+    const whereSql = conditions.join(' AND ');
+    const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`).get(...values).total;
+
+    const orderSql = [
+      ...(selection.order || []).flatMap(order => (plain(order.property) ? plainOrderTerms(order) : orderTerms(order))),
+      'id ASC'
+    ].join(', ');
+    const limit = selection.limit === undefined ? -1 : selection.limit;
+    const offset = selection.offset || 0;
+    const rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
+      .all(...values, limit, offset);
+    return { total, entries: rows.map(row => JSON.parse(row.doc)) };
+  }
+
+  /**
+   * Creates the index on type and a data property, once. A selection that cannot create it, for
+   * instance while another connection writes, runs without it and tries again next time.
+   */
+  ensureIndex(table, property) {
+    const name = `${table}_by_${createHash('sha1').update(property).digest('hex').slice(0, 12)}`;
+    if (this.indexes.has(name)) {
+      return;
+    }
+    const partial = table === 'items' ? ' WHERE holder_kind IS NULL' : '';
+    try {
+      this.db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${table} (type, ${valueExpression(property)})${partial}`);
+      this.indexes.add(name);
+    } catch {
+      // the selection is answered without the index
+    }
+  }
+
+  /* Housekeeping ------------------------------------------------------------------------------ */
+
+  async clear() {
+    this.transaction(() => {
+      this.db.exec('DELETE FROM refs; DELETE FROM slots; DELETE FROM items; DELETE FROM pages;');
+    });
+  }
+
+  /* Internals: called inside a transaction ---------------------------------------------------- */
+
+  /** Replaces the slots of a holder and its embedded subtree with a plan. */
+  applySlots(kind, id, plan) {
+    this.removeEmbedded(kind, id);
+    this.storeSlots(kind, id, plan.slots);
+    const insert = this.statement('INSERT INTO items (id, type, holder_kind, holder_id, doc) VALUES (?, ?, ?, ?, ?)');
+    for (const { item, slots, holder } of plan.embedded) {
+      insert.run(item.id, item.type, holder.kind, holder.id, JSON.stringify(item));
+      this.storeSlots('item', item.id, slots);
+    }
+  }
+
+  storeSlots(kind, id, slots) {
+    if (!Object.keys(slots).length) {
+      return;
+    }
+    this.statement('INSERT INTO slots (holder_kind, holder_id, entries) VALUES (?, ?, ?)').run(kind, id, JSON.stringify(slots));
+    const insertRef = this.statement('INSERT INTO refs (holder_kind, holder_id, ref) VALUES (?, ?, ?)');
+    for (const entries of Object.values(slots)) {
+      for (const entry of entries) {
+        if (entry.ref) {
+          insertRef.run(kind, id, entry.ref);
+        }
+      }
+    }
+  }
+
+  /** Removes the embedded subtree and the slots of a holder. */
+  removeEmbedded(kind, id) {
+    const embedded = this.statement('SELECT id FROM items WHERE holder_kind = ? AND holder_id = ?').all(kind, id);
+    for (const row of embedded) {
+      this.removeEmbedded('item', row.id);
+    }
+    this.statement('DELETE FROM items WHERE holder_kind = ? AND holder_id = ?').run(kind, id);
+    this.statement('DELETE FROM slots WHERE holder_kind = ? AND holder_id = ?').run(kind, id);
+    this.statement('DELETE FROM refs WHERE holder_kind = ? AND holder_id = ?').run(kind, id);
+  }
+}
+
+/* Translation of selections ------------------------------------------------------------------- */
+
+/**
+ * The condition that one stored value, given by its JSON type and value columns, satisfies a filter.
+ * A text value from a query also matches a stored number or boolean, as in applySelection.
+ */
+function valueCondition(filter, type, value) {
+  const params = [];
+  const equalTo = (expected) => {
+    if (typeof expected === 'number') {
+      params.push(expected);
+      return `(${type} IN ${NUMERIC} AND ${value} = ?)`;
+    }
+    if (typeof expected === 'boolean') {
+      return `(${type} = '${expected}')`;
+    }
+    if (typeof expected !== 'string') {
+      return '0';
+    }
+    const alternatives = [`(${type} = 'text' AND ${value} = ?)`];
+    params.push(expected);
+    if (expected.trim() !== '' && !Number.isNaN(Number(expected))) {
+      alternatives.push(`(${type} IN ${NUMERIC} AND ${value} = ?)`);
+      params.push(Number(expected));
+    }
+    if (expected === 'true' || expected === 'false') {
+      alternatives.push(`(${type} = '${expected}')`);
+    }
+    return `(${alternatives.join(' OR ')})`;
+  };
+  const bound = (expected, operator) => {
+    if (typeof expected === 'number') {
+      params.push(expected);
+      return `(${type} IN ${NUMERIC} AND ${value} ${operator} ?)`;
+    }
+    if (typeof expected === 'boolean') {
+      params.push(expected ? 1 : 0);
+      return `(${type} IN ${BOOLEAN} AND ${value} ${operator} ?)`;
+    }
+    if (typeof expected !== 'string') {
+      return '0';
+    }
+    const alternatives = [`(${type} = 'text' AND ${value} ${operator} ?)`];
+    params.push(expected);
+    if (expected.trim() !== '' && !Number.isNaN(Number(expected))) {
+      alternatives.push(`(${type} IN ${NUMERIC} AND ${value} ${operator} ?)`);
+      params.push(Number(expected));
+    }
+    if (expected === 'true' || expected === 'false') {
+      alternatives.push(`(${type} IN ${BOOLEAN} AND ${value} ${operator} ?)`);
+      params.push(expected === 'true' ? 1 : 0);
+    }
+    return `(${alternatives.join(' OR ')})`;
+  };
+
+  let sql;
+  if (filter.equals !== undefined) {
+    sql = equalTo(filter.equals);
+  } else if (filter.in !== undefined) {
+    sql = filter.in.length ? `(${filter.in.map(equalTo).join(' OR ')})` : '0';
+  } else {
+    const parts = [];
+    if (filter.from !== undefined) {
+      parts.push(bound(filter.from, '>='));
+    }
+    if (filter.to !== undefined) {
+      parts.push(bound(filter.to, '<='));
+    }
+    // A range compares only values of the same kind as its bounds
+    sql = parts.length ? `(${parts.join(' AND ')})` : '0';
+  }
+  return { sql, params };
+}
+
+/**
+ * A filter holds if the property, or one of its values when it is a list, satisfies it.
+ */
+function filterCondition(filter) {
+  const path = dataPath(filter.property);
+  const element = valueCondition(filter, 'je.type', 'je.atom');
+  return {
+    sql: `(json_type(doc, ?) IS NOT NULL AND json_type(doc, ?) <> 'object' AND EXISTS (SELECT 1 FROM json_each(doc, ?) AS je WHERE ${element.sql}))`,
+    params: [path, path, path, ...element.params]
+  };
+}
+
+/** The value of a data property, written as in the index on it, so that SQLite can use the index. */
+function valueExpression(property) {
+  return `json_extract(doc, '${dataPath(property).replace(/'/g, "''")}')`;
+}
+
+/**
+ * A value from a query as stored for a property of the given plain kind, as in applySelection:
+ * text becomes a number or boolean where the property holds one. Undefined if no stored value can equal it.
+ */
+function plainValue(expected, kind) {
+  if (kind === 'number') {
+    if (typeof expected === 'number') {
+      return expected;
+    }
+    if (typeof expected === 'string' && expected.trim() !== '' && !Number.isNaN(Number(expected))) {
+      return Number(expected);
+    }
+  } else if (kind === 'boolean') {
+    if (typeof expected === 'boolean' || expected === 'true' || expected === 'false') {
+      return expected === true || expected === 'true' ? 1 : 0;
+    }
+  } else if (typeof expected === 'string') {
+    return expected;
+  }
+  return undefined;
+}
+
+const NONE = { sql: '0', params: [] };
+
+/** A filter on a property that holds a plain value of a known kind, compared directly. */
+function plainFilterCondition(filter, kind) {
+  const value = valueExpression(filter.property);
+  if (filter.equals !== undefined) {
+    const expected = plainValue(filter.equals, kind);
+    return expected === undefined ? NONE : { sql: `${value} = ?`, params: [expected] };
+  }
+  if (filter.in !== undefined) {
+    const candidates = filter.in.map(candidate => plainValue(candidate, kind)).filter(candidate => candidate !== undefined);
+    return candidates.length ? { sql: `${value} IN (${candidates.map(() => '?').join(', ')})`, params: candidates } : NONE;
+  }
+  const parts = [];
+  const params = [];
+  for (const [bound, operator] of [[filter.from, '>='], [filter.to, '<=']]) {
+    if (bound === undefined) {
+      continue;
+    }
+    const expected = plainValue(bound, kind);
+    if (expected === undefined) {
+      return NONE;
+    }
+    parts.push(`${value} ${operator} ?`);
+    params.push(expected);
+  }
+  return parts.length ? { sql: `(${parts.join(' AND ')})`, params } : NONE;
+}
+
+/** Order by a property that holds a plain value of a known kind: missing values last in both directions. */
+function plainOrderTerms({ property, direction }) {
+  return [`${valueExpression(property)} ${direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`];
+}
+
+/**
+ * Order terms for one property: missing values last in both directions, then numbers, text and
+ * booleans as separate ranks, as in compareValues; lists and objects count as equal.
+ */
+function orderTerms({ property, direction }) {
+  const path = dataPath(property).replace(/'/g, "''");
+  const type = `json_type(doc, '${path}')`;
+  const dir = direction === 'desc' ? 'DESC' : 'ASC';
+  const rank = `CASE WHEN ${type} IN ${NUMERIC} THEN 0 WHEN ${type} = 'text' THEN 1 WHEN ${type} IN ${BOOLEAN} THEN 2 ELSE 3 END`;
+  return [
+    `(${type} IS NULL OR ${type} = 'null') ASC`,
+    `${rank} ${dir}`,
+    `CASE WHEN ${type} IN ('integer', 'real', 'text', 'true', 'false') THEN json_extract(doc, '${path}') END ${dir}`
+  ];
+}
+
+export default SqliteRepository;

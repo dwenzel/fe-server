@@ -96,7 +96,7 @@ export function selectionFromQuery(pick, query) {
 export function createQueryRouter(resolver, typeRegistry) {
   const router = Router();
 
-  const query = (pick) => (req, res) => {
+  const query = (pick) => async (req, res) => {
     const kind = KIND_OF_PICK[pick];
     if (typeof req.query.type !== 'string' || req.query.type === '') {
       return res.status(400).json({ error: 'Invalid query', violations: [{ location: 'type', message: 'type is required' }] });
@@ -117,7 +117,7 @@ export function createQueryRouter(resolver, typeRegistry) {
       return res.status(400).json({ error: 'Invalid query', violations });
     }
 
-    const result = resolver.resolve(selection);
+    const result = await resolver.resolve(selection);
     res.status(200).json({ total: result.total, offset: selection.offset, limit: selection.limit, entries: result.entries });
   };
 

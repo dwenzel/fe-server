@@ -14,7 +14,7 @@ The server implements a reset mechanism that allows tests to trigger a clean sla
 
 - A `reset-server.marker` file in the `data/` directory acts as a trigger
 - The server watches for changes to this file
-- When the file is updated, the server reinitializes its middleware instances and routers
+- When the file is updated, the server removes all content from its database and reinitializes its middleware instances and routers
 - This ensures that each test can run in a fresh environment
 
 ### 2. Test Fixtures

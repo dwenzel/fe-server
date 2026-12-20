@@ -48,8 +48,8 @@ class ItemsMiddleware {
   /**
    * Validates and stores an independent item. Returns false if a response has been sent.
    */
-  writeItem(req, res) {
-    const result = this.contentStore.prepareIndependentItem(req.body);
+  async writeItem(req, res) {
+    const result = await this.contentStore.prepareIndependentItem(req.body);
     if (result.conflict) {
       this.conflict(res, req.body.id, result.conflict.holder);
       return false;
@@ -59,22 +59,22 @@ class ItemsMiddleware {
       res.status(400).json({ error: 'Invalid item', violations: result.violations });
       return false;
     }
-    this.contentStore.applyIndependentItem(result.plan);
+    await this.contentStore.applyIndependentItem(result.plan);
     return true;
   }
 
   /**
    * Get all items
    */
-  getAllItems(req, res) {
-    res.status(200).json(this.listItems());
+  async getAllItems(req, res) {
+    res.status(200).json(await this.listItems());
   }
 
   /**
    * Get a specific item
    */
-  handleGetItem(req, res) {
-    const item = this.getItem(req.params.id);
+  async handleGetItem(req, res) {
+    const item = await this.getItem(req.params.id);
     if (!item) {
       this.logger.warn(`Item not found with ID: ${req.params.id}`);
       return res.status(404).json({ error: 'Item not found' });
@@ -85,8 +85,8 @@ class ItemsMiddleware {
   /**
    * Handle item creation
    */
-  createItem(req, res) {
-    if (!this.writeItem(req, res)) {
+  async createItem(req, res) {
+    if (!(await this.writeItem(req, res))) {
       return;
     }
     this.logger.info(`Created item with ID: ${req.body.id}`);
@@ -96,17 +96,17 @@ class ItemsMiddleware {
   /**
    * Handle item update
    */
-  updateItem(req, res) {
+  async updateItem(req, res) {
     const id = req.params.id;
-    const holder = this.contentStore.holderOf(id);
+    const holder = await this.contentStore.holderOf(id);
     if (holder) {
       return this.conflict(res, id, holder);
     }
-    if (!this.contentStore.hasItem(id)) {
+    if (!(await this.contentStore.hasItem(id))) {
       this.logger.warn(`Item not found with ID: ${id}`);
       return res.status(404).json({ error: 'Item not found' });
     }
-    if (!this.writeItem(req, res)) {
+    if (!(await this.writeItem(req, res))) {
       return;
     }
     this.logger.info(`Updated item with ID: ${id}`);
@@ -116,9 +116,9 @@ class ItemsMiddleware {
   /**
    * Handle item deletion: removes the item, its embedded items and every reference to it.
    */
-  deleteItem(req, res) {
+  async deleteItem(req, res) {
     const id = req.params.id;
-    const result = this.contentStore.removeIndependentItem(id);
+    const result = await this.contentStore.removeIndependentItem(id);
     if (result.conflict) {
       return this.conflict(res, id, result.conflict.holder);
     }
@@ -133,14 +133,14 @@ class ItemsMiddleware {
   /**
    * An item with its slot entries, or null.
    */
-  getItem(id) {
+  async getItem(id) {
     return this.contentStore.getItem(id);
   }
 
   /**
    * All stored items, embedded and independent.
    */
-  listItems() {
+  async listItems() {
     return this.contentStore.listItems();
   }
 

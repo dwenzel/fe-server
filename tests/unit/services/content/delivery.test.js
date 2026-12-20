@@ -25,109 +25,111 @@ describe('Content delivery', () => {
   let pages;
   let delivery;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     store = new ContentStore(registry);
     pages = new PagesMiddleware(mockLogger, store);
     delivery = new ContentDelivery(registry, store, new SelectionResolver(registry, store, pages));
   });
 
-  const putItem = (item) => {
-    const result = store.prepareIndependentItem(item);
+  const putItem = async (item) => {
+    const result = await store.prepareIndependentItem(item);
     expect(result.violations).toEqual([]);
-    store.applyIndependentItem(result.plan);
+    await store.applyIndependentItem(result.plan);
     return item;
   };
 
-  const addItem = (type, data, extra = {}) => putItem({ id: uuidv4(), type, data, ...extra });
+  const addItem = async (type, data, extra = {}) => putItem({ id: uuidv4(), type, data, ...extra });
 
-  const addPage = (page) => {
+  const addPage = async (page) => {
     const req = { body: page, params: { id: page.id }, method: 'POST' };
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
-    pages.validatePage(req, res, () => pages.createPage(req, res));
+    let created;
+    await pages.validatePage(req, res, () => { created = pages.createPage(req, res); });
+    await created;
     expect(res.json.mock.calls[0][0]).toMatchObject({ id: page.id });
     expect(res.status).toHaveBeenCalledWith(201);
     return page;
   };
 
-  const deliver = (page) => delivery.page(pages.getDeliveredPage(page.id));
+  const deliver = async (page) => delivery.page(await pages.getDeliveredPage(page.id));
 
-  test('delivers a page without items with no slot entries', () => {
-    const page = addPage({ id: uuidv4(), name: 'Empty', slug: '', isRoot: true });
-    const delivered = deliver(page);
+  test('delivers a page without items with no slot entries', async () => {
+    const page = await addPage({ id: uuidv4(), name: 'Empty', slug: '', isRoot: true });
+    const delivered = await deliver(page);
     expect(delivered.slots).toEqual({});
     expect(delivered).not.toHaveProperty('selected');
   });
 
-  test('delivers nested items by slot and in order', () => {
+  test('delivers nested items by slot and in order', async () => {
     const first = { id: uuidv4(), type: 'text', data: { text: 'first' } };
     const second = { id: uuidv4(), type: 'text', data: { text: 'second' } };
     const columns = { id: uuidv4(), type: 'columns', slots: { left: [first, second] } };
-    const page = addPage({ id: uuidv4(), name: 'Nested', slug: '', isRoot: true, slots: { main: [columns] } });
+    const page = await addPage({ id: uuidv4(), name: 'Nested', slug: '', isRoot: true, slots: { main: [columns] } });
 
-    const delivered = deliver(page);
+    const delivered = await deliver(page);
     expect(delivered.slots.main).toHaveLength(1);
     expect(delivered.slots.main[0]).toMatchObject({ id: columns.id, type: 'columns' });
     expect(delivered.slots.main[0].slots.left.map(item => item.data.text)).toEqual(['first', 'second']);
     expect(delivered.slots.main[0].slots.left[0].slots).toEqual({});
   });
 
-  test('delivers a reference as the current content of the item', () => {
-    const shared = addItem('text', { text: 'before' });
-    const page = addPage({ id: uuidv4(), name: 'Ref', slug: '', isRoot: true, slots: { main: [{ ref: shared.id }] } });
-    putItem({ ...shared, data: { text: 'after' } });
+  test('delivers a reference as the current content of the item', async () => {
+    const shared = await addItem('text', { text: 'before' });
+    const page = await addPage({ id: uuidv4(), name: 'Ref', slug: '', isRoot: true, slots: { main: [{ ref: shared.id }] } });
+    await putItem({ ...shared, data: { text: 'after' } });
 
-    const delivered = deliver(page);
+    const delivered = await deliver(page);
     expect(delivered.slots.main).toEqual([{ id: shared.id, type: 'text', data: { text: 'after' }, slots: {} }]);
   });
 
-  test('delivers what a selection in an embedded item picks, next to its data', () => {
-    addItem('news', { date: '2026-01-01', text: 'older' });
-    const newer = addItem('news', { date: '2026-02-01', text: 'newer' });
+  test('delivers what a selection in an embedded item picks, next to its data', async () => {
+    await addItem('news', { date: '2026-01-01', text: 'older' });
+    const newer = await addItem('news', { date: '2026-02-01', text: 'newer' });
     const selection = { pick: 'items', type: 'news', order: [{ property: 'date', direction: 'desc' }], limit: 1 };
     const list = { id: uuidv4(), type: 'list', data: { entries: selection } };
-    const page = addPage({ id: uuidv4(), name: 'List', slug: '', isRoot: true, slots: { main: [list] } });
+    const page = await addPage({ id: uuidv4(), name: 'List', slug: '', isRoot: true, slots: { main: [list] } });
 
-    const delivered = deliver(page).slots.main[0];
+    const delivered = (await deliver(page)).slots.main[0];
     expect(delivered.data.entries).toEqual(selection);
     expect(delivered.selected.entries.total).toBe(2);
     expect(delivered.selected.entries.entries).toEqual([{ id: newer.id, type: 'news', data: newer.data, slots: {} }]);
   });
 
-  test('resolves a selection each time: a new entry appears and a removed one disappears', () => {
+  test('resolves a selection each time: a new entry appears and a removed one disappears', async () => {
     const list = { id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: 'news' } } };
-    const page = addPage({ id: uuidv4(), name: 'List', slug: '', isRoot: true, slots: { main: [list] } });
-    expect(deliver(page).slots.main[0].selected.entries.total).toBe(0);
+    const page = await addPage({ id: uuidv4(), name: 'List', slug: '', isRoot: true, slots: { main: [list] } });
+    expect((await deliver(page)).slots.main[0].selected.entries.total).toBe(0);
 
-    const entry = addItem('news', { text: 'new' });
-    expect(deliver(page).slots.main[0].selected.entries.entries.map(item => item.id)).toEqual([entry.id]);
+    const entry = await addItem('news', { text: 'new' });
+    expect((await deliver(page)).slots.main[0].selected.entries.entries.map(item => item.id)).toEqual([entry.id]);
 
-    store.removeIndependentItem(entry.id);
-    expect(deliver(page).slots.main[0].selected.entries.entries).toEqual([]);
+    await store.removeIndependentItem(entry.id);
+    expect((await deliver(page)).slots.main[0].selected.entries.entries).toEqual([]);
   });
 
-  test('delivers a selection of pages in page data with paths and without slots', () => {
-    const root = addPage({ id: uuidv4(), name: 'Home', slug: '', isRoot: true });
-    const child = addPage({ id: uuidv4(), name: 'Child', slug: 'child', parent: root.id, slots: { main: [{ id: uuidv4(), type: 'text', data: {} }] } });
-    const section = addPage({
+  test('delivers a selection of pages in page data with paths and without slots', async () => {
+    const root = await addPage({ id: uuidv4(), name: 'Home', slug: '', isRoot: true });
+    const child = await addPage({ id: uuidv4(), name: 'Child', slug: 'child', parent: root.id, slots: { main: [{ id: uuidv4(), type: 'text', data: {} }] } });
+    const section = await addPage({
       id: uuidv4(), name: 'Section', slug: 'section', parent: root.id, type: 'section',
       data: { teaser: { pick: 'pages', type: 'default', below: root.id } }
     });
 
-    const selected = deliver(section).selected.teaser;
+    const selected = (await deliver(section)).selected.teaser;
     expect(selected.total).toBe(1);
     expect(selected.entries).toEqual([{ id: child.id, type: 'default', data: {}, metadata: {}, path: '/child' }]);
   });
 
-  test('delivers an item picked by its own selection without its slots and selections', () => {
+  test('delivers an item picked by its own selection without its slots and selections', async () => {
     const footer = { id: uuidv4(), type: 'text', data: { text: 'footer' } };
-    const list = addItem('list', { entries: { pick: 'items', type: 'list' } }, { slots: { footer: [footer] } });
+    const list = await addItem('list', { entries: { pick: 'items', type: 'list' } }, { slots: { footer: [footer] } });
 
-    const delivered = delivery.item(list.id);
+    const delivered = await delivery.item(list.id);
     expect(delivered.slots.footer.map(item => item.id)).toEqual([footer.id]);
     expect(delivered.selected.entries.entries).toEqual([{ id: list.id, type: 'list', data: list.data }]);
   });
 
-  test('returns null for an item that is not stored', () => {
-    expect(delivery.item(uuidv4())).toBeNull();
+  test('returns null for an item that is not stored', async () => {
+    expect(await delivery.item(uuidv4())).toBeNull();
   });
 });

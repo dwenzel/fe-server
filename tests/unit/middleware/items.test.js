@@ -34,34 +34,34 @@ describe('Items Middleware', () => {
   let store;
   let itemsMiddleware;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
     store = new ContentStore(registry);
     itemsMiddleware = new ItemsMiddleware(mockLogger, store);
   });
 
-  const embedInPage = (item) => {
+  const embedInPage = async (item) => {
     const pageId = uuidv4();
-    const { plan } = store.preparePageSlots({ id: pageId, type: 'default', slots: { main: [item] } });
-    store.applySlots('page', pageId, plan);
+    const { plan } = await store.preparePageSlots({ id: pageId, type: 'default', slots: { main: [item] } });
+    await store.repository.replacePage({ id: pageId, type: 'default' }, plan);
     return pageId;
   };
 
-  test('createItem stores a valid item and returns 201', () => {
+  test('createItem stores a valid item and returns 201', async () => {
     const item = text('hello');
     const res = mockResponse();
 
-    itemsMiddleware.createItem(mockRequest(item), res);
+    await itemsMiddleware.createItem(mockRequest(item), res);
 
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ success: true, id: item.id });
-    expect(itemsMiddleware.getItem(item.id)).toEqual({ ...item, slots: {} });
+    expect(await itemsMiddleware.getItem(item.id)).toEqual({ ...item, slots: {} });
   });
 
-  test('createItem returns every violation with its location', () => {
+  test('createItem returns every violation with its location', async () => {
     const res = mockResponse();
 
-    itemsMiddleware.createItem(mockRequest({ id: 'not-a-uuid' }), res);
+    await itemsMiddleware.createItem(mockRequest({ id: 'not-a-uuid' }), res);
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
@@ -73,10 +73,10 @@ describe('Items Middleware', () => {
     });
   });
 
-  test('createItem names an undefined type', () => {
+  test('createItem names an undefined type', async () => {
     const res = mockResponse();
 
-    itemsMiddleware.createItem(mockRequest({ id: uuidv4(), type: 'unknown' }), res);
+    await itemsMiddleware.createItem(mockRequest({ id: uuidv4(), type: 'unknown' }), res);
 
     expect(res.json).toHaveBeenCalledWith({
       error: 'Invalid item',
@@ -84,90 +84,90 @@ describe('Items Middleware', () => {
     });
   });
 
-  test('createItem and updateItem answer a write to an embedded item with 409', () => {
+  test('createItem and updateItem answer a write to an embedded item with 409', async () => {
     const item = text('embedded');
-    const pageId = embedInPage(item);
+    const pageId = await embedInPage(item);
 
     for (const handler of [itemsMiddleware.createItem, itemsMiddleware.updateItem]) {
       const res = mockResponse();
-      handler.call(itemsMiddleware, mockRequest({ ...item, data: { text: 'changed' } }, { id: item.id }), res);
+      await handler.call(itemsMiddleware, mockRequest({ ...item, data: { text: 'changed' } }, { id: item.id }), res);
 
       expect(res.status).toHaveBeenCalledWith(409);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ holder: { kind: 'page', id: pageId } }));
     }
-    expect(itemsMiddleware.getItem(item.id).data).toEqual({ text: 'embedded' });
+    expect((await itemsMiddleware.getItem(item.id)).data).toEqual({ text: 'embedded' });
   });
 
-  test('updateItem replaces an existing item and returns 200', () => {
+  test('updateItem replaces an existing item and returns 200', async () => {
     const item = text('first');
-    itemsMiddleware.createItem(mockRequest(item), mockResponse());
+    await itemsMiddleware.createItem(mockRequest(item), mockResponse());
     const res = mockResponse();
 
-    itemsMiddleware.updateItem(mockRequest({ ...item, data: { text: 'second' } }, { id: item.id }), res);
+    await itemsMiddleware.updateItem(mockRequest({ ...item, data: { text: 'second' } }, { id: item.id }), res);
 
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(itemsMiddleware.getItem(item.id).data).toEqual({ text: 'second' });
+    expect((await itemsMiddleware.getItem(item.id)).data).toEqual({ text: 'second' });
   });
 
-  test('updateItem returns 404 for an item that is not stored', () => {
+  test('updateItem returns 404 for an item that is not stored', async () => {
     const item = text('missing');
     const res = mockResponse();
 
-    itemsMiddleware.updateItem(mockRequest(item, { id: item.id }), res);
+    await itemsMiddleware.updateItem(mockRequest(item, { id: item.id }), res);
 
     expect(res.status).toHaveBeenCalledWith(404);
   });
 
-  test('deleteItem removes the item and returns 204', () => {
+  test('deleteItem removes the item and returns 204', async () => {
     const item = text('gone');
-    itemsMiddleware.createItem(mockRequest(item), mockResponse());
+    await itemsMiddleware.createItem(mockRequest(item), mockResponse());
     const res = mockResponse();
 
-    itemsMiddleware.deleteItem(mockRequest({}, { id: item.id }), res);
+    await itemsMiddleware.deleteItem(mockRequest({}, { id: item.id }), res);
 
     expect(res.status).toHaveBeenCalledWith(204);
-    expect(itemsMiddleware.getItem(item.id)).toBeNull();
+    expect(await itemsMiddleware.getItem(item.id)).toBeNull();
   });
 
-  test('deleteItem returns 404 for an item that is not stored and 409 for an embedded item', () => {
+  test('deleteItem returns 404 for an item that is not stored and 409 for an embedded item', async () => {
     const missing = mockResponse();
-    itemsMiddleware.deleteItem(mockRequest({}, { id: uuidv4() }), missing);
+    await itemsMiddleware.deleteItem(mockRequest({}, { id: uuidv4() }), missing);
     const item = text('embedded');
-    embedInPage(item);
+    await embedInPage(item);
     const embedded = mockResponse();
-    itemsMiddleware.deleteItem(mockRequest({}, { id: item.id }), embedded);
+    await itemsMiddleware.deleteItem(mockRequest({}, { id: item.id }), embedded);
 
     expect(missing.status).toHaveBeenCalledWith(404);
     expect(embedded.status).toHaveBeenCalledWith(409);
   });
 
-  test('handleGetItem returns the item or 404', () => {
+  test('handleGetItem returns the item or 404', async () => {
     const item = text('read me');
-    itemsMiddleware.createItem(mockRequest(item), mockResponse());
+    await itemsMiddleware.createItem(mockRequest(item), mockResponse());
     const found = mockResponse();
     const missing = mockResponse();
 
-    itemsMiddleware.handleGetItem(mockRequest({}, { id: item.id }), found);
-    itemsMiddleware.handleGetItem(mockRequest({}, { id: uuidv4() }), missing);
+    await itemsMiddleware.handleGetItem(mockRequest({}, { id: item.id }), found);
+    await itemsMiddleware.handleGetItem(mockRequest({}, { id: uuidv4() }), missing);
 
     expect(found.status).toHaveBeenCalledWith(200);
     expect(found.json).toHaveBeenCalledWith({ ...item, slots: {} });
     expect(missing.status).toHaveBeenCalledWith(404);
   });
 
-  test('getAllItems lists embedded and independent items', () => {
+  test('getAllItems lists embedded and independent items', async () => {
     const independent = text('independent');
     const embedded = text('embedded');
-    itemsMiddleware.createItem(mockRequest(independent), mockResponse());
-    embedInPage(embedded);
+    await itemsMiddleware.createItem(mockRequest(independent), mockResponse());
+    await embedInPage(embedded);
     const res = mockResponse();
 
-    itemsMiddleware.getAllItems(mockRequest(), res);
+    await itemsMiddleware.getAllItems(mockRequest(), res);
 
     expect(res.json.mock.calls[0][0].map(item => item.id).sort()).toEqual([independent.id, embedded.id].sort());
   });
 
-  test('getRouter returns the router', () => {
-    expect(itemsMiddleware.getRouter()).toBeDefined();
+  test('getRouter returns the router', async () => {
+    expect(await itemsMiddleware.getRouter()).toBeDefined();
   });
 });

@@ -36,7 +36,7 @@ describe('Page content', () => {
   let pages;
   let next;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
     store = new ContentStore(registry);
     pages = new PagesMiddleware(mockLogger, store);
@@ -44,91 +44,89 @@ describe('Page content', () => {
   });
 
   /** Runs validation and, if it passes, creation; returns the response. */
-  const write = (page, method = 'POST') => {
+  const write = async (page, method = 'POST') => {
     const req = { body: page, params: { id: page.id }, method };
     const res = mockResponse();
-    pages.validatePage(req, res, () => {
+    let stored;
+    await pages.validatePage(req, res, () => {
       next();
-      if (method === 'POST') {
-        pages.createPage(req, res);
-      } else {
-        pages.updatePage(req, res);
-      }
+      stored = method === 'POST' ? pages.createPage(req, res) : pages.updatePage(req, res);
     });
+    await stored;
     return res;
   };
 
   const violationsOf = (res) => res.json.mock.calls[0][0].violations;
 
   describe('type and data', () => {
-    test('stores a page of a defined type with valid data', () => {
+    test('stores a page of a defined type with valid data', async () => {
       const page = { id: uuidv4(), type: 'article', data: { teaser: 'Short' } };
 
-      expect(write(page).status).toHaveBeenCalledWith(201);
-      expect(pages.getPageWithSlots(page.id)).toEqual({ ...page, slots: {} });
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect(await pages.getPageWithSlots(page.id)).toEqual({ ...page, slots: {} });
     });
 
-    test('rejects an undefined page type', () => {
-      const res = write({ id: uuidv4(), type: 'gallery' });
+    test('rejects an undefined page type', async () => {
+      const res = await write({ id: uuidv4(), type: 'gallery' });
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(violationsOf(res)).toEqual([{ location: '/type', message: 'undefined page type "gallery"' }]);
     });
 
-    test('validates a page without type against the type default', () => {
+    test('validates a page without type against the type default', async () => {
       const page = { id: uuidv4(), data: { anything: 1 } };
 
-      expect(write(page).status).toHaveBeenCalledWith(201);
-      expect(pages.getPageWithSlots(page.id).type).toBeUndefined();
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect((await pages.getPageWithSlots(page.id)).type).toBeUndefined();
     });
 
-    test('lists data that violates the schema of the page type', () => {
-      const res = write({ id: uuidv4(), type: 'article', data: { teaser: 3 } });
+    test('lists data that violates the schema of the page type', async () => {
+      const res = await write({ id: uuidv4(), type: 'article', data: { teaser: 3 } });
 
       expect(violationsOf(res)).toEqual([{ location: '/data/teaser', message: 'must be string' }]);
     });
 
-    test('lists missing required data', () => {
-      const res = write({ id: uuidv4(), type: 'article' });
+    test('lists missing required data', async () => {
+      const res = await write({ id: uuidv4(), type: 'article' });
 
       expect(violationsOf(res)).toEqual([{ location: '/data/teaser', message: "must have required property 'teaser'" }]);
     });
   });
 
   describe('slots', () => {
-    test('stores a page with three embedded items in its slot main', () => {
+    test('stores a page with three embedded items in its slot main', async () => {
       const items = [text('one'), text('two'), text('three')];
       const page = { id: uuidv4(), slots: { main: items } };
 
-      expect(write(page).status).toHaveBeenCalledWith(201);
-      expect(pages.getPageWithSlots(page.id).slots).toEqual({ main: items.map(item => ({ id: item.id })) });
-      expect(items.every(item => store.hasItem(item.id))).toBe(true);
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect((await pages.getPageWithSlots(page.id)).slots).toEqual({ main: items.map(item => ({ id: item.id })) });
+      expect((await Promise.all(items.map(item => store.hasItem(item.id)))).every(Boolean)).toBe(true);
     });
 
-    test('stores neither the page nor any item when an embedded item is invalid', () => {
+    test('stores neither the page nor any item when an embedded item is invalid', async () => {
       const valid = text('valid');
       const invalid = { id: uuidv4(), type: 'text', data: { text: 1 } };
       const page = { id: uuidv4(), slots: { main: [valid, invalid] } };
 
-      const res = write(page);
+      const res = await write(page);
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(violationsOf(res)).toEqual([{ location: '/slots/main/1/data/text', message: 'must be string' }]);
-      expect(pages.hasPage(page.id)).toBe(false);
-      expect(store.hasItem(valid.id)).toBe(false);
+      expect(await pages.hasPage(page.id)).toBe(false);
+      expect(await store.hasItem(valid.id)).toBe(false);
     });
   });
 
   describe('locale', () => {
-    test('stores the locale in its canonical spelling', () => {
+    test('stores the locale in its canonical spelling', async () => {
       const page = { id: uuidv4(), locale: 'de-de' };
 
-      expect(write(page).status).toHaveBeenCalledWith(201);
-      expect(pages.getPageWithSlots(page.id).locale).toBe('de-DE');
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect((await pages.getPageWithSlots(page.id)).locale).toBe('de-DE');
     });
 
-    test.each(['', 'english', 'en-', 'en_US', 42])('rejects %p', (locale) => {
-      const res = write({ id: uuidv4(), locale });
+    test.each(['', 'english', 'en-', 'en_US', 42])('rejects %p', async (locale) => {
+      const res = await write({ id: uuidv4(), locale });
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(violationsOf(res)).toEqual([{
@@ -137,38 +135,40 @@ describe('Page content', () => {
       }]);
     });
 
-    test('rejects a locale the site does not list', () => {
+    test('rejects a locale the site does not list', async () => {
       pages = new PagesMiddleware(mockLogger, store, LocalePolicy.fromList('de-DE,en-US'));
 
-      const res = write({ id: uuidv4(), locale: 'fr-FR' });
+      const res = await write({ id: uuidv4(), locale: 'fr-FR' });
 
       expect(violationsOf(res)).toEqual([{ location: '/locale', message: 'locale "fr-FR" is not one of the locales of this site: de-DE, en-US' }]);
     });
 
-    test('a page without locale inherits the locale of its nearest ancestor that has one', () => {
+    test('a page without locale inherits the locale of its nearest ancestor that has one', async () => {
       const root = { id: uuidv4(), isRoot: true, slug: '' };
       const en = { id: uuidv4(), parent: root.id, slug: 'en', locale: 'en-US' };
       const about = { id: uuidv4(), parent: en.id, slug: 'about' };
       const team = { id: uuidv4(), parent: about.id, slug: 'team' };
-      [root, en, about, team].forEach(page => write(page));
+      for (const page of [root, en, about, team]) {
+        await write(page);
+      }
 
-      expect(pages.effectiveLocale(team.id)).toBe('en-US');
-      expect(pages.effectiveLocale(root.id)).toBeUndefined();
-      expect(pages.getDeliveredPage(team.id).locale).toBe('en-US');
-      expect(pages.getPageWithSlots(team.id).locale).toBeUndefined();
+      expect(await pages.effectiveLocale(team.id)).toBe('en-US');
+      expect(await pages.effectiveLocale(root.id)).toBeUndefined();
+      expect((await pages.getDeliveredPage(team.id)).locale).toBe('en-US');
+      expect((await pages.getPageWithSlots(team.id)).locale).toBeUndefined();
     });
   });
 
   describe('assets', () => {
-    test('stores a page whose assets name one script', () => {
+    test('stores a page whose assets name one script', async () => {
       const page = { id: uuidv4(), assets: [{ kind: 'script', src: '/bundles/app.js' }] };
 
-      expect(write(page).status).toHaveBeenCalledWith(201);
-      expect(pages.getPageWithSlots(page.id).assets).toEqual(page.assets);
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect((await pages.getPageWithSlots(page.id)).assets).toEqual(page.assets);
     });
 
-    test('rejects an asset that is neither a style nor a script, and one without src', () => {
-      const res = write({ id: uuidv4(), assets: [{ kind: 'font', src: '/f.woff2' }, { kind: 'style' }, 'x'] });
+    test('rejects an asset that is neither a style nor a script, and one without src', async () => {
+      const res = await write({ id: uuidv4(), assets: [{ kind: 'font', src: '/f.woff2' }, { kind: 'style' }, 'x'] });
 
       expect(violationsOf(res)).toEqual([
         { location: '/assets/0/kind', message: 'kind must be one of: style, script' },
@@ -177,52 +177,54 @@ describe('Page content', () => {
       ]);
     });
 
-    test('rejects assets that are not a list', () => {
-      const res = write({ id: uuidv4(), assets: { kind: 'script' } });
+    test('rejects assets that are not a list', async () => {
+      const res = await write({ id: uuidv4(), assets: { kind: 'script' } });
 
       expect(violationsOf(res)).toEqual([{ location: '/assets', message: 'assets must be a list' }]);
     });
   });
 
-  test('reports violations of several properties together', () => {
-    const res = write({ id: uuidv4(), type: 'article', locale: 'x', assets: [{ kind: 'font', src: 'a' }] });
+  test('reports violations of several properties together', async () => {
+    const res = await write({ id: uuidv4(), type: 'article', locale: 'x', assets: [{ kind: 'font', src: 'a' }] });
 
     expect(violationsOf(res).map(v => v.location)).toEqual(['/locale', '/assets/0/kind', '/data/teaser']);
   });
 
   describe('deletion', () => {
-    const remove = (id) => {
+    const remove = async (id) => {
       const res = mockResponse();
-      pages.deletePage({ params: { id } }, res);
+      await pages.deletePage({ params: { id } }, res);
       return res;
     };
 
-    test('removes the embedded items and keeps the referenced independent items', () => {
+    test('removes the embedded items and keeps the referenced independent items', async () => {
       const independent = text('independent');
-      store.applyIndependentItem(store.prepareIndependentItem(independent).plan);
+      await store.applyIndependentItem((await store.prepareIndependentItem(independent)).plan);
       const embedded = text('embedded');
       const page = { id: uuidv4(), slots: { main: [embedded, { ref: independent.id }] } };
-      write(page);
+      await write(page);
 
-      expect(remove(page.id).status).toHaveBeenCalledWith(204);
-      expect(store.hasItem(embedded.id)).toBe(false);
-      expect(store.hasItem(independent.id)).toBe(true);
+      expect((await remove(page.id)).status).toHaveBeenCalledWith(204);
+      expect(await store.hasItem(embedded.id)).toBe(false);
+      expect(await store.hasItem(independent.id)).toBe(true);
     });
 
-    test('refuses to delete the root page or any other page while it has child pages', () => {
+    test('refuses to delete the root page or any other page while it has child pages', async () => {
       const root = { id: uuidv4(), isRoot: true, slug: '' };
       const section = { id: uuidv4(), parent: root.id, slug: 'section' };
       const leaf = { id: uuidv4(), parent: section.id, slug: 'leaf' };
-      [root, section, leaf].forEach(page => write(page));
+      for (const page of [root, section, leaf]) {
+        await write(page);
+      }
 
-      expect(remove(root.id).status).toHaveBeenCalledWith(400);
-      expect(remove(section.id).status).toHaveBeenCalledWith(400);
-      expect(remove(leaf.id).status).toHaveBeenCalledWith(204);
-      expect(remove(section.id).status).toHaveBeenCalledWith(204);
+      expect((await remove(root.id)).status).toHaveBeenCalledWith(400);
+      expect((await remove(section.id)).status).toHaveBeenCalledWith(400);
+      expect((await remove(leaf.id)).status).toHaveBeenCalledWith(204);
+      expect((await remove(section.id)).status).toHaveBeenCalledWith(204);
     });
 
-    test('answers 404 for an unknown page', () => {
-      expect(remove(uuidv4()).status).toHaveBeenCalledWith(404);
+    test('answers 404 for an unknown page', async () => {
+      expect((await remove(uuidv4())).status).toHaveBeenCalledWith(404);
     });
   });
 });

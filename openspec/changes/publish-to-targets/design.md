@@ -55,6 +55,8 @@ Content is read from the database per request. SQLite's page cache and the opera
 
 Selections reach the repository in the engine-neutral form defined by `define-content-model`, and each implementation translates them into its own query. No SQL leaves the implementation, so supporting another engine means adding an implementation, not changing callers. One test suite runs against every implementation.
 
+A data property may hold a list, and values of different kinds compare by fixed rules, so a general translation has to look at each candidate and cannot use an index. The type definitions narrow this: for each property a selection filters or orders by, the resolver passes along the kind of plain value (string, number or boolean) where every picked type declares the same one. For such a property the SQLite implementation compares the value directly, and creates an index on type and that property when a selection first uses it. The kinds are a hint: the shared tests check that a selection gives the same result with and without them.
+
 Alternatives considered:
 - JSON files with all content held in memory. Rejected because the content of a large site with several thousand pages and many independent items cannot be assumed to fit into memory.
 - JSON files with a cache of limited size and an index of our own for paths and selection properties. Rejected because filtering, ordering and paging over that index would be a query engine of our own, which a database already provides.
@@ -66,6 +68,8 @@ Decided on 2026-12-19:
 - Taken over: the asynchronous middleware, the repository classes and the tests that still apply. An in-memory SQLite database may replace the separate memory adapter in tests.
 - Left on the branch: the MongoDB, MySQL and PostgreSQL adapters, until a deployment needs one of them. There is no preference for a database product yet.
 
+Found during implementation (task 1.1): the branch predates the content model, and its middleware, repository and tests are written for flat page and item records. None of it could be taken over unchanged. The repository interface (`src/services/storage/content-repository.js`) was written anew from the operations above; the asynchronous middleware follows the same idea as the branch.
+
 ### Measurable against TYPO3
 It must be possible to run meaningful performance and load tests that compare fe-server with TYPO3 delivering the same content. The storage design keeps the cost of a request explainable: a delivery is a small number of indexed queries, and a batch is applied in one short transaction per entry, so a request waits at most for the entry being written. Measurements report a cold start and a warm cache separately, as for TYPO3 with an empty and a filled page cache. The tests themselves, with their content set, scenarios and metrics, are a separate change.
 
@@ -76,8 +80,10 @@ It must be possible to run meaningful performance and load tests that compare fe
 - [`node:sqlite` calls are synchronous and hold up other requests while they run] → Indexed queries take well under a millisecond; the load tests show whether this becomes a limit. The asynchronous interface allows moving queries to a worker thread without changing callers.
 - [Replacing a page's whole item tree changes item ids if the source does not derive them deterministically] → Stated in `define-content-model/design.md`.
 - [The status endpoint lists pages only] → It is extended to independent items in the same form, since they are published separately.
+- [The kinds of plain value assume that stored content matches the deployed type definitions; content stored before a type definition changed a property's kind may be missed by a selection] → Content is validated on every write; after such a change the source republishes the affected content.
+- [An index is created during the first selection that uses its property, which takes longer on a large target] → It happens once per property and database file; the load tests measure warm and cold starts separately.
 - [Large batches as one request body] → The body size limit is made configurable and the response is produced per entry; chunking is the source's choice.
 
 ## Open Questions
 
-- Which item properties are indexed. Initially, indexes are created for the properties that the selections in the deployed type definitions use. Whether type definitions should declare them explicitly can be decided after the load tests; it does not change the repository interface.
+- Whether type definitions should declare indexed properties explicitly, so that indexes exist before the first selection. Can be decided after the load tests; it does not change the repository interface.

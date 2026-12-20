@@ -65,6 +65,35 @@ export const SELECTION_SCHEMA = {
 
 const KIND_OF_PICK = { items: 'item', pages: 'page' };
 
+const PLAIN_KIND = { string: 'string', number: 'number', integer: 'number', boolean: 'boolean' };
+
+/**
+ * The kind of plain value that a data property holds in content of a type, as the schemas of the
+ * type declare it: string, number or boolean. Null if a schema declares something else, or none
+ * declares the property, so that it may hold any value.
+ * @param {Array<Object>} schemas - the schemas of a type and its ancestors
+ * @param {string} property - a data property, nested ones separated by dots
+ * @returns {'string'|'number'|'boolean'|null}
+ */
+export function plainKindOf(schemas, property) {
+  let kind = null;
+  for (const schema of schemas) {
+    let declared = schema;
+    for (const key of property.split('.')) {
+      declared = declared && declared.properties ? declared.properties[key] : undefined;
+    }
+    if (declared === undefined) {
+      continue;
+    }
+    const plain = declared && typeof declared.type === 'string' ? PLAIN_KIND[declared.type] : undefined;
+    if (!plain || (kind && kind !== plain)) {
+      return null;
+    }
+    kind = plain;
+  }
+  return kind;
+}
+
 /**
  * The names of the top-level data properties that a type declares as selections.
  * @param {Array<Object>} schemas - the schemas of a type and its ancestors
@@ -241,8 +270,8 @@ export function applySelection(selection, candidates) {
 export class SelectionResolver {
   /**
    * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
-   * @param {import('./content-store.js').ContentStore} contentStore
-   * @param {Object} pageSource - { listPages(), pathOf(id), isBelow(id, ancestorId) }
+   * @param {import('./content-store.js').ContentStore} contentStore - its repository picks the content
+   * @param {Object} pageSource - { pathOf(id) }, gives each picked page its path
    */
   constructor(typeRegistry, contentStore, pageSource) {
     this.typeRegistry = typeRegistry;
@@ -252,32 +281,62 @@ export class SelectionResolver {
 
   /**
    * @param {Object} selection - a valid selection
-   * @returns {{ total: number, entries: Array }}
+   * @returns {Promise<{ total: number, entries: Array }>}
    */
-  resolve(selection) {
+  async resolve(selection) {
     return selection.pick === 'pages' ? this.resolvePages(selection) : this.resolveItems(selection);
   }
 
-  resolveItems(selection) {
-    const candidates = this.contentStore.listItems({ independentOnly: true })
-      .filter(item => this.typeRegistry.isA('item', item.type, selection.type));
-    return applySelection(selection, candidates);
+  /** The selected type and every type derived from it. */
+  typesOf(kind, name) {
+    return this.typeRegistry.list(kind)
+      .map(type => type.name)
+      .filter(typeName => this.typeRegistry.isA(kind, typeName, name));
   }
 
-  resolvePages(selection) {
-    const candidates = this.pageSource.listPages()
-      .filter(page => this.typeRegistry.isA('page', page.type === undefined ? 'default' : page.type, selection.type))
-      .filter(page => selection.below === undefined || this.pageSource.isBelow(page.id, selection.below));
-    const result = applySelection(selection, candidates);
+  /**
+   * The kinds of plain value of the properties a selection filters and orders by, for each property
+   * that every picked type declares as the same kind. A repository may use them to compare values
+   * directly, with an index; the result is the same as without them.
+   * @returns {Object<string, 'string'|'number'|'boolean'>}
+   */
+  plainKindsOf(kind, types, selection) {
+    const properties = new Set([...(selection.filter || []), ...(selection.order || [])].map(entry => entry.property));
+    const kinds = {};
+    for (const property of properties) {
+      const found = new Set(types.map(name => plainKindOf(this.typeRegistry.get(kind, name).schemas, property)));
+      const [only] = found;
+      if (found.size === 1 && only) {
+        kinds[property] = only;
+      }
+    }
+    return kinds;
+  }
+
+  async resolveItems(selection) {
+    const types = this.typesOf('item', selection.type);
+    const result = await this.contentStore.repository.selectItems(selection, types, this.plainKindsOf('item', types, selection));
     return {
       total: result.total,
-      entries: result.entries.map(page => ({
+      entries: await Promise.all(result.entries.map(async item => ({
+        ...item,
+        slots: await this.contentStore.publicSlots('item', item.id)
+      })))
+    };
+  }
+
+  async resolvePages(selection) {
+    const types = this.typesOf('page', selection.type);
+    const result = await this.contentStore.repository.selectPages(selection, types, this.plainKindsOf('page', types, selection));
+    return {
+      total: result.total,
+      entries: await Promise.all(result.entries.map(async page => ({
         id: page.id,
         type: page.type === undefined ? 'default' : page.type,
         data: page.data === undefined ? {} : page.data,
         metadata: page.metadata === undefined ? {} : page.metadata,
-        path: this.pageSource.pathOf(page.id)
-      }))
+        path: await this.pageSource.pathOf(page.id)
+      })))
     };
   }
 }

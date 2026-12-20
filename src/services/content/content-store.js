@@ -10,10 +10,12 @@
  * Independent items are written through the item endpoints and only removed explicitly;
  * removing one removes every reference to it.
  *
- * Every write is validated completely before anything is changed.
+ * Every write is validated completely before anything is changed. Content is read and written
+ * through a ContentRepository; this class holds the rules, not the content.
  */
 import { isValidUUID } from '../../middleware/utils.js';
 import { checkSelectionsInData } from './selections.js';
+import { MemoryRepository } from '../storage/memory-repository.js';
 
 const RETIRED_ITEM_PROPERTIES = {
   parent: 'parent is no longer supported: the page or item that holds an item states it in its slots',
@@ -21,71 +23,64 @@ const RETIRED_ITEM_PROPERTIES = {
   content: 'content is replaced by data'
 };
 
-const holderKey = (kind, id) => `${kind}:${id}`;
-
 export class ContentStore {
   /**
    * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
+   * @param {import('../storage/content-repository.js').ContentRepository} [repository]
    */
-  constructor(typeRegistry) {
+  constructor(typeRegistry, repository = new MemoryRepository()) {
     this.typeRegistry = typeRegistry;
-    // id -> { id, type, data, name? }
-    this.items = new Map();
-    // item id -> { kind, id } of the holder, for embedded items only
-    this.holders = new Map();
-    // holder key -> { slotName: [{ item: id } | { ref: id }] }
-    this.slots = new Map();
+    this.repository = repository;
   }
 
   /* ----------------------------------------------------------------------------------------------
    * Reading
    * -------------------------------------------------------------------------------------------- */
 
-  hasItem(id) {
-    return this.items.has(id);
+  async hasItem(id) {
+    return (await this.repository.getItem(id)) !== null;
   }
 
   /**
    * The holder of an embedded item, or null for an independent item.
    */
-  holderOf(id) {
-    return this.holders.get(id) || null;
+  async holderOf(id) {
+    return this.repository.holderOf(id);
   }
 
-  isIndependent(id) {
-    return this.items.has(id) && !this.holders.has(id);
+  async isIndependent(id) {
+    return (await this.hasItem(id)) && !(await this.repository.holderOf(id));
   }
 
   /**
    * Slot entries of a page or item: { slotName: [{ item: id } | { ref: id }] }.
    */
-  slotsOf(kind, id) {
-    return this.slots.get(holderKey(kind, id)) || {};
+  async slotsOf(kind, id) {
+    return this.repository.slotsOf(kind, id);
   }
 
   /**
    * An item as stored, with its slots as entries: embedded items by { id }, references by { ref }.
    */
-  getItem(id) {
-    const item = this.items.get(id);
+  async getItem(id) {
+    const item = await this.repository.getItem(id);
     if (!item) {
       return null;
     }
-    return { ...item, slots: this.publicSlots('item', id) };
+    return { ...item, slots: await this.publicSlots('item', id) };
   }
 
-  publicSlots(kind, id) {
-    const slots = this.slotsOf(kind, id);
+  async publicSlots(kind, id) {
+    const slots = await this.repository.slotsOf(kind, id);
     return Object.fromEntries(Object.entries(slots).map(([name, entries]) => [
       name,
       entries.map(entry => (entry.item ? { id: entry.item } : { ref: entry.ref }))
     ]));
   }
 
-  listItems({ independentOnly = false } = {}) {
-    return Array.from(this.items.keys())
-      .filter(id => !independentOnly || !this.holders.has(id))
-      .map(id => this.getItem(id));
+  async listItems({ independentOnly = false } = {}) {
+    const items = await this.repository.listItems({ independentOnly });
+    return Promise.all(items.map(async item => ({ ...item, slots: await this.publicSlots('item', item.id) })));
   }
 
   /* ----------------------------------------------------------------------------------------------
@@ -98,9 +93,9 @@ export class ContentStore {
    * @param {Object} holder - { kind: 'page'|'item', id, type }
    * @param {*} slots - submitted slots
    * @param {string} location - location prefix for violations
-   * @returns {{ violations: Array, plan: Object }} plan: { slots, embedded: [{ item, slots, holder }] }
+   * @returns {Promise<{ violations: Array, plan: Object }>} plan: { slots, embedded: [{ item, slots, holder }] }
    */
-  checkSlots(holder, slots, location = '/slots', context = this.newContext(holder)) {
+  async checkSlots(holder, slots, location = '/slots', context = this.newContext(holder)) {
     const violations = [];
     const plan = { slots: {}, embedded: [] };
     if (slots === undefined) {
@@ -130,20 +125,20 @@ export class ContentStore {
         continue;
       }
       plan.slots[name] = [];
-      entries.forEach((entry, index) => {
+      for (const [index, entry] of entries.entries()) {
         const entryLocation = `${slotLocation}/${index}`;
         if (entry && typeof entry === 'object' && !Array.isArray(entry) && Object.keys(entry).length === 1 && 'ref' in entry) {
-          violations.push(...this.checkReference(entry.ref, entryLocation, context));
+          violations.push(...await this.checkReference(entry.ref, entryLocation, context));
           plan.slots[name].push({ ref: entry.ref });
-          return;
+          continue;
         }
-        const result = this.checkItem(entry, entryLocation, context, { embedded: true, holder });
+        const result = await this.checkItem(entry, entryLocation, context, { embedded: true, holder });
         violations.push(...result.violations);
         if (!result.violations.length) {
           plan.slots[name].push({ item: entry.id });
           plan.embedded.push(...result.plan.embedded);
         }
-      });
+      }
     }
     return { violations, plan };
   }
@@ -157,7 +152,7 @@ export class ContentStore {
    * Validates an item document. For an embedded item the holder is given; the plan then contains
    * the item and its own embedded items.
    */
-  checkItem(item, location, context, { embedded, holder } = {}) {
+  async checkItem(item, location, context, { embedded, holder } = {}) {
     const violations = [];
     const plan = { embedded: [] };
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -190,9 +185,9 @@ export class ContentStore {
         violations.push({ location: `${location}/id`, message: `item ${item.id} occurs more than once` });
       } else {
         context.ids.add(item.id);
-        const currentHolder = this.holders.get(item.id);
-        const insideRoot = currentHolder && this.isWithin(item.id, context.root);
-        if (this.items.has(item.id) && !currentHolder) {
+        const currentHolder = await this.repository.holderOf(item.id);
+        const insideRoot = currentHolder && await this.isWithin(item.id, context.root);
+        if (!currentHolder && await this.hasItem(item.id)) {
           violations.push({ location: `${location}/id`, message: `item ${item.id} is an independent item; refer to it with { "ref": "${item.id}" }` });
         } else if (currentHolder && !insideRoot) {
           violations.push({ location: `${location}/id`, message: `item ${item.id} is embedded in ${currentHolder.kind} ${currentHolder.id}` });
@@ -213,7 +208,7 @@ export class ContentStore {
       violations.push(...checkSelectionsInData(this.typeRegistry.get('item', item.type), item.data, this.typeRegistry, `${location}/data`));
     }
 
-    const slots = this.checkSlots({ kind: 'item', id: item.id, type: item.type }, item.slots, `${location}/slots`, context);
+    const slots = await this.checkSlots({ kind: 'item', id: item.id, type: item.type }, item.slots, `${location}/slots`, context);
     violations.push(...slots.violations);
 
     if (!violations.length) {
@@ -231,20 +226,21 @@ export class ContentStore {
     return { violations, plan };
   }
 
-  checkReference(ref, location, context) {
+  async checkReference(ref, location, context) {
     if (typeof ref !== 'string' || !isValidUUID(ref)) {
       return [{ location: `${location}/ref`, message: 'ref must be the UUID of an independent item' }];
     }
     if (context.newIndependent && ref === context.newIndependent) {
       return [{ location: `${location}/ref`, message: `item ${ref} would contain itself` }];
     }
-    if (!this.items.has(ref)) {
+    if (!(await this.hasItem(ref))) {
       return [{ location: `${location}/ref`, message: `item ${ref} is not stored` }];
     }
-    if (this.holders.has(ref)) {
-      return [{ location: `${location}/ref`, message: `item ${ref} is embedded in ${this.holders.get(ref).kind} ${this.holders.get(ref).id} and cannot be referenced` }];
+    const holder = await this.repository.holderOf(ref);
+    if (holder) {
+      return [{ location: `${location}/ref`, message: `item ${ref} is embedded in ${holder.kind} ${holder.id} and cannot be referenced` }];
     }
-    if (context.newIndependent && this.reaches(ref, context.newIndependent)) {
+    if (context.newIndependent && await this.reaches(ref, context.newIndependent)) {
       return [{ location: `${location}/ref`, message: `item ${ref} contains item ${context.newIndependent}, which would then contain itself` }];
     }
     return [];
@@ -253,7 +249,7 @@ export class ContentStore {
   /**
    * Whether the stored item `from` contains `target`, at any depth, through embedding or references.
    */
-  reaches(from, target, seen = new Set()) {
+  async reaches(from, target, seen = new Set()) {
     if (from === target) {
       return true;
     }
@@ -261,9 +257,9 @@ export class ContentStore {
       return false;
     }
     seen.add(from);
-    for (const entries of Object.values(this.slotsOf('item', from))) {
+    for (const entries of Object.values(await this.repository.slotsOf('item', from))) {
       for (const entry of entries) {
-        if (this.reaches(entry.item || entry.ref, target, seen)) {
+        if (await this.reaches(entry.item || entry.ref, target, seen)) {
           return true;
         }
       }
@@ -274,13 +270,13 @@ export class ContentStore {
   /**
    * Whether an embedded item lies in the subtree of the given holder.
    */
-  isWithin(itemId, root) {
-    let holder = this.holders.get(itemId);
+  async isWithin(itemId, root) {
+    let holder = await this.repository.holderOf(itemId);
     while (holder) {
       if (holder.kind === root.kind && holder.id === root.id) {
         return true;
       }
-      holder = holder.kind === 'item' ? this.holders.get(holder.id) : null;
+      holder = holder.kind === 'item' ? await this.repository.holderOf(holder.id) : null;
     }
     return false;
   }
@@ -290,9 +286,9 @@ export class ContentStore {
    * -------------------------------------------------------------------------------------------- */
 
   /**
-   * Validates the slots of a page. Returns { violations, plan }; apply the plan with applySlots.
+   * Validates the slots of a page. Returns { violations, plan }; the plan is stored with the page.
    */
-  preparePageSlots(page) {
+  async preparePageSlots(page) {
     return this.checkSlots({ kind: 'page', id: page.id, type: page.type }, page.slots);
   }
 
@@ -300,9 +296,9 @@ export class ContentStore {
    * Validates an independent item written through the item endpoints.
    * Returns { violations, conflict, plan }. A conflict (status 409) names the holder of an embedded item.
    */
-  prepareIndependentItem(item) {
-    if (item && item.id && this.holders.has(item.id)) {
-      const holder = this.holders.get(item.id);
+  async prepareIndependentItem(item) {
+    const holder = item && item.id ? await this.repository.holderOf(item.id) : null;
+    if (holder) {
       return { violations: [], conflict: { holder }, plan: null };
     }
     const context = this.newContext({ kind: 'item', id: item && item.id });
@@ -310,83 +306,23 @@ export class ContentStore {
     if (item && item.id) {
       context.ids.add(item.id);
     }
-    const result = this.checkItem(item, '', context, { embedded: false });
-    // checkItem reports top-level locations relative to the item; strip the empty prefix
+    const result = await this.checkItem(item, '', context, { embedded: false });
     return { violations: result.violations, conflict: null, plan: result.plan };
-  }
-
-  /**
-   * Replaces the slots of a holder and its embedded subtree with a prepared plan.
-   */
-  applySlots(kind, id, plan) {
-    this.removeEmbedded(kind, id);
-    if (Object.keys(plan.slots).length) {
-      this.slots.set(holderKey(kind, id), plan.slots);
-    } else {
-      this.slots.delete(holderKey(kind, id));
-    }
-    for (const { item, slots, holder } of plan.embedded) {
-      this.items.set(item.id, item);
-      this.holders.set(item.id, holder);
-      if (Object.keys(slots).length) {
-        this.slots.set(holderKey('item', item.id), slots);
-      }
-    }
   }
 
   /**
    * Stores a prepared independent item, replacing an earlier version and its embedded subtree.
    */
-  applyIndependentItem(plan) {
-    this.items.set(plan.item.id, plan.item);
-    this.holders.delete(plan.item.id);
-    this.applySlots('item', plan.item.id, { slots: plan.slots, embedded: plan.embedded });
-  }
-
-  /**
-   * Removes the embedded subtree and the slots of a holder.
-   */
-  removeEmbedded(kind, id) {
-    const slots = this.slotsOf(kind, id);
-    for (const entries of Object.values(slots)) {
-      for (const entry of entries) {
-        if (entry.item) {
-          this.removeEmbedded('item', entry.item);
-          this.items.delete(entry.item);
-          this.holders.delete(entry.item);
-        }
-      }
-    }
-    this.slots.delete(holderKey(kind, id));
+  async applyIndependentItem(plan) {
+    await this.repository.replaceIndependentItem({ item: plan.item, slots: plan.slots, embedded: plan.embedded });
   }
 
   /**
    * Removes an independent item, its embedded subtree and every reference to it.
    * Returns { removed: boolean, conflict?: { holder } }.
    */
-  removeIndependentItem(id) {
-    if (this.holders.has(id)) {
-      return { removed: false, conflict: { holder: this.holders.get(id) } };
-    }
-    if (!this.items.has(id)) {
-      return { removed: false };
-    }
-    this.removeEmbedded('item', id);
-    this.items.delete(id);
-    for (const [key, slots] of this.slots.entries()) {
-      for (const name of Object.keys(slots)) {
-        slots[name] = slots[name].filter(entry => entry.ref !== id);
-      }
-      this.slots.set(key, slots);
-    }
-    return { removed: true };
-  }
-
-  /**
-   * Removes a page's slots and embedded subtree.
-   */
-  removePage(id) {
-    this.removeEmbedded('page', id);
+  async removeIndependentItem(id) {
+    return this.repository.removeIndependentItem(id);
   }
 }
 

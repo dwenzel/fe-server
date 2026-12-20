@@ -1,0 +1,361 @@
+/**
+ * Tests every content repository must pass. Each implementation runs them with a factory:
+ *
+ *   describeRepository('MemoryRepository', () => new MemoryRepository());
+ */
+import { v4 as uuidv4 } from 'uuid';
+import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+
+const item = (type, data = {}, extra = {}) => ({ id: uuidv4(), type, data, ...extra });
+const plan = (slots = {}, embedded = []) => ({ slots, embedded });
+
+export function describeRepository(name, create, destroy = async () => {}) {
+  describe(`${name} (repository contract)`, () => {
+    let repository;
+
+    beforeEach(async () => {
+      repository = await create();
+    });
+
+    afterEach(async () => {
+      await destroy(repository);
+    });
+
+    const putItem = async (record, slots = {}, embedded = []) => {
+      await repository.replaceIndependentItem({ item: record, slots, embedded });
+      return record;
+    };
+
+    describe('pages', () => {
+      test('stores, reads, lists and removes a page document without its slots', async () => {
+        const page = { id: uuidv4(), isRoot: true, slug: '', name: 'Home', data: { description: 'x' }, slots: { main: [] } };
+
+        await repository.replacePage(page, null);
+
+        const { slots, ...document } = page;
+        expect(slots).toBeDefined();
+        expect(await repository.getPage(page.id)).toEqual(document);
+        expect(await repository.hasPage(page.id)).toBe(true);
+        expect(await repository.listPages()).toEqual([document]);
+        expect(await repository.removePage(page.id)).toBe(true);
+        expect(await repository.getPage(page.id)).toBeNull();
+        expect(await repository.removePage(page.id)).toBe(false);
+      });
+
+      test('returns copies, so that changing a returned page changes nothing stored', async () => {
+        const page = { id: uuidv4(), name: 'Before' };
+        await repository.replacePage(page, null);
+
+        page.name = 'Changed by the caller';
+        (await repository.getPage(page.id)).name = 'Changed after reading';
+
+        expect((await repository.getPage(page.id)).name).toBe('Before');
+      });
+
+      test('keeps the order of first storage when a page is replaced', async () => {
+        const [a, b] = [{ id: uuidv4(), name: 'a' }, { id: uuidv4(), name: 'b' }];
+        await repository.replacePage(a, null);
+        await repository.replacePage(b, null);
+        await repository.replacePage({ ...a, name: 'a2' }, null);
+
+        expect((await repository.listPages()).map(page => page.name)).toEqual(['a2', 'b']);
+      });
+
+      test('finds the root page, child pages and a page by its path', async () => {
+        const root = { id: uuidv4(), isRoot: true, slug: '' };
+        const en = { id: uuidv4(), parent: root.id, slug: 'en' };
+        const news = { id: uuidv4(), parent: en.id, slug: 'news' };
+        const other = { id: uuidv4(), parent: root.id, slug: 'news' };
+        for (const page of [root, en, news, other]) {
+          await repository.replacePage(page, null);
+        }
+
+        expect(await repository.rootPage()).toEqual(root);
+        expect((await repository.childrenOf(root.id)).map(page => page.id).sort()).toEqual([en.id, other.id].sort());
+        expect(await repository.resolvePath([])).toEqual(root);
+        expect(await repository.resolvePath(['en', 'news'])).toEqual(news);
+        expect(await repository.resolvePath(['news'])).toEqual(other);
+        expect(await repository.resolvePath(['en', 'missing'])).toBeNull();
+      });
+
+      test('resolves nothing without a root page', async () => {
+        await repository.replacePage({ id: uuidv4(), slug: 'loose' }, null);
+
+        expect(await repository.rootPage()).toBeNull();
+        expect(await repository.resolvePath([])).toBeNull();
+        expect(await repository.resolvePath(['loose'])).toBeNull();
+      });
+    });
+
+    describe('item trees', () => {
+      test('stores a page with its embedded items and replaces the tree on the next write', async () => {
+        const page = { id: uuidv4() };
+        const [a, b, c] = [item('text', { text: 'a' }), item('text', { text: 'b' }), item('text', { text: 'c' })];
+        const holder = { kind: 'page', id: page.id };
+        await repository.replacePage(page, plan({ main: [{ item: a.id }, { item: b.id }] }, [
+          { item: a, slots: {}, holder },
+          { item: b, slots: { inner: [{ item: c.id }] }, holder },
+          { item: c, slots: {}, holder: { kind: 'item', id: b.id } }
+        ]));
+
+        expect(await repository.slotsOf('page', page.id)).toEqual({ main: [{ item: a.id }, { item: b.id }] });
+        expect(await repository.slotsOf('item', b.id)).toEqual({ inner: [{ item: c.id }] });
+        expect(await repository.holderOf(c.id)).toEqual({ kind: 'item', id: b.id });
+        expect(await repository.getItem(c.id)).toEqual(c);
+
+        await repository.replacePage(page, plan({ main: [{ item: a.id }] }, [{ item: a, slots: {}, holder }]));
+
+        expect(await repository.getItem(b.id)).toBeNull();
+        expect(await repository.getItem(c.id)).toBeNull();
+        expect(await repository.slotsOf('item', b.id)).toEqual({});
+        expect(await repository.slotsOf('page', page.id)).toEqual({ main: [{ item: a.id }] });
+      });
+
+      test('keeps the item tree when a page is replaced without a plan', async () => {
+        const page = { id: uuidv4(), name: 'first' };
+        const a = item('text');
+        await repository.replacePage(page, plan({ main: [{ item: a.id }] }, [{ item: a, slots: {}, holder: { kind: 'page', id: page.id } }]));
+
+        await repository.replacePage({ ...page, name: 'second' }, null);
+
+        expect(await repository.getItem(a.id)).toEqual(a);
+        expect(await repository.slotsOf('page', page.id)).toEqual({ main: [{ item: a.id }] });
+      });
+
+      test('keeps an empty slot', async () => {
+        const page = { id: uuidv4() };
+        await repository.replacePage(page, plan({ main: [] }));
+
+        expect(await repository.slotsOf('page', page.id)).toEqual({ main: [] });
+      });
+
+      test('removes the embedded items with the page, at any depth', async () => {
+        const page = { id: uuidv4() };
+        const [a, b] = [item('columns'), item('text')];
+        await repository.replacePage(page, plan({ main: [{ item: a.id }] }, [
+          { item: a, slots: { left: [{ item: b.id }] }, holder: { kind: 'page', id: page.id } },
+          { item: b, slots: {}, holder: { kind: 'item', id: a.id } }
+        ]));
+
+        await repository.removePage(page.id);
+
+        expect(await repository.listItems()).toEqual([]);
+        expect(await repository.slotsOf('page', page.id)).toEqual({});
+      });
+    });
+
+    describe('independent items', () => {
+      test('stores, replaces, lists and removes an independent item', async () => {
+        const a = await putItem(item('news', { title: 'first' }));
+        await putItem({ ...a, data: { title: 'second' } });
+
+        expect(await repository.getItem(a.id)).toEqual({ ...a, data: { title: 'second' } });
+        expect(await repository.holderOf(a.id)).toBeNull();
+        expect(await repository.listItems({ independentOnly: true })).toEqual([{ ...a, data: { title: 'second' } }]);
+        expect(await repository.removeIndependentItem(a.id)).toEqual({ removed: true });
+        expect(await repository.getItem(a.id)).toBeNull();
+        expect(await repository.removeIndependentItem(a.id)).toEqual({ removed: false });
+      });
+
+      test('lists embedded items only when asked for all items', async () => {
+        const independent = await putItem(item('news'));
+        const page = { id: uuidv4() };
+        const embedded = item('text');
+        await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
+
+        expect((await repository.listItems()).map(record => record.id)).toEqual([independent.id, embedded.id]);
+        expect((await repository.listItems({ independentOnly: true })).map(record => record.id)).toEqual([independent.id]);
+      });
+
+      test('refuses to remove an embedded item and names its holder', async () => {
+        const page = { id: uuidv4() };
+        const embedded = item('text');
+        await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
+
+        expect(await repository.removeIndependentItem(embedded.id)).toEqual({ removed: false, conflict: { holder: { kind: 'page', id: page.id } } });
+        expect(await repository.getItem(embedded.id)).toEqual(embedded);
+      });
+
+      test('removes every reference to a removed item and keeps the other entries in order', async () => {
+        const [a, b] = [await putItem(item('news')), await putItem(item('news'))];
+        const page = { id: uuidv4() };
+        const embedded = item('text');
+        const holder = { kind: 'page', id: page.id };
+        await repository.replacePage(page, plan({ main: [{ ref: a.id }, { item: embedded.id }, { ref: b.id }], aside: [{ ref: a.id }] }, [
+          { item: embedded, slots: {}, holder }
+        ]));
+        const list = await putItem(item('list'), { entries: [{ ref: a.id }] });
+
+        await repository.removeIndependentItem(a.id);
+
+        expect(await repository.slotsOf('page', page.id)).toEqual({ main: [{ item: embedded.id }, { ref: b.id }], aside: [] });
+        expect(await repository.slotsOf('item', list.id)).toEqual({ entries: [] });
+      });
+
+      test('removes the embedded items of a removed independent item', async () => {
+        const [outer, inner] = [item('columns'), item('text')];
+        await putItem(outer, { left: [{ item: inner.id }] }, [{ item: inner, slots: {}, holder: { kind: 'item', id: outer.id } }]);
+
+        await repository.removeIndependentItem(outer.id);
+
+        expect(await repository.getItem(inner.id)).toBeNull();
+      });
+    });
+
+    describe('selections', () => {
+      const news = async (data, type = 'news') => putItem(item(type, data));
+      const ids = result => result.entries.map(entry => entry.id);
+
+      test('picks independent items of the given types only', async () => {
+        const plain = await news({ date: '2026-01-01' });
+        const press = await news({ date: '2026-01-02' }, 'news-press');
+        await news({ date: '2026-01-03' }, 'text');
+        const page = { id: uuidv4() };
+        const embedded = item('news');
+        await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
+
+        const result = await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'date' }] }, ['news', 'news-press']);
+
+        expect(result).toEqual({ total: 2, entries: [plain, press] });
+      });
+
+      test('filters by a value, a set and a range, also on a list property', async () => {
+        const a = await news({ category: 'sport', date: '2026-03-01', tags: ['local', 'top'] });
+        const b = await news({ category: 'culture', date: '2026-05-01', tags: ['culture'] });
+        const c = await news({ category: 'politics', date: '2026-04-01' });
+        await news({ category: 'sport', date: '2025-12-31' });
+        const select = async filter => ids(await repository.selectItems({ pick: 'items', type: 'news', filter, order: [{ property: 'date' }] }, ['news']));
+
+        expect(await select([{ property: 'category', equals: 'culture' }])).toEqual([b.id]);
+        expect(await select([{ property: 'category', in: ['sport', 'culture'] }, { property: 'date', from: '2026-01-01' }])).toEqual([a.id, b.id]);
+        expect(await select([{ property: 'date', from: '2026-03-01', to: '2026-04-30' }])).toEqual([a.id, c.id]);
+        expect(await select([{ property: 'tags', equals: 'top' }])).toEqual([a.id]);
+        expect(await select([{ property: 'tags', in: ['culture', 'top'] }])).toEqual([a.id, b.id]);
+        expect(await select([{ property: 'missing', equals: 'x' }])).toEqual([]);
+      });
+
+      test('matches a value given as text with a stored number or boolean', async () => {
+        const one = await news({ rank: 3, top: true });
+        const two = await news({ rank: 12, top: false });
+        await news({ rank: '12' });
+        const select = async filter => ids(await repository.selectItems({ pick: 'items', type: 'news', filter }, ['news'])).sort();
+
+        expect(await select([{ property: 'rank', equals: 12 }])).toEqual([two.id]);
+        expect(await select([{ property: 'top', equals: 'true' }])).toEqual([one.id]);
+        expect(await select([{ property: 'top', equals: false }])).toEqual([two.id]);
+        expect(await select([{ property: 'rank', from: '4' }]).then(found => found.includes(two.id) && !found.includes(one.id))).toBe(true);
+        expect(await select([{ property: 'rank', from: 4, to: 20 }])).toEqual([two.id]);
+      });
+
+      test('filters on a nested property', async () => {
+        const a = await news({ author: { name: 'Ada' } });
+        await news({ author: { name: 'Bob' } });
+
+        expect(ids(await repository.selectItems({ pick: 'items', type: 'news', filter: [{ property: 'author.name', equals: 'Ada' }] }, ['news']))).toEqual([a.id]);
+      });
+
+      test('orders by several properties with missing values last in both directions, ties by id, then pages', async () => {
+        const items = [
+          await news({ category: 'b', rank: 1 }),
+          await news({ category: 'a', rank: 2 }),
+          await news({ category: 'a', rank: 1 }),
+          await news({ category: 'a', rank: 2 }),
+          await news({ rank: 5 })
+        ];
+        const sameRank = [items[1], items[3]].map(entry => entry.id).sort();
+        const order = [{ property: 'category' }, { property: 'rank', direction: 'desc' }];
+
+        const all = await repository.selectItems({ pick: 'items', type: 'news', order }, ['news']);
+        const paged = await repository.selectItems({ pick: 'items', type: 'news', order, offset: 1, limit: 2 }, ['news']);
+        const byRankDesc = await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'category', direction: 'desc' }] }, ['news']);
+
+        expect(ids(all)).toEqual([...sameRank, items[2].id, items[0].id, items[4].id]);
+        expect(paged).toEqual({ total: 5, entries: [all.entries[1], all.entries[2]] });
+        expect(ids(byRankDesc).at(-1)).toBe(items[4].id);
+        expect(ids(byRankDesc)[0]).toBe(items[0].id);
+      });
+
+      test('orders numbers before text and text before booleans, reversed when descending', async () => {
+        const values = [true, 'b', 2, 'a', 10, false];
+        const entries = [];
+        for (const value of values) {
+          entries.push(await news({ value }));
+        }
+        const byValue = value => entries[values.indexOf(value)].id;
+
+        const ascending = await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'value' }] }, ['news']);
+        const descending = await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'value', direction: 'desc' }] }, ['news']);
+
+        expect(ids(ascending)).toEqual([2, 10, 'a', 'b', false, true].map(byValue));
+        expect(ids(descending)).toEqual([true, false, 'b', 'a', 10, 2].map(byValue));
+      });
+
+      test('gives the same result with the kinds of plain value as without them', async () => {
+        const kinds = { date: 'string', rank: 'number', top: 'boolean', 'author.name': 'string' };
+        const rows = [
+          { date: '2026-03-01', rank: 3, top: true, author: { name: 'Ada' } },
+          { date: '2026-01-15', rank: 12, top: false, author: { name: 'Bob' } },
+          { date: '2026-03-01', rank: 1.5 },
+          { rank: 7, top: true },
+          { date: '2025-12-31', top: false, author: {} },
+          {}
+        ];
+        for (const data of rows) {
+          await news(data, 'news');
+          await news(data, 'news-press');
+        }
+        const selections = [
+          { order: [{ property: 'date', direction: 'desc' }, { property: 'rank' }] },
+          { order: [{ property: 'date' }], offset: 2, limit: 5 },
+          { order: [{ property: 'top', direction: 'desc' }, { property: 'author.name' }] },
+          { filter: [{ property: 'date', from: '2026-01-01', to: '2026-03-01' }], order: [{ property: 'rank', direction: 'desc' }] },
+          { filter: [{ property: 'rank', from: '3' }, { property: 'top', equals: 'true' }] },
+          { filter: [{ property: 'rank', in: [3, '12', 'x', true] }] },
+          { filter: [{ property: 'rank', equals: 'three' }] },
+          { filter: [{ property: 'rank', to: 'z' }] },
+          { filter: [{ property: 'date', equals: 20260301 }] },
+          { filter: [{ property: 'top', equals: 1 }] },
+          { filter: [{ property: 'top', from: false, to: 'false' }] },
+          { filter: [{ property: 'author.name', in: ['Ada', 'Bob'] }], order: [{ property: 'author.name', direction: 'desc' }] }
+        ];
+        for (const selection of selections) {
+          const full = { pick: 'items', type: 'news', ...selection };
+          const plain = await repository.selectItems(full, ['news', 'news-press'], kinds);
+          const general = await repository.selectItems(full, ['news', 'news-press']);
+          expect({ selection, ids: ids(plain), total: plain.total }).toEqual({ selection, ids: ids(general), total: general.total });
+        }
+      });
+
+      test('picks pages of the given types, a page without type being of type default, and below a page', async () => {
+        const root = { id: uuidv4(), isRoot: true, slug: '' };
+        const a = { id: uuidv4(), parent: root.id, slug: 'a', type: 'section' };
+        const b = { id: uuidv4(), parent: root.id, slug: 'b', type: 'section' };
+        const one = { id: uuidv4(), parent: a.id, slug: 'one', type: 'article', data: { date: '2026-01-01' } };
+        const two = { id: uuidv4(), parent: b.id, slug: 'two', type: 'report', data: { date: '2026-02-01' } };
+        const deep = { id: uuidv4(), parent: one.id, slug: 'deep', type: 'article', data: { date: '2026-03-01' } };
+        for (const page of [root, a, b, one, two, deep]) {
+          await repository.replacePage(page, null);
+        }
+        const order = [{ property: 'date', direction: 'desc' }];
+
+        expect(ids(await repository.selectPages({ pick: 'pages', type: 'article', order }, ['article', 'report']))).toEqual([deep.id, two.id, one.id]);
+        expect(ids(await repository.selectPages({ pick: 'pages', type: 'article', order, below: a.id }, ['article', 'report']))).toEqual([deep.id, one.id]);
+        expect(ids(await repository.selectPages({ pick: 'pages', type: 'default' }, ['default']))).toEqual([root.id]);
+        expect(await repository.selectPages({ pick: 'pages', type: 'article', below: uuidv4() }, ['article'])).toEqual({ total: 0, entries: [] });
+      });
+    });
+
+    test('clear removes all content', async () => {
+      const page = { id: uuidv4() };
+      const embedded = item('text');
+      await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
+      await putItem(item('news'));
+
+      await repository.clear();
+
+      expect(await repository.listPages()).toEqual([]);
+      expect(await repository.listItems()).toEqual([]);
+      expect(await repository.slotsOf('page', page.id)).toEqual({});
+    });
+  });
+}

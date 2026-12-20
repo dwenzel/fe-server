@@ -9,7 +9,6 @@ import {
   rootPage, aboutPage, testItem
 } from '../fixtures/test-pages.js';
 import { retryRequest, setupTestPages, cleanupTestPages } from '../fixtures/test-helpers.js';
-import { resetServerState } from '../fixtures/reset-helper.js';
 
 // Constants
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -308,13 +307,6 @@ describe('Template Rendering', () => {
   
   // Tests for hierarchical slug-based routing
   describe('Hierarchical Slug Routing', () => {
-    beforeEach(async () => {
-      // Reset server state between tests to ensure consistent behavior
-      await resetServerState('template-rendering-slug-test');
-      // Allow time for server to fully reinitialize
-      await new Promise(resolve => setTimeout(resolve, 500));
-    });
-
     test('Should render page at its slug path', async () => {
       const response = await retryRequest(
         API_URL, 

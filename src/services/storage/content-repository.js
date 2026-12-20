@@ -1,0 +1,112 @@
+/**
+ * Content repository: the one place pages and items are read and written.
+ *
+ * Every operation is asynchronous, so that an implementation can use a database that answers
+ * asynchronously. Callers never see how content is stored; selections are passed in the
+ * engine-neutral form of the content model and translated by each implementation.
+ *
+ * Stored forms:
+ *   page document  the page as submitted, without slots
+ *   item record    { id, type, data, name? }, without slots
+ *   slot entries   { slotName: [{ item: id } | { ref: id }] }; `item` names an embedded item,
+ *                  `ref` an independent item
+ *   holder         { kind: 'page'|'item', id } of an embedded item
+ *
+ * A slots plan, as produced by ContentStore, describes the item tree that replaces what a
+ * holder held: { slots, embedded: [{ item, slots, holder }] }.
+ *
+ * Implementations: MemoryRepository.
+ */
+export class ContentRepository {
+  /* Pages ------------------------------------------------------------------------------------- */
+
+  /** @returns {Promise<Object|null>} the page document */
+  async getPage(id) { throw notImplemented('getPage', id); }
+
+  /** @returns {Promise<boolean>} */
+  async hasPage(id) { throw notImplemented('hasPage', id); }
+
+  /** @returns {Promise<Array<Object>>} all page documents */
+  async listPages() { throw notImplemented('listPages'); }
+
+  /** @returns {Promise<Object|null>} the root page document */
+  async rootPage() { throw notImplemented('rootPage'); }
+
+  /** @returns {Promise<Array<Object>>} the page documents whose parent is the given page */
+  async childrenOf(id) { throw notImplemented('childrenOf', id); }
+
+  /**
+   * Resolves a path from the root page by slugs.
+   * @param {Array<string>} segments - slugs below the root, e.g. ['en', 'news']
+   * @returns {Promise<Object|null>} the page document
+   */
+  async resolvePath(segments) { throw notImplemented('resolvePath', segments); }
+
+  /**
+   * Replaces a page document and, if a plan is given, its item tree, in one step.
+   * @param {Object} page - the page document, without slots
+   * @param {Object|null} slotsPlan
+   */
+  async replacePage(page, slotsPlan) { throw notImplemented('replacePage', page, slotsPlan); }
+
+  /** Removes a page document with its embedded items. @returns {Promise<boolean>} whether it was stored */
+  async removePage(id) { throw notImplemented('removePage', id); }
+
+  /* Items ------------------------------------------------------------------------------------- */
+
+  /** @returns {Promise<Object|null>} the item record, embedded or independent */
+  async getItem(id) { throw notImplemented('getItem', id); }
+
+  /** @returns {Promise<Object|null>} the holder of an embedded item, null for an independent or unknown item */
+  async holderOf(id) { throw notImplemented('holderOf', id); }
+
+  /** @returns {Promise<Object>} the slot entries of a page or item */
+  async slotsOf(kind, id) { throw notImplemented('slotsOf', kind, id); }
+
+  /** @returns {Promise<Array<Object>>} item records, all or only the independent ones */
+  async listItems({ independentOnly = false } = {}) { throw notImplemented('listItems', independentOnly); }
+
+  /**
+   * Stores an independent item and replaces its item tree, in one step.
+   * @param {Object} plan - { item, slots, embedded }
+   */
+  async replaceIndependentItem(plan) { throw notImplemented('replaceIndependentItem', plan); }
+
+  /**
+   * Removes an independent item with its embedded items and every reference to it.
+   * @returns {Promise<{ removed: boolean, conflict?: { holder } }>} a conflict names the holder of an embedded item
+   */
+  async removeIndependentItem(id) { throw notImplemented('removeIndependentItem', id); }
+
+  /* Selections -------------------------------------------------------------------------------- */
+
+  /**
+   * Picks independent items.
+   * @param {Object} selection - a valid selection of items
+   * @param {Array<string>} types - the selected type and the types derived from it
+   * @param {Object<string, string>} [plainKinds] - for some filtered or ordered properties, the kind of
+   *   plain value (string, number, boolean) that every picked type declares; a hint that must not change the result
+   * @returns {Promise<{ total: number, entries: Array<Object> }>} item records
+   */
+  async selectItems(selection, types, plainKinds) { throw notImplemented('selectItems', selection, types, plainKinds); }
+
+  /**
+   * Picks pages; `selection.below` limits them to the pages below a page.
+   * @param {Object} selection - a valid selection of pages
+   * @param {Array<string>} types - the selected type and the types derived from it; a page without type is of type default
+   * @param {Object<string, string>} [plainKinds] - as for selectItems
+   * @returns {Promise<{ total: number, entries: Array<Object> }>} page documents
+   */
+  async selectPages(selection, types, plainKinds) { throw notImplemented('selectPages', selection, types, plainKinds); }
+
+  /* Housekeeping ------------------------------------------------------------------------------ */
+
+  /** Removes all content. */
+  async clear() { throw notImplemented('clear'); }
+}
+
+function notImplemented(operation) {
+  return new Error(`${operation} is not implemented by this repository`);
+}
+
+export default ContentRepository;
