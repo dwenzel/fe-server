@@ -33,3 +33,16 @@ An entry referring to a page SHALL hold its own title if it states one, else tha
 - **GIVEN** a list with a link to an address outside the site and a page reference with the value `isSignLanguage`
 - **WHEN** a page is rendered
 - **THEN** the link's entry holds its title, the address and the external mark, and the page's entry holds `isSignLanguage`
+
+### Requirement: Menus without entries
+A menu that wraps its entries under a key and has no entries SHALL be delivered as `null`, so that a template can test it as false. A menu that does not wrap its entries SHALL be an empty list.
+
+#### Scenario: Empty meta menu
+- **GIVEN** a list menu that wraps its entries under `pages`, and a section page that carries an empty list
+- **WHEN** a page inside the section is rendered
+- **THEN** the templates find the menu as `null`, and a template that draws it only if it is set draws nothing
+
+#### Scenario: Empty breadcrumb of an item
+- **GIVEN** a breadcrumb menu that wraps its entries under `pages`
+- **WHEN** an item is rendered by its id
+- **THEN** the templates find the breadcrumb as `null`

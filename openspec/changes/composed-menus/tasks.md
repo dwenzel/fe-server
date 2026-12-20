@@ -10,7 +10,7 @@
 
 ## 3. Rendering
 
-- [ ] 3.1 Find the nearest page at or above the current page that carries the list, resolve page references to title (the entry's own, else the page's) and path with `active` and `current`, list hidden pages, leave out references that cannot be resolved, add links and values; an item rendered by id gets the root's list; verify with unit tests for each scenario in the delta specs
+- [ ] 3.1 Find the nearest page at or above the current page that carries the list, resolve page references to title (the entry's own, else the page's) and path with `active` and `current`, list hidden pages, leave out references that cannot be resolved, add links and values; an item rendered by id gets the root's list; deliver a wrapped menu of any kind without entries as `null`; verify with unit tests for each scenario in the delta specs
 
 ## 4. Example set and documentation
 

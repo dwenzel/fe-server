@@ -58,6 +58,10 @@ The server's field names of a list entry are `title`, `path`, `active`, `current
 
 `list` names the list (default: the menu's name). `maxEntries`, `entries`, `fields` and `entryData` apply as for a tree; `start`, `depth`, `firstLevel` and `fromLevel` do not.
 
+### A wrapped menu without entries is null
+
+Templates test a menu before drawing it, such as `{{#if menuMeta}}{{render '@menu-meta' menuMeta}}{{/if}}`. A menu that wraps its entries (`entries: "pages"`) is an object, and Handlebars counts an object as true even when the list in it is empty, so an empty meta menu would still draw its `<nav>`. TYPO3 draws nothing for an empty meta menu. A menu of any kind that wraps its entries and has none is therefore delivered as `null`; an unwrapped menu stays an empty list, which Handlebars already counts as false. This changes what `page-navigation` delivers for an empty wrapped tree or breadcrumb, which bundles test in the same way.
+
 ### Validation
 
 A page's `navigation.menus` is an object of non-empty names and lists; an entry has either a `page` (an id, optionally with a `title`) or a `url` and a `title` (non-empty strings), and optionally `values` (an object whose keys are not a field name of the server). Every violation is reported with its location, as for other page properties. Whether a referenced page exists is not checked on writing.
