@@ -1,0 +1,30 @@
+## ADDED Requirements
+
+### Requirement: List menus
+A list menu SHALL take its entries from the list of its name carried by the nearest page at or above the current page, or be empty if there is none.
+
+#### Scenario: Default footer
+- **GIVEN** the root carries a list `footer` and a list menu shows it
+- **WHEN** a page anywhere in the site is rendered
+- **THEN** the menu lists the root's entries in their order
+
+#### Scenario: Footer of a sub-site
+- **GIVEN** the root and a page that starts a section both carry a list `footer`
+- **WHEN** a page inside the section is rendered
+- **THEN** the menu lists the section page's entries, and a page outside the section gets the root's entries
+
+### Requirement: Entries of a list menu
+An entry referring to a page SHALL hold that page's title and path and SHALL mark the current page and its ancestors, also for a page kept out of tree menus. An entry with an address SHALL hold its title and address and be marked external. The system SHALL leave out an entry whose page is not stored or cannot be reached, and SHALL add the values the entry carries.
+
+#### Scenario: Current page in a list
+- **WHEN** a hidden page that a list refers to is rendered
+- **THEN** its entry in the list menu is marked current
+
+#### Scenario: Removed page
+- **WHEN** a page a list refers to is removed
+- **THEN** the list menu leaves its entry out and keeps the others
+
+#### Scenario: Link and values
+- **GIVEN** a list with a link to an address outside the site and a page reference with the value `isSignLanguage`
+- **WHEN** a page is rendered
+- **THEN** the link's entry holds its title, the address and the external mark, and the page's entry holds `isSignLanguage`
