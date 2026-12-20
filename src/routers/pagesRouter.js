@@ -13,9 +13,11 @@ import { determineResponseFormat } from '../utils/content-negotiation.js';
  * @param {Object} templateRenderer - Template renderer instance
  * @param {Object} [delivery] - ContentDelivery; resolves the item tree and selections of delivered content
  * @param {Object} [typeRegistry] - Type registry; tells which item types are delivered as data
+ * @param {Object} [documents] - renders pages and items with the templates their types name; used
+ *   unless the request names an engine
  * @returns {Router} Configured Express router
  */
-export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null) {
+export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null) {
   const pagesRouter = Router();
 
   const deliverPage = async id => {
@@ -36,6 +38,21 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     const type = typeRegistry && typeRegistry.get('item', item.type);
     return Boolean(type && type.delivery === 'data');
   };
+
+  // A page or item that cannot be rendered: an error page without internal details; the cause is logged
+  const sendRenderFailure = (res, what) => {
+    let html;
+    try {
+      html = templateRenderer.renderError(`The ${what} could not be displayed`, 500);
+    } catch (error) {
+      logger.error(`Error rendering error page: ${error.message}`, error);
+      html = `<!DOCTYPE html><html><head><title>Error</title></head><body><h1>Error 500</h1><p>The ${what} could not be displayed</p></body></html>`;
+    }
+    res.status(500).type('html').send(html);
+  };
+
+  // An engine named in the request renders with that engine's templates as before
+  const byType = req => Boolean(documents) && !req.query.engine;
 
   // Create slug resolver middleware
   const slugResolver = createSlugResolver(pagesMiddleware);
@@ -84,7 +101,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         }
 
         // Render with the appropriate template
-        const html = templateRenderer.renderPage({
+        const html = byType(req) ? documents.page(page) : templateRenderer.renderPage({
           ...page,
           currentYear
         }, {
@@ -97,7 +114,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
-        res.status(500).json({ error: 'Failed to render page' });
+        sendRenderFailure(res, 'page');
       }
     } else {
       // Default to JSON response
@@ -126,7 +143,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
         // Render with the appropriate template
         const html = templateRenderer.renderContent(templateData, 'page', {
-          template: 'pages/list',
+          template: templateRenderer.config.listTemplates.page,
           engine: req.query.engine
         });
 
@@ -175,7 +192,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         const currentYear = new Date().getFullYear();
 
         // Render with the appropriate template
-        const html = templateRenderer.renderItem({
+        const html = byType(req) ? documents.item(item) : templateRenderer.renderItem({
           ...item,
           currentYear
         }, {
@@ -186,7 +203,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering item: ${error.message}`, error);
-        res.status(500).json({ error: 'Failed to render item' });
+        sendRenderFailure(res, 'item');
       }
     } else {
       // Default to JSON response
@@ -215,7 +232,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
         // Render with the appropriate template
         const html = templateRenderer.renderContent(templateData, 'item', {
-          template: 'items/list',
+          template: templateRenderer.config.listTemplates.item,
           engine: req.query.engine
         });
 
@@ -279,7 +296,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         }
 
         // Render with the appropriate template
-        const html = templateRenderer.renderPage({
+        const html = byType(req) ? documents.page(page) : templateRenderer.renderPage({
           ...page,
           currentYear
         }, {
@@ -292,7 +309,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
-        res.status(500).json({ error: 'Failed to render page' });
+        sendRenderFailure(res, 'page');
       }
     } else {
       // Default to JSON response

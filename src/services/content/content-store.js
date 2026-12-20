@@ -29,11 +29,18 @@ export class ContentStore {
    * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
    * @param {import('../storage/content-repository.js').ContentRepository} [repository]
    */
-  constructor(typeRegistry, repository = new MemoryRepository()) {
+  /**
+   * @param {TypeRegistry} typeRegistry
+   * @param {ContentRepository} [repository]
+   * @param {Object} [options]
+   * @param {WriteLock} [options.writeLock] - shared by every store on the same repository, so that
+   *   writes stay serialised when a new template set brings a new store
+   */
+  constructor(typeRegistry, repository = new MemoryRepository(), options = {}) {
     this.typeRegistry = typeRegistry;
     this.repository = repository;
     // Writes to pages and items of this store run one after another
-    this.writeLock = new WriteLock();
+    this.writeLock = options.writeLock || new WriteLock();
   }
 
   /* ----------------------------------------------------------------------------------------------
@@ -282,6 +289,48 @@ export class ContentStore {
       holder = holder.kind === 'item' ? await this.repository.holderOf(holder.id) : null;
     }
     return false;
+  }
+
+  /**
+   * Checks every stored page and item, embedded ones included, against the type definitions of
+   * this store: the type is defined, the data is valid against its schema, and every slot that
+   * holds entries is defined. Nothing is changed.
+   *
+   * @returns {Promise<Array<{ kind: string, id: string, type: string, violations: Array }>>}
+   *   one entry per page or item with at least one violation, in storage order
+   */
+  async compatibilityReport() {
+    const report = [];
+    const records = [
+      ...(await this.repository.listPages()).map(page => ({ kind: 'page', record: page })),
+      ...(await this.repository.listItems()).map(item => ({ kind: 'item', record: item }))
+    ];
+    for (const { kind, record } of records) {
+      const violations = [];
+      const type = this.typeRegistry.get(kind, record.type);
+      if (!type) {
+        violations.push({ location: '/type', message: `undefined ${kind} type "${record.type}"` });
+      } else {
+        const result = this.typeRegistry.validate(kind, record.type, record.data);
+        violations.push(...result.violations.map(v => ({
+          location: `/data${v.location === '/' ? '' : v.location}`,
+          message: v.message
+        })));
+        if (result.valid) {
+          violations.push(...checkSelectionsInData(type, record.data, this.typeRegistry, '/data'));
+        }
+        const defined = Object.keys(type.slots || {});
+        for (const [name, entries] of Object.entries(await this.repository.slotsOf(kind, record.id))) {
+          if (entries.length && !defined.includes(name)) {
+            violations.push({ location: `/slots/${name}`, message: `slot "${name}" is not defined for ${kind} type "${record.type}"` });
+          }
+        }
+      }
+      if (violations.length) {
+        report.push({ kind, id: record.id, type: record.type, violations });
+      }
+    }
+    return report;
   }
 
   /* ----------------------------------------------------------------------------------------------

@@ -1,0 +1,5 @@
+{{!-- Demo list: one entry per item in the slot entries, bound as list --}}
+<div class="list{{#if layout}} list-{{layout}}{{/if}}">
+  {{#if text}}<p>{{text}}</p>{{/if}}
+  {{#each entries}}<div class="list-entry">{{markup}}</div>{{/each}}
+</div>

@@ -1,0 +1,14 @@
+{
+  "name": "example",
+  "version": "0.1.0",
+  "language": "handlebars",
+  "publicPath": "/assets",
+  "styles": [
+    "css/example.css"
+  ],
+  "scripts": [
+    "js/example.js"
+  ],
+  "shell": "@document",
+  "shared": []
+}

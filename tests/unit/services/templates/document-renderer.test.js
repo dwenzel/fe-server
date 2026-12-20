@@ -1,0 +1,68 @@
+/**
+ * Tests for documents rendered with a Handlebars template set
+ */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
+import { prepareTemplateSet, MANIFEST_FILE } from '../../../../src/services/templates/template-set.js';
+import { DocumentRenderer } from '../../../../src/services/templates/document-renderer.js';
+
+const files = {
+  [MANIFEST_FILE]: {
+    name: 'doc', version: '1.0.0', language: 'handlebars', publicPath: '/assets/',
+    styles: ['css/main.css'], scripts: ['/js/main.js'], shell: '@shell', shared: ['lang']
+  },
+  'types/page-default.json': { name: 'default', kind: 'page', slots: { main: {} }, template: '@page' },
+  'types/item-text.json': { name: 'text', kind: 'item', template: '@text' },
+  'types/item-data.json': { name: 'feed', kind: 'item', delivery: 'data' },
+  'templates/shell.hbs': '<html{{#if locale}} lang="{{locale}}"{{/if}}><title>{{title}}</title>{{#each styles}}<link href="{{this}}">{{/each}}{{body}}{{#each scripts}}<script src="{{this}}"></script>{{/each}}</html>',
+  'templates/page.hbs': '<main>{{main}}</main>',
+  'templates/items/text.hbs': '<p>{{text}} {{lang.more}}</p>'
+};
+
+describe('DocumentRenderer', () => {
+  let root;
+  let documents;
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'document-renderer-'));
+    for (const [relative, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+      fs.writeFileSync(path.join(root, relative), typeof content === 'string' ? content : JSON.stringify(content));
+    }
+    const prepared = prepareTemplateSet({ location: root });
+    expect(prepared.problems).toEqual([]);
+    documents = new DocumentRenderer(prepared, { sharedData: () => ({ lang: { more: 'more' } }) });
+  });
+
+  afterAll(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const text = (value) => ({ id: value, type: 'text', data: { text: value } });
+
+  test('renders a page with the templates its types name, inside the shell', () => {
+    const html = documents.page({
+      id: 'p', name: 'Home', metadata: { title: 'Welcome' }, locale: 'en-US',
+      slots: { main: [text('one'), { id: 'f', type: 'feed', data: {} }, text('two')] },
+      assets: [{ kind: 'script', src: 'https://cdn.example.org/extra.js' }, { kind: 'style', src: '/page.css' }]
+    });
+
+    expect(html).toBe('<html lang="en-US"><title>Welcome</title><link href="/assets/css/main.css"><link href="/page.css">'
+      + '<main><p>one more</p><p>two more</p></main>'
+      + '<script src="/assets/js/main.js"></script><script src="https://cdn.example.org/extra.js"></script></html>');
+  });
+
+  test('a template named by the content has no effect', () => {
+    const html = documents.page({ id: 'p', name: 'Home', template: '@text', data: {}, slots: { main: [{ ...text('x'), template: '@page' }] } });
+
+    expect(html).toContain('<title>Home</title><link href="/assets/css/main.css"><main><p>x more</p></main>');
+  });
+
+  test('renders an item by id inside the shell, without a language', () => {
+    const html = documents.item({ ...text('alone'), name: 'Alone' });
+
+    expect(html).toMatch(/^<html><title>Alone<\/title>.*<p>alone more<\/p>/);
+  });
+});

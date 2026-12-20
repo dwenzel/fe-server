@@ -1,0 +1,22 @@
+{{> header}}
+
+<div class="page">
+  <h1>{{name}}</h1>
+  
+  {{#metadata}}
+  <div class="metadata">
+    {{#description}}
+    <p>{{description}}</p>
+    {{/description}}
+  </div>
+  {{/metadata}}
+  
+  <div class="content">
+    {{> content-body}}
+  </div>
+  {{^slotList.length}}
+  <p>No items found on this page.</p>
+  {{/slotList.length}}
+</div>
+
+{{> footer}}

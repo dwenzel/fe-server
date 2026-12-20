@@ -1,0 +1,88 @@
+/**
+ * Functional test for the example set: a page that uses its layout, its nested templates, both
+ * kinds of slot binding and a selection, rendered by type.
+ * The server under test runs with the example set (TEMPLATE_SET=examples/example-set).
+ */
+import request from 'supertest';
+import { v4 as uuidv4 } from 'uuid';
+import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
+
+const API_URL = process.env.API_URL || 'http://localhost:8080';
+const API_KEY = process.env.API_KEY || 'test-api-key';
+
+describe('Example set', () => {
+  const backend = (method, route) => request(API_URL)[method](`/api/v1/backend${route}`).set('X-Api-Key', API_KEY);
+  const category = `example-${uuidv4()}`;
+  const picked = [
+    { id: uuidv4(), type: 'text', data: { headline: 'First picked', text: 'A text that is long enough to be cut in the teaser', category } },
+    { id: uuidv4(), type: 'text', data: { headline: 'Second picked', category } }
+  ];
+  const text = (headline, body) => ({ id: uuidv4(), type: 'text', data: { headline, text: body } });
+  const page = {
+    id: uuidv4(),
+    slug: `example-${uuidv4()}`,
+    name: 'Example page',
+    metadata: { title: 'Example page' },
+    data: { description: 'Uses every part of the example set' },
+    slots: {
+      main: [
+        text('Welcome', 'Introduction'),
+        {
+          id: uuidv4(),
+          type: 'two-columns',
+          slots: { left: [text('Left one'), text('Left two')], right: [text('Right one'), text('Right two')] }
+        },
+        { id: uuidv4(), type: 'teaser-list', data: { headline: 'Related', entries: { pick: 'items', type: 'text', filter: [{ property: 'category', equals: category }], order: [{ property: 'headline', direction: 'asc' }] } } },
+        { id: uuidv4(), type: 'teaser-list', data: { headline: 'Nothing related', entries: { pick: 'items', type: 'text', filter: [{ property: 'category', equals: `none-${category}` }] } } }
+      ]
+    }
+  };
+  let html;
+
+  beforeAll(async () => {
+    for (const item of picked) {
+      expect((await backend('post', '/items').send(item)).status).toBe(201);
+    }
+    expect((await backend('post', '/pages').send(page)).status).toBe(201);
+    const response = await request(API_URL).get(`/api/v1/pages/${page.id}`).set('Accept', 'text/html');
+    expect(response.status).toBe(200);
+    html = response.text.replace(/>\s+</g, '><').trim();
+  });
+
+  afterAll(async () => {
+    await backend('delete', `/pages/${page.id}`);
+    for (const item of picked) {
+      await backend('delete', `/items/${item.id}`);
+    }
+  });
+
+  test('the page template extends the base layout; blocks not supplied keep their default', () => {
+    expect(html).toContain('<div class="site"><header class="site-header"><span class="site-name">Example set</span></header><main class="page">');
+    expect(html).toContain('</main><footer class="site-footer">Rendered with the example set</footer></div>');
+    expect(html).toContain('<p class="page-description">Uses every part of the example set</p>');
+  });
+
+  test('templates in nested directories are used by handle', () => {
+    expect(html).toContain('<div class="text"><h2 class="headline">Welcome</h2><p>Introduction</p></div>');
+  });
+
+  test('a slot bound as list and a slot bound as markup', () => {
+    expect(html).toContain('<div class="column column-left">'
+      + '<div class="column-entry"><div class="text"><h2 class="headline">Left one</h2></div></div>'
+      + '<div class="column-entry"><div class="text"><h2 class="headline">Left two</h2></div></div></div>');
+    expect(html).toContain('<div class="column column-right">'
+      + '<div class="text"><h2 class="headline">Right one</h2></div><div class="text"><h2 class="headline">Right two</h2></div></div>');
+  });
+
+  test('a selection is rendered by the template of its holder, with render and a variant suffix', () => {
+    expect(html).toContain('<section class="teaser-list"><h2 class="headline">Related</h2>'
+      + '<article class="teaser"><h3 class="headline">First picked</h3><p>A text that is long enough to be cut in </p></article>'
+      + '<article class="teaser"><h3 class="headline">Second picked</h3></article></section>');
+    expect(html).toContain('<section class="teaser-list"><h2 class="headline">Nothing related</h2><p class="teaser-list-empty">Nothing to show.</p></section>');
+  });
+
+  test('the shell loads the styles and scripts of the set', () => {
+    expect(html).toContain('<link rel="stylesheet" href="/assets/css/example.css">');
+    expect(html).toContain('<script src="/assets/js/example.js"></script>');
+  });
+});

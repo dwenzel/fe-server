@@ -36,11 +36,6 @@ describe('TemplateRenderer', () => {
         default: 'errors/default',
         '404': 'errors/404'
       }
-    },
-    contentTypeMap: {
-      'dynamic': 'handlebars',
-      'list': 'pug',
-      'news': 'mustache'
     }
   };
 
@@ -104,10 +99,10 @@ describe('TemplateRenderer', () => {
   });
 
   describe('determineTemplate', () => {
-    test('should use template from content if specified', () => {
+    test('should ignore a template named by the content', () => {
       const content = { template: 'custom-template' };
       const result = templateRenderer.determineTemplate(content, 'page');
-      expect(result).toBe('custom-template');
+      expect(result).toBe('pages/default');
     });
 
     test('should use default template based on content type', () => {
@@ -166,10 +161,18 @@ describe('TemplateRenderer', () => {
       expect(result).toBe('<div>Handlebars rendered content</div>');
     });
 
-    test('should render item content with the appropriate engine', () => {
+    test('should render item content with the default engine whatever its type', () => {
       const content = { name: 'Test Item', type: 'list' };
-      const result = templateRenderer.renderContent(content, 'item');
-      
+      templateRenderer.renderContent(content, 'item');
+
+      expect(handlebarsAdapter.render).toHaveBeenCalled();
+      expect(pugAdapter.render).not.toHaveBeenCalled();
+    });
+
+    test('should render item content with the engine requested', () => {
+      const content = { name: 'Test Item', type: 'list' };
+      const result = templateRenderer.renderContent(content, 'item', { engine: 'pug' });
+
       expect(pugAdapter.render).toHaveBeenCalled();
       expect(result).toBe('<div>Pug rendered content</div>');
     });

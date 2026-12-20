@@ -36,6 +36,7 @@
     "cors": "^2.8.5",
     "express": "^5.2.1",
     "handlebars": "^4.7.10",
+    "handlebars-layouts": "^3.1.4",
     "mustache": "^4.2.0",
     "pug": "^3.0.3",
     "swagger-ui-express": "^5.0.0",

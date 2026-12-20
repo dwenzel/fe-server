@@ -1,0 +1,26 @@
+//- Data, slots and selections of a page or item, and one item of the item tree
+mixin contentBody(node)
+  if node.dataList && node.dataList.length
+    dl.data
+      each entry in node.dataList
+        dt= entry.key
+        dd= entry.value
+  each slot in node.slotList || []
+    div(class=`slot slot-${slot.name}`)
+      each child in slot.items
+        +itemTree(child)
+  each selection in node.selectedList || []
+    div(class=`selected selected-${selection.name}`)
+      p #{selection.total} match(es)
+      ul
+        each entry in selection.entries
+          li
+            if entry.path
+              a(href=entry.path)= entry.label
+            else
+              +itemTree(entry)
+
+mixin itemTree(node)
+  div(class=`item item-${node.type}`)
+    h3= node.label
+    +contentBody(node)

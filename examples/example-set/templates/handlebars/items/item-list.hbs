@@ -1,0 +1,20 @@
+{{!-- List of items template for Handlebars --}}
+<div class="items-list">
+  <h1>All Items</h1>
+
+  {{#if items.length}}
+    <div class="items">
+      {{#each items}}
+        <div class="item-listing">
+          <h2><a href="/api/v1/items/{{id}}?format=html">{{#if name}}{{name}}{{else}}{{type}}{{/if}}</a></h2>
+          <p>Type: {{type}}</p>
+          <div class="item-meta">
+            <p>ID: {{id}}</p>
+          </div>
+        </div>
+      {{/each}}
+    </div>
+  {{else}}
+    <p>No items found.</p>
+  {{/if}}
+</div>

@@ -83,6 +83,7 @@ jobs:
         env:
           NODE_ENV: test
           TEST_RESET: 'true'
+          TEMPLATE_SET: examples/example-set
           PORT: 8080
           API_KEY: test-api-key
 
@@ -154,6 +155,7 @@ jobs:
         env:
           NODE_ENV: test
           TEST_RESET: 'true'
+          TEMPLATE_SET: examples/example-set
           PORT: 8080
           API_KEY: test-api-key
 

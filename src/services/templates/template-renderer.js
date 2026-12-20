@@ -116,11 +116,6 @@ class TemplateRenderer {
    * @returns {string} - Template name
    */
   determineTemplate(content, contentType) {
-    // If the content specifies a template, use that
-    if (content.template) {
-      return content.template;
-    }
-
     // Get the appropriate default template based on content type and content.type
     const type = content.type || 'default';
 
@@ -144,14 +139,6 @@ class TemplateRenderer {
     // If content has a specific engine preference, use that
     if (content.preferredEngine && this.engines[content.preferredEngine]) {
       return content.preferredEngine;
-    }
-
-    // Check if there's a content type mapping
-    if (content.type && this.config.contentTypeMap[content.type]) {
-      const mappedEngine = this.config.contentTypeMap[content.type];
-      if (this.engines[mappedEngine]) {
-        return mappedEngine;
-      }
     }
 
     // Check template extension

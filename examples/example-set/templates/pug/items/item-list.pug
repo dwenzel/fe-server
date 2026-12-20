@@ -1,0 +1,17 @@
+extends ../layouts/main.pug
+
+block content
+  .items-list
+    h1 All Items
+
+    if items && items.length
+      .items
+        each item in items
+          .item-listing
+            h2
+              a(href=`/api/v1/items/${item.id}?format=html`) #{item.name || item.type}
+            p Type: #{item.type}
+            .item-meta
+              p ID: #{item.id}
+    else
+      p No items found.

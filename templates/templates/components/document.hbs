@@ -1,0 +1,17 @@
+{{!-- Document shell: receives body, title, metadata, locale, styles and scripts --}}
+<!DOCTYPE html>
+<html{{#if locale}} lang="{{locale}}"{{/if}}>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{title}}</title>
+  {{#if metadata.description}}<meta name="description" content="{{metadata.description}}">{{/if}}
+  {{#each styles}}<link rel="stylesheet" href="{{this}}">
+  {{/each}}
+</head>
+<body>
+{{body}}
+{{#each scripts}}<script src="{{this}}"></script>
+{{/each}}
+</body>
+</html>

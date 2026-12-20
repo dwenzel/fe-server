@@ -3,41 +3,51 @@
  */
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { HANDLEBARS_HELPERS } from '../services/templates/handlebars-helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const baseTemplateDir = path.join(__dirname, '../../templates');
 
-export default {
+/** The default template set shipped with the server. */
+export const DEFAULT_SET_LOCATION = path.join(__dirname, '../../templates');
+
+/** Location of the template set; a project configures its own set here. */
+export const setLocation = path.resolve(process.env.TEMPLATE_SET || DEFAULT_SET_LOCATION);
+
+/** Optional frontend bundle the set is assembled with: its templates/ and static/ directories. */
+export const bundleLocation = process.env.TEMPLATE_BUNDLE ? path.resolve(process.env.TEMPLATE_BUNDLE) : undefined;
+
+/**
+ * Renderer configuration for a template set at a location.
+ * @param {string} location - directory of the set
+ * @param {string} [language] - the set's template language, used as default engine
+ */
+export function templateConfigFor(location, language = 'handlebars') {
+  const templateDir = path.join(location, 'templates');
+  return {
+    ...baseConfig,
+    defaultEngine: language,
+    templatePaths: {
+      handlebars: path.join(templateDir, 'handlebars'),
+      pug: path.join(templateDir, 'pug'),
+      mustache: path.join(templateDir, 'mustache')
+    }
+  };
+}
+
+const baseConfig = {
   // Default template engine to use when not specified
   defaultEngine: 'handlebars',
 
   // Enabled template engines
   enabledEngines: ['handlebars', 'pug', 'mustache'],
 
-  // Template directory paths for each engine
-  templatePaths: {
-    handlebars: path.join(baseTemplateDir, 'handlebars'),
-    pug: path.join(baseTemplateDir, 'pug'),
-    mustache: path.join(baseTemplateDir, 'mustache')
-  },
 
   // Engine-specific options
   engineOptions: {
     handlebars: {
       cache: true,
-      helpers: {
-        // Example helpers
-        uppercase: (str) => str.toUpperCase(),
-        lowercase: (str) => str.toLowerCase(),
-        json: (obj) => JSON.stringify(obj, null, 2),
-        // Comparison helpers
-        lt: (a, b) => a < b,
-        gt: (a, b) => a > b,
-        eq: (a, b) => a === b,
-        // String helpers
-        truncate: (str, len) => (typeof str === 'string' ? (str.length > len ? str.substring(0, len) : str) : '')
-      }
+      helpers: HANDLEBARS_HELPERS
     },
     pug: {
       pretty: process.env.NODE_ENV !== 'production',
@@ -48,36 +58,18 @@ export default {
     }
   },
 
-  // Map content types to template engines
-  contentTypeMap: {
-    'dynamic': 'handlebars',
-    'list': 'handlebars',
-    'news': 'pug',
-    'project': 'pug',
-    'event': 'mustache'
+  // Templates used until templates are selected by type definition
+  defaultTemplates: {
+    page: { default: 'pages/page' },
+    item: { default: 'items/item' },
+    error: { default: 'errors/error' }
   },
 
-  // Default templates for different content types
-  defaultTemplates: {
-    page: {
-      default: 'pages/default',
-      dynamic: 'pages/dynamic',
-      news: 'pages/news',
-      project: 'pages/project',
-      event: 'pages/event'
-    },
-    item: {
-      default: 'items/default',
-      dynamic: 'items/dynamic',
-      list: 'items/list',
-      news: 'items/news',
-      project: 'items/project',
-      event: 'items/event'
-    },
-    error: {
-      'default': 'errors/default',
-      '404': 'errors/404',
-      '500': 'errors/500'
-    }
+  // Templates of the lists of pages and items
+  listTemplates: {
+    page: 'pages/page-list',
+    item: 'items/item-list'
   }
 };
+
+export default templateConfigFor(setLocation);

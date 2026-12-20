@@ -1,0 +1,325 @@
+/**
+ * Template sets: what a frontend deploys to a server instance.
+ *
+ * A set is a directory with a manifest (`template-set.json`), type definitions (`types/`),
+ * templates (`templates/`, any depth) and static files (`static/`). It can be assembled from two
+ * directories: the set description (manifest, types, and for instance the shell template) and a
+ * bundle as the frontend builds it (templates and static files). Both may contain `templates/`
+ * and `static/`.
+ *
+ * Only files with an extension of the set's template language are templates. Other files beside
+ * them, such as fixture scripts of a pattern library, are neither loaded nor run.
+ */
+import fs from 'fs';
+import path from 'path';
+import Handlebars from 'handlebars';
+import Mustache from 'mustache';
+import pug from 'pug';
+import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
+
+export const MANIFEST_FILE = 'template-set.json';
+
+/** Template languages and the file extensions of their templates. */
+export const LANGUAGES = {
+  handlebars: ['.hbs', '.handlebars'],
+  pug: ['.pug'],
+  mustache: ['.mustache']
+};
+
+/** Manifest entries and how each is checked. */
+const MANIFEST_ENTRIES = {
+  name: value => isText(value) || 'must be a non-empty string',
+  version: value => isText(value) || 'must be a non-empty string',
+  language: value => Object.hasOwn(LANGUAGES, value) || `must be one of: ${Object.keys(LANGUAGES).join(', ')}`,
+  publicPath: value => (isText(value) && /^\/[^?#]*$/.test(value) && value !== '/') || 'must be a URL path below the root, such as /assets',
+  styles: value => isTextList(value) || 'must be a list of paths',
+  scripts: value => isTextList(value) || 'must be a list of paths',
+  shell: value => (isText(value) && value.startsWith('@')) || 'must be the handle of a template, such as @shell',
+  shared: value => isTextList(value) || 'must be a list of names'
+};
+
+function isText(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function isTextList(value) {
+  return Array.isArray(value) && value.every(isText);
+}
+
+/**
+ * Checks a manifest and reports every missing or invalid entry.
+ * @param {*} manifest
+ * @returns {Array<string>} problems
+ */
+export function checkManifest(manifest) {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    return ['the manifest must be a JSON object'];
+  }
+  const problems = [];
+  for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
+    if (manifest[entry] === undefined) {
+      problems.push(`manifest entry "${entry}" is missing`);
+      continue;
+    }
+    const result = check(manifest[entry]);
+    if (result !== true) {
+      problems.push(`manifest entry "${entry}" ${result}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Lists the files below a directory, depth first in name order, as paths relative to it.
+ */
+function listFiles(directory, relative = '') {
+  const entries = fs.readdirSync(path.join(directory, relative), { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const files = [];
+  for (const entry of entries) {
+    const entryPath = path.join(relative, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...listFiles(directory, entryPath));
+    } else if (entry.isFile()) {
+      files.push(entryPath);
+    }
+  }
+  return files;
+}
+
+function isDirectory(location) {
+  try {
+    return fs.statSync(location).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads a template set from its location, without validating its templates and types.
+ *
+ * @param {Object} options
+ * @param {string} options.location - directory of the set, or of its description
+ * @param {string} [options.bundle] - directory of the frontend bundle the set is assembled with
+ * @returns {{ set: Object|null, problems: Array<string> }} the set, or null and every problem found
+ */
+export function loadTemplateSet({ location, bundle } = {}) {
+  const problems = [];
+  if (!location || !isDirectory(location)) {
+    return { set: null, problems: [`the set location ${location} is not a directory`] };
+  }
+  if (bundle !== undefined && !isDirectory(bundle)) {
+    problems.push(`the bundle location ${bundle} is not a directory`);
+  }
+
+  let manifest = null;
+  const manifestPath = path.join(location, MANIFEST_FILE);
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (error) {
+    problems.push(error.code === 'ENOENT'
+      ? `the set has no manifest ${MANIFEST_FILE}`
+      : `the manifest ${MANIFEST_FILE} cannot be read: ${error.message}`);
+  }
+  if (manifest !== null) {
+    problems.push(...checkManifest(manifest));
+  }
+
+  const typesDirectory = path.join(location, 'types');
+  if (!isDirectory(typesDirectory)) {
+    problems.push('the set has no directory types/');
+  }
+  if (problems.length) {
+    return { set: null, problems };
+  }
+
+  const parts = bundle === undefined ? [location] : [location, bundle];
+  const extensions = LANGUAGES[manifest.language];
+  const templates = [];
+  const staticDirectories = [];
+  for (const part of parts) {
+    const templateDirectory = path.join(part, 'templates');
+    if (isDirectory(templateDirectory)) {
+      for (const file of listFiles(templateDirectory)) {
+        if (extensions.includes(path.extname(file).toLowerCase())) {
+          templates.push({ file: path.join(templateDirectory, file), relative: path.join('templates', file), part });
+        }
+      }
+    }
+    const staticDirectory = path.join(part, 'static');
+    if (isDirectory(staticDirectory)) {
+      staticDirectories.push(staticDirectory);
+    }
+  }
+
+  return {
+    set: {
+      manifest,
+      location,
+      bundle: bundle === undefined ? null : bundle,
+      typesDirectory,
+      templates,
+      staticDirectories
+    },
+    problems
+  };
+}
+
+/**
+ * The handle of a template file: `@` and the file name without extension.
+ * @param {string} file
+ * @returns {string}
+ */
+export function handleOfFile(file) {
+  return `@${path.basename(file, path.extname(file))}`;
+}
+
+/**
+ * The handle a reference such as `@text--wide` points to: the part before a `--` suffix.
+ * @param {string} reference
+ * @returns {string}
+ */
+export function handleOfReference(reference) {
+  const index = typeof reference === 'string' ? reference.indexOf('--') : -1;
+  return index > 0 ? reference.slice(0, index) : reference;
+}
+
+/**
+ * Indexes the templates of a set by handle. Two templates with the same handle are a problem
+ * naming both files; the first one keeps the handle.
+ *
+ * @param {Array<{file: string, relative: string}>} templates
+ * @returns {{ handles: Map<string, Object>, problems: Array<string> }}
+ */
+export function indexTemplates(templates) {
+  const handles = new Map();
+  const problems = [];
+  for (const template of templates) {
+    const handle = handleOfFile(template.file);
+    if (handles.has(handle)) {
+      problems.push(`handle ${handle} is used by ${handles.get(handle).relative} and ${template.relative}`);
+      continue;
+    }
+    handles.set(handle, { ...template, handle });
+  }
+  return { handles, problems };
+}
+
+/** Compiles a template source in a language; throws if it does not compile. */
+const COMPILERS = {
+  handlebars: (source) => Handlebars.precompile(source),
+  pug: (source, file) => pug.compile(source, { filename: file }),
+  mustache: (source) => Mustache.parse(source)
+};
+
+/**
+ * Validates a loaded set: its type definitions form a valid set, the shell and every template a
+ * type delivered by template names exist, handles are unique, and every template compiles.
+ * Every problem found is reported.
+ *
+ * @param {Object} set - as returned by loadTemplateSet
+ * @returns {{ types: TypeRegistry|null, handles: Map<string, Object>, sources: Map<string, string>, problems: Array<string> }}
+ */
+export function validateTemplateSet(set) {
+  const problems = [];
+
+  let types = null;
+  try {
+    types = TypeRegistry.fromDirectory(set.typesDirectory);
+  } catch (error) {
+    if (!(error instanceof TypeDefinitionError)) {
+      throw error;
+    }
+    problems.push(...error.problems.map(problem => `type definition ${problem.definition}: ${problem.message}`));
+  }
+
+  const index = indexTemplates(set.templates);
+  problems.push(...index.problems);
+  const { handles } = index;
+
+  if (!handles.has(handleOfReference(set.manifest.shell))) {
+    problems.push(`the shell template ${set.manifest.shell} is not in the set`);
+  }
+
+  if (types) {
+    for (const summary of types.list()) {
+      const type = types.get(summary.kind, summary.name);
+      if (type.delivery !== 'template') {
+        continue;
+      }
+      if (!type.template) {
+        problems.push(`${type.kind} type ${type.name} names no template`);
+      } else if (!handles.has(handleOfReference(type.template))) {
+        problems.push(`${type.kind} type ${type.name} names the template ${type.template}, which is not in the set`);
+      }
+    }
+  }
+
+  const sources = new Map();
+  const compile = COMPILERS[set.manifest.language];
+  for (const template of set.templates) {
+    let source;
+    try {
+      source = fs.readFileSync(template.file, 'utf8');
+    } catch (error) {
+      problems.push(`template ${template.relative} cannot be read: ${error.message}`);
+      continue;
+    }
+    try {
+      compile(source, template.file);
+      sources.set(template.file, source);
+    } catch (error) {
+      problems.push(`template ${template.relative} does not compile: ${error.message.split('\n')[0]}`);
+    }
+  }
+
+  return { types, handles, sources, problems };
+}
+
+/**
+ * Loads and validates the set at a location.
+ *
+ * @param {Object} options - as for loadTemplateSet
+ * @returns {{ set: Object|null, types: TypeRegistry|null, handles: Map, sources: Map, problems: Array<string> }}
+ *   with set and types null if there is any problem
+ */
+export function prepareTemplateSet(options) {
+  const loaded = loadTemplateSet(options);
+  if (!loaded.set) {
+    return { set: null, types: null, handles: new Map(), sources: new Map(), problems: loaded.problems };
+  }
+  const validation = validateTemplateSet(loaded.set);
+  if (validation.problems.length) {
+    return { set: null, types: null, handles: new Map(), sources: new Map(), problems: validation.problems };
+  }
+  return { set: loaded.set, ...validation };
+}
+
+/**
+ * Chooses the set a server starts with: the configured one if it is valid, otherwise the default
+ * set. Problems of the configured set are logged.
+ *
+ * @param {string} location - the configured set location
+ * @param {string} defaultLocation - the default set shipped with the server
+ * @param {Object} logger
+ * @param {string} [bundle] - the configured bundle the set is assembled with
+ * @returns {Object} the prepared set
+ * @throws {Error} if neither set is valid
+ */
+export function selectStartSet(location, defaultLocation, logger, bundle) {
+  const prepared = prepareTemplateSet({ location, bundle });
+  if (prepared.set) {
+    return prepared;
+  }
+  prepared.problems.forEach(problem => logger.error(`Template set ${location}: ${problem}`));
+  if (path.resolve(location) === path.resolve(defaultLocation)) {
+    throw new Error('the default template set is not valid');
+  }
+  logger.warn(`Template set ${location} is not valid; using the default set ${defaultLocation}`);
+  const fallback = prepareTemplateSet({ location: defaultLocation });
+  if (!fallback.set) {
+    fallback.problems.forEach(problem => logger.error(`Template set ${defaultLocation}: ${problem}`));
+    throw new Error('neither the configured nor the default template set is valid');
+  }
+  return fallback;
+}
