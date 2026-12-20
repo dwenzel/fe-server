@@ -181,7 +181,7 @@ describe('Template Rendering', () => {
     });
 
     // Item types mapped to templates in src/config/templates.js (news, dynamic, ...) have no such
-    // template yet; a collection is rendered with items/default
+    // template yet; a collection is rendered with items/item
     test.each(['handlebars', 'pug', 'mustache'])('%s renders an item by id with its data and the picked items', async (engine) => {
       const collection = page.slots.main[1];
       const response = await request(API_URL).get(`/api/v1/items/${collection.id}?format=html&engine=${engine}`).set('Accept', 'text/html');

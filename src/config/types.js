@@ -2,12 +2,9 @@
  * Type definition configuration
  */
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { setLocation } from './templates.js';
 
 export default {
-  // Directory with one JSON file per type definition
-  directory: process.env.TYPES_DIR || path.join(__dirname, '../../templates/types')
+  // Directory with one JSON file per type definition, part of the template set
+  directory: path.join(setLocation, 'types')
 };

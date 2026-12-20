@@ -86,7 +86,7 @@ Environment variables:
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | Address the server listens on |
 | `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the authenticated API |
 | `CONTENT_DATABASE` | `data/content.sqlite` | SQLite database file holding the content of this target; `:memory:` keeps content only while the process runs |
-| `TYPES_DIR` | `templates/types` | Directory with the type definitions |
+| `TEMPLATE_SET` | `templates` | Directory of the template set: manifest `template-set.json`, type definitions in `types/`, templates in `templates/`. The default set defines pages only; `examples/example-set` holds the demo types and is the set the functional tests run with |
 | `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |

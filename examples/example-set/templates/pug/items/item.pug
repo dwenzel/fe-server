@@ -1,0 +1,12 @@
+extends ../layouts/shell.pug
+
+block content
+  include ../includes/item-tree.pug
+  div(class=`item item-${type}`)
+    h1= label
+
+    .metadata
+      p Type: #{type}
+      p ID: #{id}
+
+    +contentBody({ dataList, slotList, selectedList })

@@ -1,0 +1,10 @@
+{
+  "name": "default",
+  "version": "1.0.0",
+  "language": "handlebars",
+  "publicPath": "/assets",
+  "styles": [],
+  "scripts": [],
+  "shell": "@shell",
+  "shared": []
+}

@@ -1,0 +1,20 @@
+{
+  "name": "news",
+  "kind": "item",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "date": {
+        "type": "string",
+        "format": "date"
+      },
+      "author": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    }
+  },
+  "template": "@item"
+}

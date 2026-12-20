@@ -146,14 +146,6 @@ class TemplateRenderer {
       return content.preferredEngine;
     }
 
-    // Check if there's a content type mapping
-    if (content.type && this.config.contentTypeMap[content.type]) {
-      const mappedEngine = this.config.contentTypeMap[content.type];
-      if (this.engines[mappedEngine]) {
-        return mappedEngine;
-      }
-    }
-
     // Check template extension
     const extensions = {
       '.hbs': 'handlebars',

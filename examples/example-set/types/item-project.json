@@ -1,0 +1,19 @@
+{
+  "name": "project",
+  "kind": "item",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "client": {
+        "type": "string"
+      },
+      "year": {
+        "type": "integer"
+      },
+      "text": {
+        "type": "string"
+      }
+    }
+  },
+  "template": "@item"
+}

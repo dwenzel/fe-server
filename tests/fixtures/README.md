@@ -16,7 +16,7 @@ Contains sample page objects with the following structure:
 ### items.json
 Contains sample independent items with the following structure:
 - `id`: UUID for the item
-- `type`: Name of an item type definition in `templates/types/`
+- `type`: Name of an item type definition in the example set, `examples/example-set/types/`
 - `name`: Label of the item
 - `data`: Content of the item, valid against the schema of its type
 

@@ -12,5 +12,5 @@
   "slots": {
     "main": {}
   },
-  "template": "pages/default"
+  "template": "@page"
 }

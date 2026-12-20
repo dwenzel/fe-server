@@ -70,41 +70,38 @@ Templates are selected based on several factors:
 
 The engine to use for rendering is determined by:
 1. Explicit engine specification in the request
-2. Content type mapping to engines in configuration
-3. Template extension
-4. Default engine configuration
+2. Template extension
+3. Default engine configuration
 
 ## Directory Structure
+
+Types and templates come from a template set. The server ships a default set in `templates/`; `TEMPLATE_SET` names another one, such as the example set in `examples/example-set/`.
 
 ```
 /src
   /services
     /templates
       template-renderer.js     # Main renderer service
-      template-registry.js     # Template registry
+      template-set.js          # Loading, indexing and validating template sets
       handlebars-adapter.js    # Handlebars adapter
       pug-adapter.js           # Pug adapter
       mustache-adapter.js      # Mustache adapter
-  /templates                   # Template files
-    /handlebars
-      /pages
-        default.hbs
-        news.hbs
-      /items
-        default.hbs
-        list.hbs
-    /pug
-      /pages
-        default.pug
-      /items
-        default.pug
-    /mustache
-      /pages
-        default.mustache
-      /items
-        default.mustache
   /config
     templates.js               # Template configuration
+/templates                     # Default set: page type default, no item types
+  template-set.json            # Manifest
+  /types
+    page-default.json
+  /templates
+    /handlebars
+      /pages      page.hbs, page-list.hbs
+      /items      item-list.hbs
+      /errors     error.hbs
+      /layouts    shell.hbs
+      /partials
+    /pug          (same names, .pug)
+    /mustache     (same names, .mustache)
+/examples/example-set          # Demo types and templates; used by the functional tests
 ```
 
 ## Configuration Example
@@ -114,29 +111,18 @@ The engine to use for rendering is determined by:
   defaultEngine: 'handlebars',
   enabledEngines: ['handlebars', 'pug', 'mustache'],
   templatePaths: {
-    handlebars: './templates/handlebars',
-    pug: './templates/pug',
-    mustache: './templates/mustache'
-  },
-  engineOptions: {
-    handlebars: {
-      cache: true,
-      helpers: ['./helpers/handlebars-helpers.js']
-    },
-    pug: {
-      pretty: false,
-      cache: true
-    }
-  },
-  contentTypeMap: {
-    'dynamic': 'handlebars',
-    'news': 'pug',
-    'project': 'mustache'
+    handlebars: '<set>/templates/handlebars',
+    pug: '<set>/templates/pug',
+    mustache: '<set>/templates/mustache'
   },
   defaultTemplates: {
-    'page': 'pages/default',
-    'item': 'items/default',
-    'error': 'error/default'
+    page: { default: 'pages/page' },
+    item: { default: 'items/item' },
+    error: { default: 'errors/error' }
+  },
+  listTemplates: {
+    page: 'pages/page-list',
+    item: 'items/item-list'
   }
 }
 ```

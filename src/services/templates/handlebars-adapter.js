@@ -146,7 +146,7 @@ class HandlebarsAdapter {
       // If layout is specified, use it
       if (options.layout !== false) {
         // Get the layout name from options or use default 'main'
-        const layoutName = options.layout || 'layouts/main';
+        const layoutName = options.layout || 'layouts/shell';
         
         try {
           const layoutTemplate = this.getCompiledTemplate(layoutName);

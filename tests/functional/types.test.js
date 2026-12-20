@@ -1,6 +1,6 @@
 /**
  * Functional tests for the type definition endpoints.
- * Uses the definitions bundled in templates/types.
+ * Uses the definitions of the example set, examples/example-set/types.
  */
 import fs from 'fs';
 import path from 'path';
@@ -38,14 +38,14 @@ describe('Type definitions', () => {
       'item:dynamic', 'item:list', 'item:news', 'item:news-press', 'item:project', 'item:event'
     ]));
     const list = response.body.find(type => type.kind === 'item' && type.name === 'list');
-    expect(list).toMatchObject({ slots: { entries: {} }, delivery: 'template', template: 'items/list' });
+    expect(list).toMatchObject({ slots: { entries: {} }, delivery: 'template', template: '@item' });
   });
 
   test('states the base of a derived type in the list', async () => {
     const response = await request(API_URL).get('/api/v1/types');
 
     const derived = response.body.find(type => type.kind === 'item' && type.name === 'news-press');
-    expect(derived).toMatchObject({ base: 'news', template: 'items/default' });
+    expect(derived).toMatchObject({ base: 'news', template: '@item' });
     const base = response.body.find(type => type.kind === 'item' && type.name === 'news');
     expect(base.base).toBeNull();
   });

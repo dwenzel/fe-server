@@ -251,4 +251,23 @@ describe('Template sets', () => {
       expect(problems.map(problem => problem.split(' ')[0])).toEqual(['handle', 'item', 'template']);
     });
   });
+
+  describe('sets in this repository', () => {
+    test('the default set is valid and defines the page type default with slot main and no item types', () => {
+      const { set, problems } = loadTemplateSet({ location: path.join(process.cwd(), 'templates') });
+      expect(problems).toEqual([]);
+
+      const validation = validateTemplateSet(set);
+      expect(validation.problems).toEqual([]);
+      expect(validation.types.list().map(type => `${type.kind} ${type.name}`)).toEqual(['page default']);
+      expect(validation.types.get('page', 'default').slots).toEqual({ main: {} });
+    });
+
+    test('the example set is valid', () => {
+      const { set, problems } = loadTemplateSet({ location: path.join(process.cwd(), 'examples', 'example-set') });
+      expect(problems).toEqual([]);
+
+      expect(validateTemplateSet(set).problems).toEqual([]);
+    });
+  });
 });

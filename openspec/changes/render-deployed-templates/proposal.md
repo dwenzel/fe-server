@@ -16,7 +16,7 @@ The prototype renders with demo templates from its own source tree. The concept 
 - The server serves the static files of the active set.
 - **BREAKING** The template is selected by the type definition. A content document can no longer name its own template.
 - **BREAKING** A page or item that fails to render answers with status 500. Today it answers with status 200 and an error page.
-- The server ships a minimal default set, active when no other set is configured: the page type `default` with the slot `main`, and templates for a page, the list of pages, the error page and the document shell, in Handlebars, Pug and Mustache. It defines no item types. The `engine` query parameter keeps working as today.
+- The server ships a minimal default set, active when no other set is configured: the page type `default` with the slot `main`, and templates for a page, the lists of pages and items, the error page and the document shell, in Handlebars, Pug and Mustache. It defines no item types. The `engine` query parameter keeps working as today.
 - **BREAKING** The demo types and templates (news, event, project, dynamic, list, collection, widget) leave the server's defaults. They become part of an example set under `examples/`, which serves as a demonstration and as the set the functional tests run with.
 - Handles, rendering one template from another, layout inheritance and slot bindings are provided for Handlebars. The Pug and Mustache adapters stay as they are.
 - A project runs a released server with its own set by configuration alone.
@@ -36,6 +36,7 @@ The prototype renders with demo templates from its own source tree. The concept 
 
 - `src/services/templates/`: renderer and Handlebars adapter; new registry for sets.
 - `src/config/templates.js`: replaced by the manifest of the active set.
+- **BREAKING** Configuration: `TEMPLATE_SET` names the set location and replaces `TYPES_DIR`, since a set brings its own type definitions.
 - New runtime dependency `handlebars-layouts`.
 - `templates/`: reduced to the minimal default set with a manifest and type definitions.
 - An example set under `examples/` holds the demo types and templates and exercises handles in nested directories, `render`, layouts and both kinds of slot binding. Its names and content are neutral. The functional tests start the server with it. No project's templates or type definitions are part of this repository.

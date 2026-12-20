@@ -6,7 +6,13 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const baseTemplateDir = path.join(__dirname, '../../templates');
+
+/** The default template set shipped with the server. */
+export const DEFAULT_SET_LOCATION = path.join(__dirname, '../../templates');
+
+/** Location of the template set; a project configures its own set here. */
+export const setLocation = path.resolve(process.env.TEMPLATE_SET || DEFAULT_SET_LOCATION);
+const baseTemplateDir = path.join(setLocation, 'templates');
 
 export default {
   // Default template engine to use when not specified
@@ -48,36 +54,16 @@ export default {
     }
   },
 
-  // Map content types to template engines
-  contentTypeMap: {
-    'dynamic': 'handlebars',
-    'list': 'handlebars',
-    'news': 'pug',
-    'project': 'pug',
-    'event': 'mustache'
+  // Templates used until templates are selected by type definition
+  defaultTemplates: {
+    page: { default: 'pages/page' },
+    item: { default: 'items/item' },
+    error: { default: 'errors/error' }
   },
 
-  // Default templates for different content types
-  defaultTemplates: {
-    page: {
-      default: 'pages/default',
-      dynamic: 'pages/dynamic',
-      news: 'pages/news',
-      project: 'pages/project',
-      event: 'pages/event'
-    },
-    item: {
-      default: 'items/default',
-      dynamic: 'items/dynamic',
-      list: 'items/list',
-      news: 'items/news',
-      project: 'items/project',
-      event: 'items/event'
-    },
-    error: {
-      'default': 'errors/default',
-      '404': 'errors/404',
-      '500': 'errors/500'
-    }
+  // Templates of the lists of pages and items
+  listTemplates: {
+    page: 'pages/page-list',
+    item: 'items/item-list'
   }
 };

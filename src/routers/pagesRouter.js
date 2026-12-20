@@ -126,7 +126,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
         // Render with the appropriate template
         const html = templateRenderer.renderContent(templateData, 'page', {
-          template: 'pages/list',
+          template: templateRenderer.config.listTemplates.page,
           engine: req.query.engine
         });
 
@@ -215,7 +215,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
         // Render with the appropriate template
         const html = templateRenderer.renderContent(templateData, 'item', {
-          template: 'items/list',
+          template: templateRenderer.config.listTemplates.item,
           engine: req.query.engine
         });
 

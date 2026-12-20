@@ -36,7 +36,7 @@ describe('Schema Validation Functions', () => {
   
   beforeEach(async () => {
     mockNext.mockClear();
-    const contentStore = new ContentStore(TypeRegistry.fromDirectory(path.join(process.cwd(), 'templates/types')));
+    const contentStore = new ContentStore(TypeRegistry.fromDirectory(path.join(process.cwd(), 'examples/example-set/types')));
     pagesMiddleware = new PagesMiddleware(mockLogger, contentStore);
     itemsMiddleware = new ItemsMiddleware(mockLogger, contentStore);
   });

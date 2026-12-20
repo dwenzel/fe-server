@@ -1,0 +1,19 @@
+{
+  "name": "collection",
+  "kind": "item",
+  "schema": {
+    "type": "object",
+    "required": [
+      "selection"
+    ],
+    "properties": {
+      "headline": {
+        "type": "string"
+      },
+      "selection": {
+        "$ref": "selection"
+      }
+    }
+  },
+  "template": "@item"
+}
