@@ -1,0 +1,208 @@
+/**
+ * Tests for the menus a template set declares: their check and how they are derived from the page tree
+ */
+import { describe, test, expect } from '@jest/globals';
+import { checkMenus, buildMenus, MenuTree } from '../../../../src/services/templates/menus.js';
+import { checkManifest } from '../../../../src/services/templates/template-set.js';
+import { HandlebarsSetRenderer } from '../../../../src/services/templates/handlebars-set-renderer.js';
+
+/*
+ * root (/)
+ * ├── about (/about), position 2
+ * │   ├── team (/about/team)
+ * │   │   └── people (/about/team/people)
+ * │   └── secret (/about/secret), hidden
+ * │       └── below-secret (/about/secret/below)
+ * ├── news (/news), position 1, menu title "Latest"
+ * ├── project (/project), section, no position
+ * │   ├── goals (/project/goals), metadata title, subtitle in data
+ * │   │   └── detail (/project/goals/detail)
+ * │   └── partners (/project/partners)
+ * └── loose (no slug: not reachable)
+ */
+const page = (id, parent, slug, extra = {}) => ({ id, parent, slug, name: id[0].toUpperCase() + id.slice(1), ...extra });
+const pages = [
+  { id: 'root', isRoot: true, slug: '', name: 'Home' },
+  page('about', 'root', 'about', { navigation: { position: 2 } }),
+  page('team', 'about', 'team'),
+  page('people', 'team', 'people'),
+  page('secret', 'about', 'secret', { navigation: { hidden: true } }),
+  page('below-secret', 'secret', 'below'),
+  page('news', 'root', 'news', { navigation: { position: 1, title: 'Latest' } }),
+  page('project', 'root', 'project', { navigation: { section: true } }),
+  page('goals', 'project', 'goals', { metadata: { title: 'Our goals' }, data: { subtitle: 'What we want' } }),
+  page('detail', 'goals', 'detail'),
+  page('partners', 'project', 'partners'),
+  page('loose', 'root', undefined)
+];
+const tree = new MenuTree(pages);
+const menu = (declaration, current) => buildMenus({ m: declaration }, tree, current).m;
+const titles = entries => entries.map(entry => entry.title);
+
+describe('Menus', () => {
+  describe('declarations', () => {
+    test('accepts trees and breadcrumbs with every option', () => {
+      expect(checkMenus({
+        main: { kind: 'tree', start: 'section', depth: 4, maxEntries: 5, firstLevel: 0, entries: 'pages', fields: { path: 'link', level: 'lvl', subtitle: 'sub' }, entryData: { subtitle: 'data.subtitle', key: 'metadata.title', anchor: 'id' } },
+        crumbs: { kind: 'breadcrumb', start: '/about', fromLevel: 1, firstLevel: 1, entries: 'pages', fields: { path: 'link' } },
+        plain: { kind: 'tree', start: 'root' }
+      })).toEqual([]);
+    });
+
+    test.each([
+      [{ kind: 'list' }, 'menu "m": kind must be one of: tree, breadcrumb'],
+      [{}, 'menu "m": kind is missing'],
+      [{ kind: 'tree', colour: 'red' }, 'menu "m": unknown option colour'],
+      [{ kind: 'breadcrumb', depth: 2 }, 'menu "m": option depth applies only to a tree menu'],
+      [{ kind: 'breadcrumb', maxEntries: 2 }, 'menu "m": option maxEntries applies only to a tree menu'],
+      [{ kind: 'tree', fromLevel: 1 }, 'menu "m": option fromLevel applies only to a breadcrumb menu'],
+      [{ kind: 'tree', start: 'about' }, 'menu "m": start must be root, section or the path of a page, such as /about'],
+      [{ kind: 'tree', depth: 0 }, 'menu "m": depth must be an integer of at least 1'],
+      [{ kind: 'tree', maxEntries: 1.5 }, 'menu "m": maxEntries must be an integer of at least 1'],
+      [{ kind: 'breadcrumb', fromLevel: -1 }, 'menu "m": fromLevel must be an integer of at least 0'],
+      [{ kind: 'tree', firstLevel: '0' }, 'menu "m": firstLevel must be an integer of at least 0'],
+      [{ kind: 'tree', entries: '' }, 'menu "m": entries must be a non-empty string'],
+      [{ kind: 'tree', fields: ['link'] }, 'menu "m": fields must be an object of field names and new names'],
+      [{ kind: 'tree', fields: { url: 'link' } }, 'menu "m": fields: entries have no field url'],
+      [{ kind: 'tree', fields: { path: '' } }, 'menu "m": fields: the new name of path must be a non-empty string'],
+      [{ kind: 'tree', fields: { path: 'title' } }, 'menu "m": fields: two fields would be named title'],
+      [{ kind: 'tree', entryData: 'data.x' }, 'menu "m": entryData must be an object of entry keys and paths'],
+      [{ kind: 'tree', entryData: { title: 'data.title' } }, 'menu "m": entryData key "title" must be non-empty and not one of: title, path, level, active, current, children'],
+      [{ kind: 'tree', entryData: { label: 'name' } }, 'menu "m": entryData label: path must be id, type, or data or metadata followed by property names'],
+      ['tree', 'menu "m": must be an object']
+    ])('rejects %j', (declaration, problem) => {
+      expect(checkMenus({ m: declaration })).toContain(problem);
+    });
+
+    test('menus must be an object, and a menu needs a name', () => {
+      expect(checkMenus([])).toEqual(['manifest entry "menus" must be an object of menu names and declarations']);
+      expect(checkMenus({ '': { kind: 'tree' } })).toEqual(['a menu name must not be empty']);
+    });
+
+    test('a manifest reports the problems of its menus; menus are optional', () => {
+      const manifest = { name: 'n', version: '1', language: 'handlebars', publicPath: '/assets', styles: [], scripts: [], shell: '@shell', shared: [] };
+
+      expect(checkManifest(manifest)).toEqual([]);
+      expect(checkManifest({ ...manifest, menus: { main: { kind: 'tree', depth: 0 } } })).toEqual(['menu "main": depth must be an integer of at least 1']);
+    });
+  });
+
+  describe('trees', () => {
+    test('lists the visible children of the root by position, then in storage order, with paths and levels', () => {
+      expect(menu({ kind: 'tree' }, 'news')).toEqual([
+        { title: 'Latest', path: '/news', level: 1, active: true, current: true, children: [] },
+        { title: 'About', path: '/about', level: 1, children: [] },
+        { title: 'Project', path: '/project', level: 1, children: [] }
+      ]);
+    });
+
+    test('a page on the second level marks its parent active and itself active and current', () => {
+      const entries = menu({ kind: 'tree', depth: 2 }, 'team');
+
+      expect(titles(entries)).toEqual(['Latest', 'About', 'Project']);
+      expect(entries[1]).toEqual({ title: 'About', path: '/about', level: 1, active: true, children: [{ title: 'Team', path: '/about/team', level: 2, active: true, current: true, children: [] }] });
+      expect(titles(entries[2].children)).toEqual(['Our goals', 'Partners']);
+    });
+
+    test('leaves out a hidden page with the pages below it, and pages that cannot be reached', () => {
+      const entries = menu({ kind: 'tree', depth: 3 }, 'below-secret');
+
+      expect(titles(entries[1].children)).toEqual(['Team']);
+      expect(titles(entries)).not.toContain('Loose');
+      expect(JSON.stringify(entries)).not.toContain('current');
+    });
+
+    test('stops at the depth', () => {
+      expect(menu({ kind: 'tree', depth: 2 }, 'people')[1].children[0].children).toEqual([]);
+      expect(titles(menu({ kind: 'tree', depth: 3 }, 'people')[1].children[0].children)).toEqual(['People']);
+    });
+
+    test('limits the first level', () => {
+      expect(titles(menu({ kind: 'tree', maxEntries: 2 }, 'news'))).toEqual(['Latest', 'About']);
+    });
+
+    test('starts at a path; an unknown path gives an empty menu', () => {
+      expect(titles(menu({ kind: 'tree', start: '/about' }, 'news'))).toEqual(['Team']);
+      expect(titles(menu({ kind: 'tree', start: '/about/' }, 'news'))).toEqual(['Team']);
+      expect(menu({ kind: 'tree', start: '/missing' }, 'news')).toEqual([]);
+    });
+
+    test('starts at the section of the current page, else at the root', () => {
+      expect(titles(menu({ kind: 'tree', start: 'section' }, 'detail'))).toEqual(['Our goals', 'Partners']);
+      expect(titles(menu({ kind: 'tree', start: 'section' }, 'project'))).toEqual(['Our goals', 'Partners']);
+      expect(titles(menu({ kind: 'tree', start: 'section' }, 'team'))).toEqual(['Latest', 'About', 'Project']);
+    });
+
+    test('numbers levels from firstLevel', () => {
+      const entries = menu({ kind: 'tree', depth: 2, firstLevel: 0 }, 'team');
+
+      expect(entries[1].level).toBe(0);
+      expect(entries[1].children[0].level).toBe(1);
+    });
+
+    test('without a current page: no marks', () => {
+      expect(JSON.stringify(menu({ kind: 'tree', depth: 3 }, null))).not.toMatch(/active|current/);
+      expect(titles(menu({ kind: 'tree', start: 'section' }, null))).toEqual(['Latest', 'About', 'Project']);
+    });
+  });
+
+  describe('breadcrumbs', () => {
+    test('lists the pages from the root to the current page, the last current', () => {
+      expect(menu({ kind: 'breadcrumb' }, 'people')).toEqual([
+        { title: 'Home', path: '/', level: 1, active: true },
+        { title: 'About', path: '/about', level: 2, active: true },
+        { title: 'Team', path: '/about/team', level: 3, active: true },
+        { title: 'People', path: '/about/team/people', level: 4, active: true, current: true }
+      ]);
+    });
+
+    test('lists hidden pages', () => {
+      expect(titles(menu({ kind: 'breadcrumb' }, 'below-secret'))).toEqual(['Home', 'About', 'Secret', 'Below-secret']);
+    });
+
+    test('begins at a level, counting the start page as level 0', () => {
+      expect(titles(menu({ kind: 'breadcrumb', fromLevel: 1 }, 'team'))).toEqual(['About', 'Team']);
+    });
+
+    test('begins at the section; a page outside the start gives an empty breadcrumb', () => {
+      expect(titles(menu({ kind: 'breadcrumb', start: 'section' }, 'detail'))).toEqual(['Project', 'Our goals', 'Detail']);
+      expect(menu({ kind: 'breadcrumb', start: '/project' }, 'team')).toEqual([]);
+      expect(menu({ kind: 'breadcrumb' }, null)).toEqual([]);
+    });
+  });
+
+  describe('entries', () => {
+    test('title: menu title, else metadata title, else name', () => {
+      expect(titles(menu({ kind: 'tree', start: '/project' }, null))).toEqual(['Our goals', 'Partners']);
+      expect(menu({ kind: 'tree' }, null)[0].title).toBe('Latest');
+    });
+
+    test('further values of a page, left out where the page lacks them', () => {
+      const entries = menu({ kind: 'tree', start: '/project', entryData: { subtitle: 'data.subtitle', anchor: 'id' } }, null);
+
+      expect(entries[0]).toMatchObject({ subtitle: 'What we want', anchor: 'goals' });
+      expect(entries[1]).not.toHaveProperty('subtitle');
+    });
+
+    test('fields are renamed on every level; entries wrap the first level only', () => {
+      const result = menu({ kind: 'tree', depth: 2, firstLevel: 0, entries: 'pages', fields: { path: 'link', level: 'lvl' } }, 'team');
+
+      expect(Object.keys(result)).toEqual(['pages']);
+      expect(result.pages[1]).toMatchObject({ link: '/about', lvl: 0 });
+      expect(Array.isArray(result.pages[1].children)).toBe(true);
+      expect(result.pages[1].children[0]).toEqual({ title: 'Team', link: '/about/team', lvl: 1, active: true, current: true, children: [] });
+    });
+  });
+
+  test('a template three levels deep finds the menus as shared data', () => {
+    const templates = new HandlebarsSetRenderer(new Map(Object.entries({
+      '@page': '<div>{{> @header}}</div>',
+      '@header': '<header>{{> @nav}}</header>',
+      '@nav': '<nav>{{#each main.pages}}<a href="{{link}}"{{#if current}} aria-current="page"{{/if}}>{{title}}</a>{{/each}}</nav>'
+    })));
+    const menus = buildMenus({ main: { kind: 'tree', entries: 'pages', fields: { path: 'link' } } }, tree, 'news');
+
+    expect(templates.render('@page', {}, { shared: menus }))
+      .toBe('<div><header><nav><a href="/news" aria-current="page">Latest</a><a href="/about">About</a><a href="/project">Project</a></nav></header></div>');
+  });
+});

@@ -10,5 +10,30 @@
     "js/example.js"
   ],
   "shell": "@document",
-  "shared": []
+  "shared": [],
+  "menus": {
+    "mainMenu": {
+      "kind": "tree",
+      "start": "root",
+      "entries": "pages",
+      "fields": {
+        "path": "link"
+      }
+    },
+    "sectionMenu": {
+      "kind": "tree",
+      "start": "section",
+      "depth": 2,
+      "fields": {
+        "path": "link"
+      }
+    },
+    "breadcrumb": {
+      "kind": "breadcrumb",
+      "start": "section",
+      "fields": {
+        "path": "link"
+      }
+    }
+  }
 }

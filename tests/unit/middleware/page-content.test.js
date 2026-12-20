@@ -193,6 +193,33 @@ describe('Page content', () => {
     });
   });
 
+  describe('navigation', () => {
+    test('stores and delivers the navigation object of a page', async () => {
+      const page = { id: uuidv4(), navigation: { title: 'Menu title', hidden: false, position: 3, section: true } };
+
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect((await pages.getPageWithSlots(page.id)).navigation).toEqual(page.navigation);
+    });
+
+    test('rejects wrong values and unknown properties, naming each', async () => {
+      const res = await write({ id: uuidv4(), navigation: { title: '', hidden: 'no', position: 1.5, section: 1, order: 2 } });
+
+      expect(violationsOf(res)).toEqual([
+        { location: '/navigation/title', message: 'title must be a non-empty string' },
+        { location: '/navigation/hidden', message: 'hidden must be true or false' },
+        { location: '/navigation/position', message: 'position must be an integer' },
+        { location: '/navigation/section', message: 'section must be true or false' },
+        { location: '/navigation/order', message: 'unknown property order; allowed: title, hidden, position, section' }
+      ]);
+    });
+
+    test.each([[[]], ['menu'], [null]])('rejects navigation %j that is not an object', async (navigation) => {
+      const res = await write({ id: uuidv4(), navigation });
+
+      expect(violationsOf(res)).toEqual([{ location: '/navigation', message: 'navigation must be an object' }]);
+    });
+  });
+
   describe('parent', () => {
     test('rejects a page whose parent is not stored, and names the parent', async () => {
       const parent = uuidv4();

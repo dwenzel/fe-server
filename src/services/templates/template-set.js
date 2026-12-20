@@ -16,6 +16,7 @@ import Handlebars from 'handlebars';
 import Mustache from 'mustache';
 import pug from 'pug';
 import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
+import { checkMenus } from './menus.js';
 
 export const MANIFEST_FILE = 'template-set.json';
 
@@ -56,6 +57,10 @@ export function checkManifest(manifest) {
     return ['the manifest must be a JSON object'];
   }
   const problems = [];
+  // Optional entries
+  if (manifest.menus !== undefined) {
+    problems.push(...checkMenus(manifest.menus));
+  }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
       problems.push(`manifest entry "${entry}" is missing`);

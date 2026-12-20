@@ -59,7 +59,8 @@ describe('Example set', () => {
   });
 
   test('the page template extends the base layout; blocks not supplied keep their default', () => {
-    expect(html).toContain('<div class="site"><header class="site-header"><span class="site-name">Example set</span></header><main class="page">');
+    expect(html).toContain('<div class="site"><header class="site-header"><span class="site-name">Example set</span></header>');
+    expect(html).toMatch(/<\/header><nav class="main-menu">.*?<\/nav>(<nav class="section-menu">.*?<\/nav>)?<main class="page">/);
     expect(html).toContain('</main><footer class="site-footer">Rendered with the example set</footer></div>');
     expect(html).toContain('<p class="page-description">Uses every part of the example set</p>');
   });

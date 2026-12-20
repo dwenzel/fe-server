@@ -192,6 +192,26 @@ A type definition names the template that renders its content and binds each slo
 }
 ```
 
+### Menus
+
+The manifest may declare menus under `menus`. The server derives them from the page tree for each page it renders and passes each, under its name, to every template as shared data. A menu is a `tree` (the pages below its start, to a depth) or a `breadcrumb` (the pages from its start down to the current page):
+
+```json
+"menus": {
+  "mainMenu": { "kind": "tree", "depth": 2, "maxEntries": 5, "entries": "pages", "fields": { "path": "link" } },
+  "sectionMenu": { "kind": "tree", "start": "section", "entryData": { "subtitle": "data.subtitle" } },
+  "breadcrumb": { "kind": "breadcrumb", "start": "section", "fromLevel": 1 }
+}
+```
+
+- `start`: `root` (default), `section` (the nearest page at or above the current one whose navigation has `section: true`, else the root) or the path of a page, such as `/about`.
+- `depth` (tree, default 1), `maxEntries` (tree, first level only), `fromLevel` (breadcrumb: the level to begin at, the start page being level 0), `firstLevel` (the level number of the first entries, default 1).
+- An entry has `title`, `path`, `level`, `active` (on the way to the current page), `current`, and in a tree `children`, a plain list. Flags that are false are left out. `entryData` adds values of the page, named by a path: `id`, `type`, or `data` or `metadata` followed by property names. `fields` renames fields on every level; `entries` wraps the first level in an object under that key.
+- Pages appear by `navigation.position`, then in the order they were first stored. A page with `navigation.hidden` is left out of trees, together with the pages below it; a breadcrumb lists it. The title is `navigation.title`, else `metadata.title`, else `name`.
+- An item rendered by its id gets trees without marks and empty breadcrumbs.
+
+A page states how it appears in menus in its optional `navigation` object: `title` (the title in menus), `hidden`, `position` (order among its siblings) and `section` (the page starts a section, such as a sub-site). Menus a source composes by hand, such as a footer or meta menu of chosen pages, are not derived from the tree; publishing them is planned as a later change.
+
 ### Handlebars templates
 
 - Every template is addressed by its handle: `@` and its file name without extension, wherever it lies (`templates/molecules/teaser/teaser.hbs` is `@teaser`). A suffix such as `@teaser--wide` is ignored.

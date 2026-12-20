@@ -772,6 +772,8 @@ components:
             canonical spelling (de-de becomes de-DE). When the site is configured with locales, only
             those are accepted. A page without a locale is delivered with the locale of its nearest
             ancestor that has one.
+        navigation:
+          $ref: '#/components/schemas/PageNavigation'
         assets:
           type: array
           description: Styles and scripts this page loads in addition to those every page loads.
@@ -805,6 +807,29 @@ components:
           type: array
           items:
             type: string
+    PageNavigation:
+      type: object
+      additionalProperties: false
+      description: >-
+        How the page appears in menus a template set declares. Unknown properties are rejected.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Title in menus; without it, the metadata title and then the name are used.
+        hidden:
+          type: boolean
+          description: Leaves the page, and the pages below it, out of menus. A breadcrumb still lists it.
+        position:
+          type: integer
+          description: >-
+            Order among the sibling pages, ascending. Pages without a position follow, in the order
+            they were first stored.
+        section:
+          type: boolean
+          description: >-
+            The page starts a section of the site, such as a sub-site. Menus can start at the section
+            of the current page.
     Item:
       type: object
       required:

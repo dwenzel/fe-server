@@ -5,6 +5,7 @@ import { Router } from 'express';
 import logger from '../services/logger.js';
 import { createSlugResolver } from '../middleware/pages/index.js';
 import { determineResponseFormat } from '../utils/content-negotiation.js';
+import { buildMenus, MenuTree } from '../services/templates/menus.js';
 
 /**
  * Creates and configures the Pages router
@@ -49,6 +50,16 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       html = `<!DOCTYPE html><html><head><title>Error</title></head><body><h1>Error 500</h1><p>The ${what} could not be displayed</p></body></html>`;
     }
     res.status(500).type('html').send(html);
+  };
+
+  // The menus the set declares, derived from the page tree for the page being rendered (none for
+  // an item rendered by id); the tree is read only if the set declares menus
+  const menusFor = async currentId => {
+    const declarations = documents.menuDeclarations;
+    if (!Object.keys(declarations).length) {
+      return {};
+    }
+    return buildMenus(declarations, new MenuTree(await pagesMiddleware.listPages()), currentId);
   };
 
   // Pages and items of a Handlebars set render by type (documents). A set in another language
@@ -99,7 +110,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.page(page) : await renderWithEngine(page, req);
+        const html = documents ? documents.page(page, { menus: await menusFor(page.id) }) : await renderWithEngine(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {
@@ -177,7 +188,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.item(item) : templateRenderer.renderItem({
+        const html = documents ? documents.item(item, { menus: await menusFor(null) }) : templateRenderer.renderItem({
           ...item,
           currentYear: new Date().getFullYear()
         }, { req });
@@ -267,7 +278,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.page(page) : await renderWithEngine(page, req);
+        const html = documents ? documents.page(page, { menus: await menusFor(page.id) }) : await renderWithEngine(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {

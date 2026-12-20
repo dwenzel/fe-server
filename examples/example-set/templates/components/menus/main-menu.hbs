@@ -1,0 +1,2 @@
+{{!-- Main menu: the first level below the root; entries are wrapped under pages --}}
+<nav class="main-menu"><ul>{{#each mainMenu.pages}}<li{{#if active}} class="active"{{/if}}><a href="{{link}}"{{#if current}} aria-current="page"{{/if}}>{{title}}</a></li>{{/each}}</ul></nav>
