@@ -349,6 +349,14 @@ describe('ContentStore', () => {
       ]);
     });
 
+    test('counts a page without a type as a page of type default, as writing does', async () => {
+      const untyped = uuidv4();
+      // stored without a type, as an older server version or a direct write may leave it
+      await store.repository.replacePage({ id: untyped, name: 'Untyped' }, { slots: {}, embedded: [] });
+
+      expect(await store.compatibilityReport()).toEqual([]);
+    });
+
     test('reports nothing for content that is valid against the definitions', async () => {
       expect(await writePage({ id: uuidv4(), type: 'default', slots: { main: [text('a')] } })).toEqual([]);
 
