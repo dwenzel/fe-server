@@ -54,6 +54,32 @@ describe('DocumentRenderer', () => {
       + '<script src="/assets/js/main.js"></script><script src="https://cdn.example.org/extra.js"></script></html>');
   });
 
+  test('the menus of a page reach the shell and every template as shared data', () => {
+    const location = fs.mkdtempSync(path.join(os.tmpdir(), 'document-renderer-menus-'));
+    const menuFiles = {
+      ...files,
+      [MANIFEST_FILE]: { ...files[MANIFEST_FILE], menus: { crumbs: { kind: 'breadcrumb' }, main: { kind: 'tree' } } },
+      'templates/shell.hbs': '<nav>{{#each crumbs}}{{title}}/{{/each}}</nav>{{body}}',
+      'templates/items/text.hbs': '<p>{{text}} {{main.[0].title}}</p>'
+    };
+    try {
+      for (const [relative, content] of Object.entries(menuFiles)) {
+        fs.mkdirSync(path.dirname(path.join(location, relative)), { recursive: true });
+        fs.writeFileSync(path.join(location, relative), typeof content === 'string' ? content : JSON.stringify(content));
+      }
+      const withMenus = new DocumentRenderer(prepareTemplateSet({ location }));
+      const menus = { crumbs: [{ title: 'Home' }, { title: 'Here' }], main: [{ title: 'First' }] };
+
+      expect(withMenus.menuDeclarations).toEqual({ crumbs: { kind: 'breadcrumb' }, main: { kind: 'tree' } });
+      expect(withMenus.page({ id: 'p', name: 'Home', slots: { main: [text('one')] } }, { menus }))
+        .toBe('<nav>Home/Here/</nav><main><p>one First</p></main>');
+      expect(withMenus.item(text('two'), { menus: { crumbs: [], main: [{ title: 'First' }] } })).toBe('<nav></nav><p>two First</p>');
+      expect(documents.menuDeclarations).toEqual({});
+    } finally {
+      fs.rmSync(location, { recursive: true, force: true });
+    }
+  });
+
   test('a template named by the content has no effect', () => {
     const html = documents.page({ id: 'p', name: 'Home', template: '@text', data: {}, slots: { main: [{ ...text('x'), template: '@page' }] } });
 

@@ -1,0 +1,4 @@
+{{!-- Breadcrumb from the start of the current section to the page --}}
+{{#if breadcrumb}}
+<nav class="breadcrumb">{{#each breadcrumb}}<a href="{{link}}"{{#if current}} aria-current="page"{{/if}}>{{title}}</a>{{/each}}</nav>
+{{/if}}

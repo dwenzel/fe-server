@@ -22,12 +22,19 @@ export class DocumentRenderer {
     this.sharedData = sharedData;
   }
 
+  /** The menus the manifest declares; none if it declares none. */
+  get menuDeclarations() {
+    return this.manifest.menus || {};
+  }
+
   /**
    * The document of a delivered page.
    * @param {Object} page - with slots, selections, metadata, effective locale and assets
+   * @param {Object} [options]
+   * @param {Object} [options.menus] - the menus of the page by name (see menus.js), as shared data
    */
-  page(page) {
-    const shared = this.sharedData();
+  page(page, { menus = {} } = {}) {
+    const shared = { ...this.sharedData(), ...menus };
     const body = this.tree.renderPage(page, { shared });
     return this.shell(body, {
       title: (page.metadata && page.metadata.title) || page.name || '',
@@ -40,9 +47,11 @@ export class DocumentRenderer {
   /**
    * The document of a delivered item.
    * @param {Object} item - with slots and selections
+   * @param {Object} [options]
+   * @param {Object} [options.menus] - the menus without a current page, as shared data
    */
-  item(item) {
-    const shared = this.sharedData();
+  item(item, { menus = {} } = {}) {
+    const shared = { ...this.sharedData(), ...menus };
     const body = this.tree.renderItem(item, { shared });
     return this.shell(body, { title: item.name || '', metadata: {}, locale: undefined, assets: [] }, shared);
   }

@@ -12,6 +12,8 @@
  * with its id, type and data, for a page also its metadata and path. The template of the holder
  * renders the entries.
  */
+import { valueAt } from './value-paths.js';
+
 export class TreeRenderer {
   /**
    * @param {import('./handlebars-set-renderer.js').HandlebarsSetRenderer} renderer
@@ -91,10 +93,7 @@ export class TreeRenderer {
 function valuesOf(child, entryData) {
   const values = {};
   for (const [key, path] of Object.entries(entryData || {})) {
-    let value = child;
-    for (const segment of path.split('.')) {
-      value = value !== null && typeof value === 'object' && Object.hasOwn(value, segment) ? value[segment] : undefined;
-    }
+    const value = valueAt(child, path);
     if (value !== undefined) {
       values[key] = value;
     }

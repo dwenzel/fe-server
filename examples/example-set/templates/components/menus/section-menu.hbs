@@ -1,0 +1,4 @@
+{{!-- Section menu: the pages of the current section, two levels; children arrive as a plain list --}}
+{{#if sectionMenu}}
+<nav class="section-menu"><ul>{{#each sectionMenu}}<li{{#if active}} class="active"{{/if}}><a href="{{link}}"{{#if current}} aria-current="page"{{/if}}>{{title}}</a>{{#if children}}{{> @sub-menu entries=children}}{{/if}}</li>{{/each}}</ul></nav>
+{{/if}}

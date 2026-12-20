@@ -1,0 +1,2 @@
+{{!-- Second level of the main menu; the children arrive as a plain list --}}
+<ul class="sub-menu">{{#each entries}}<li{{#if active}} class="active"{{/if}}><a href="{{link}}"{{#if current}} aria-current="page"{{/if}}>{{title}}</a></li>{{/each}}</ul>
