@@ -2,7 +2,7 @@
 
 ## 1. External addresses (first step)
 
-- [ ] 1.1 Describe in the documentation how a project publishes file references as absolute external addresses and what that implies for delivery; verify with a functional test that publishes an item with an external image address and finds the address unchanged in the rendered page
+- [x] 1.1 Describe in the documentation how a project publishes file references as absolute external addresses and what that implies for delivery; verify with a functional test that publishes an item with an external image address and finds the address unchanged in the rendered page
 
 ## 2. Managed assets
 

@@ -266,6 +266,24 @@ Every publication of a page or independent item records its time and a fingerpri
 
 Content stored before the server recorded publications is listed with `null` for both.
 
+### Images and other files
+
+For now, published data refers to files by **external address**. The server stores and delivers such an address as published; it neither fetches the file nor rewrites the address. Where the file is served from is the project's choice:
+
+- the CMS itself, with the sizes it has already produced (the CMS stays in the delivery path for files);
+- a dedicated asset server, e.g. one that serves a read-only copy or mount of the CMS's file storage;
+- a content delivery network in front of either.
+
+The type definitions of the set decide what an address may be and in which shape templates receive images. The example set's `news` type, for instance, accepts an `image` with `src`, `alt`, `width` and `height`, and refuses a `src` that is not absolute:
+
+```json
+{ "id": "…", "type": "news", "data": { "text": "…", "image": { "src": "https://assets.example.org/photo-800.jpg", "alt": "…", "width": 800, "height": 450 } } }
+```
+
+An absolute address keeps a page correct whichever host serves it. A path relative to the site (`/fileadmin/…`) only works if the same host serves the files, for example through a reverse proxy in front of the server.
+
+Files managed by the server itself (originals uploaded by the source, with image variants defined by the template set) are planned in the OpenSpec change `deliver-assets`.
+
 ### Shared data
 
 Data that every page needs, such as interface labels, is published once as a shared document and is available in every template under its name. The manifest lists the names in `shared`; a document under another name is refused.

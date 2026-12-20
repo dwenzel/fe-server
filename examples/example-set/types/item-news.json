@@ -13,6 +13,31 @@
       },
       "text": {
         "type": "string"
+      },
+      "image": {
+        "type": "object",
+        "required": [
+          "src"
+        ],
+        "description": "An image by external address: the source publishes the address of a file it or an asset server already delivers",
+        "properties": {
+          "src": {
+            "type": "string",
+            "pattern": "^(https?:)?//"
+          },
+          "alt": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
