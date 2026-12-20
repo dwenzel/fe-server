@@ -3,6 +3,7 @@
  */
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { HANDLEBARS_HELPERS } from '../services/templates/handlebars-helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,18 +44,7 @@ const baseConfig = {
   engineOptions: {
     handlebars: {
       cache: true,
-      helpers: {
-        // Example helpers
-        uppercase: (str) => str.toUpperCase(),
-        lowercase: (str) => str.toLowerCase(),
-        json: (obj) => JSON.stringify(obj, null, 2),
-        // Comparison helpers
-        lt: (a, b) => a < b,
-        gt: (a, b) => a > b,
-        eq: (a, b) => a === b,
-        // String helpers
-        truncate: (str, len) => (typeof str === 'string' ? (str.length > len ? str.substring(0, len) : str) : '')
-      }
+      helpers: HANDLEBARS_HELPERS
     },
     pug: {
       pretty: process.env.NODE_ENV !== 'production',

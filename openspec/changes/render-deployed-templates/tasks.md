@@ -12,7 +12,7 @@
 
 ## 2. Rendering
 
-- [ ] 2.1 Add `handlebars-layouts` and register layout helpers; verify with a unit test for an extended layout with a supplied and a defaulted block
+- [x] 2.1 Add `handlebars-layouts` and register layout helpers; verify with a unit test for an extended layout with a supplied and a defaulted block
 - [ ] 2.2 Implement the `render` helper with default-from-root, empty fallback, merge and variant suffix; verify with unit tests for each scenario in the delta spec
 - [ ] 2.3 Inject shared data into every render with explicit values taking precedence; verify with a unit test three levels deep
 - [ ] 2.4 Render the item tree leaves first and apply slot bindings (markup and list); verify with unit tests for page content, columns and an empty slot
