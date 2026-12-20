@@ -116,11 +116,6 @@ class TemplateRenderer {
    * @returns {string} - Template name
    */
   determineTemplate(content, contentType) {
-    // If the content specifies a template, use that
-    if (content.template) {
-      return content.template;
-    }
-
     // Get the appropriate default template based on content type and content.type
     const type = content.type || 'default';
 

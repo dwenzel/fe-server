@@ -52,6 +52,11 @@ The server is meant to support several template languages, and a set declares it
 ### The shell is a template of the set
 The server must not know which fonts a project preloads or which class its body carries.
 
+The shell receives `body` (the markup of the page), `title`, `metadata`, `locale` (the effective locale, if any), and `styles` and `scripts`: those of the manifest under the public path first, then those in the page's assets. An item requested by id is rendered into the same shell.
+
+### Rendering by type, and the `engine` parameter
+Without an `engine` parameter, a page or item of a Handlebars set is rendered with the template its type definition names, as described above. With an `engine` parameter, the request is rendered as before: with that engine's templates under `templates/<engine>/` (`pages/page`, `items/item`, layout `layouts/main`) and the generic page context. The lists of pages and items and the error pages also keep that path for now, since they are not types. In the default and the example set these older templates stay beside the new ones; they are also indexed as handles, so the new templates have names of their own (`@document`, `@default-page`, `@demo-item`).
+
 ### Activation by restart or request
 An authenticated request (`POST /api/v1/backend/template-set/activate`) re-reads the configured location, validates, and swaps the active set in one assignment; an invalid set is answered with 422 and every problem. This is enough for a deployment script and keeps the server free of archive handling.
 

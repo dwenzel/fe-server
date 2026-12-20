@@ -99,10 +99,10 @@ describe('TemplateRenderer', () => {
   });
 
   describe('determineTemplate', () => {
-    test('should use template from content if specified', () => {
+    test('should ignore a template named by the content', () => {
       const content = { template: 'custom-template' };
       const result = templateRenderer.determineTemplate(content, 'page');
-      expect(result).toBe('custom-template');
+      expect(result).toBe('pages/default');
     });
 
     test('should use default template based on content type', () => {

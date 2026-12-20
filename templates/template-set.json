@@ -5,6 +5,6 @@
   "publicPath": "/assets",
   "styles": [],
   "scripts": [],
-  "shell": "@shell",
+  "shell": "@document",
   "shared": []
 }

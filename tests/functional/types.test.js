@@ -38,14 +38,14 @@ describe('Type definitions', () => {
       'item:dynamic', 'item:list', 'item:news', 'item:news-press', 'item:project', 'item:event'
     ]));
     const list = response.body.find(type => type.kind === 'item' && type.name === 'list');
-    expect(list).toMatchObject({ slots: { entries: {} }, delivery: 'template', template: '@item' });
+    expect(list).toMatchObject({ slots: { entries: { as: 'list' } }, delivery: 'template', template: '@demo-list' });
   });
 
   test('states the base of a derived type in the list', async () => {
     const response = await request(API_URL).get('/api/v1/types');
 
     const derived = response.body.find(type => type.kind === 'item' && type.name === 'news-press');
-    expect(derived).toMatchObject({ base: 'news', template: '@item' });
+    expect(derived).toMatchObject({ base: 'news', template: '@demo-item' });
     const base = response.body.find(type => type.kind === 'item' && type.name === 'news');
     expect(base.base).toBeNull();
   });

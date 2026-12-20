@@ -17,7 +17,9 @@
     }
   },
   "slots": {
-    "entries": {}
+    "entries": {
+      "as": "list"
+    }
   },
-  "template": "@item"
+  "template": "@demo-list"
 }

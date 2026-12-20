@@ -21,6 +21,7 @@ import { ContentDelivery } from './services/content/delivery.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
+import { DocumentRenderer } from './services/templates/document-renderer.js';
 import { createApiRouter, createPagesRouter } from './routers/index.js';
 import { createTemplateSetRouter } from './routers/templateSetRouter.js';
 
@@ -92,6 +93,8 @@ function buildActive(prepared) {
   const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
   const templateRenderer = new TemplateRenderer(templateConfigFor(set.location, set.manifest.language), logger);
+  // Pages and items rendered by type; Handlebars sets only, others render as before
+  const documents = set.manifest.language === 'handlebars' ? new DocumentRenderer(prepared) : null;
   const selectionResolver = new SelectionResolver(types, contentStore, pagesMiddleware);
   const delivery = new ContentDelivery(types, contentStore, selectionResolver);
   logger.info(`Template set ${set.manifest.name} ${set.manifest.version} from ${set.location}: ${types.list().length} type definitions`);
@@ -100,7 +103,7 @@ function buildActive(prepared) {
     manifest: set.manifest,
     contentStore,
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest),
-    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types)
+    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents)
   };
 }
 

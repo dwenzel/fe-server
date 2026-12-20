@@ -53,7 +53,7 @@ describe('Template set activation', () => {
 
   test('activation lists stored items that are not valid against the new definitions, and activates anyway', async () => {
     const id = '7d0c6a52-3f7e-4b8e-9d42-6f1c2b9a5e01';
-    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@item', schema: { type: 'object', properties: { text: { type: 'string' } } } });
+    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@demo-item', schema: { type: 'object', properties: { text: { type: 'string' } } } });
     expect((await activate()).status).toBe(200);
     const stored = await request(API_URL).post('/api/v1/backend/items').set('X-Api-Key', API_KEY)
       .send({ id, type: 'quote', name: 'Quote', data: { text: 'Said once' } });
@@ -61,7 +61,7 @@ describe('Template set activation', () => {
 
     try {
       addType('item-zz-quote.json', {
-        name: 'quote', kind: 'item', template: '@item',
+        name: 'quote', kind: 'item', template: '@demo-item',
         schema: { type: 'object', required: ['author'], properties: { text: { type: 'string' }, author: { type: 'string' } } }
       });
       const response = await activate();
@@ -80,16 +80,16 @@ describe('Template set activation', () => {
   test('a new version of the set brings its type definitions into effect', async () => {
     expect((await request(API_URL).get('/api/v1/types/item/quote')).status).toBe(404);
 
-    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@item' });
+    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@demo-item' });
     expect((await activate()).status).toBe(200);
 
     const response = await request(API_URL).get('/api/v1/types/item/quote');
     expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ name: 'quote', kind: 'item', template: '@item' });
+    expect(response.body).toMatchObject({ name: 'quote', kind: 'item', template: '@demo-item' });
   });
 
   test('a set that is not valid is not activated; the active set stays and every problem is reported', async () => {
-    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@item' });
+    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@demo-item' });
     expect((await activate()).status).toBe(200);
 
     addType('item-zz-broken.json', { name: 'broken', kind: 'item', template: '@missing' });
