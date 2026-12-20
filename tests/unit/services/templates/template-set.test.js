@@ -5,7 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { loadTemplateSet, checkManifest, MANIFEST_FILE } from '../../../../src/services/templates/template-set.js';
+import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference } from '../../../../src/services/templates/template-set.js';
 
 const manifest = {
   name: 'example',
@@ -135,5 +135,45 @@ describe('Template sets', () => {
     expect(loadTemplateSet({ location }).problems[0]).toMatch(/^the manifest template-set.json cannot be read: /);
 
     expect(checkManifest(['name'])).toEqual(['the manifest must be a JSON object']);
+  });
+
+  describe('handles', () => {
+    test('a template is addressed by @ and its file name, wherever it is located', () => {
+      const location = path.join(root, 'set');
+      writeTree(location, {
+        [MANIFEST_FILE]: manifest,
+        'types/x.json': {},
+        'templates/shell.hbs': '',
+        'templates/components/molecules/teaser/teaser.hbs': '',
+        'templates/pages/home.page.hbs': ''
+      });
+
+      const { handles, problems } = indexTemplates(loadTemplateSet({ location }).set.templates);
+
+      expect(problems).toEqual([]);
+      expect([...handles.keys()].sort()).toEqual(['@home.page', '@shell', '@teaser']);
+      expect(handles.get('@teaser').relative).toBe(path.join('templates', 'components', 'molecules', 'teaser', 'teaser.hbs'));
+    });
+
+    test('rejects a duplicate handle and names both files', () => {
+      const templates = [
+        { file: '/s/templates/a/text.hbs', relative: 'templates/a/text.hbs' },
+        { file: '/s/templates/b/text.handlebars', relative: 'templates/b/text.handlebars' },
+        { file: '/s/templates/c/other.hbs', relative: 'templates/c/other.hbs' }
+      ];
+
+      const { handles, problems } = indexTemplates(templates);
+
+      expect(problems).toEqual(['handle @text is used by templates/a/text.hbs and templates/b/text.handlebars']);
+      expect(handles.get('@text').relative).toBe('templates/a/text.hbs');
+      expect(handles.has('@other')).toBe(true);
+    });
+
+    test('a reference with a variant suffix points to the template without it', () => {
+      expect(handleOfFile('/x/y/text.hbs')).toBe('@text');
+      expect(handleOfReference('@text--wide')).toBe('@text');
+      expect(handleOfReference('@text--wide--dark')).toBe('@text');
+      expect(handleOfReference('@text')).toBe('@text');
+    });
   });
 });

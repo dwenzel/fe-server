@@ -160,3 +160,43 @@ export function loadTemplateSet({ location, bundle } = {}) {
     problems
   };
 }
+
+/**
+ * The handle of a template file: `@` and the file name without extension.
+ * @param {string} file
+ * @returns {string}
+ */
+export function handleOfFile(file) {
+  return `@${path.basename(file, path.extname(file))}`;
+}
+
+/**
+ * The handle a reference such as `@text--wide` points to: the part before a `--` suffix.
+ * @param {string} reference
+ * @returns {string}
+ */
+export function handleOfReference(reference) {
+  const index = typeof reference === 'string' ? reference.indexOf('--') : -1;
+  return index > 0 ? reference.slice(0, index) : reference;
+}
+
+/**
+ * Indexes the templates of a set by handle. Two templates with the same handle are a problem
+ * naming both files; the first one keeps the handle.
+ *
+ * @param {Array<{file: string, relative: string}>} templates
+ * @returns {{ handles: Map<string, Object>, problems: Array<string> }}
+ */
+export function indexTemplates(templates) {
+  const handles = new Map();
+  const problems = [];
+  for (const template of templates) {
+    const handle = handleOfFile(template.file);
+    if (handles.has(handle)) {
+      problems.push(`handle ${handle} is used by ${handles.get(handle).relative} and ${template.relative}`);
+      continue;
+    }
+    handles.set(handle, { ...template, handle });
+  }
+  return { handles, problems };
+}
