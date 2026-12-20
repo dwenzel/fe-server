@@ -209,8 +209,66 @@ describe('Page content', () => {
         { location: '/navigation/hidden', message: 'hidden must be true or false' },
         { location: '/navigation/position', message: 'position must be an integer' },
         { location: '/navigation/section', message: 'section must be true or false' },
-        { location: '/navigation/order', message: 'unknown property order; allowed: title, hidden, position, section' }
+        { location: '/navigation/order', message: 'unknown property order; allowed: title, hidden, position, section, menus' }
       ]);
+    });
+
+    test('stores menu lists of page references and links, also to pages not stored yet', async () => {
+      const menus = {
+        footer: [
+          { page: uuidv4() },
+          { page: uuidv4(), title: 'Press', values: { isSignLanguage: true } },
+          { url: 'https://example.org/press', title: 'Press room' }
+        ],
+        meta: []
+      };
+      const page = { id: uuidv4(), navigation: { section: true, menus } };
+
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect((await pages.getPageWithSlots(page.id)).navigation.menus).toEqual(menus);
+    });
+
+    test('rejects invalid menu lists and names the location of each violation', async () => {
+      const res = await write({
+        id: uuidv4(),
+        navigation: {
+          menus: {
+            '': [],
+            meta: 'x',
+            footer: [
+              'x',
+              {},
+              { page: 'not-an-id' },
+              { url: 'https://example.org' },
+              { page: uuidv4(), url: 'https://example.org', title: 'Both' },
+              { page: uuidv4(), title: '', target: '_blank' },
+              { url: '', title: 'Empty', values: [] },
+              { page: uuidv4(), values: { current: true, icon: 'x' } }
+            ]
+          }
+        }
+      });
+
+      expect(violationsOf(res)).toEqual([
+        { location: '/navigation/menus/', message: 'a list name must not be empty' },
+        { location: '/navigation/menus/meta', message: 'a menu list must be a list of entries' },
+        { location: '/navigation/menus/footer/0', message: 'an entry must be an object with page, or with url and title' },
+        { location: '/navigation/menus/footer/1', message: 'an entry needs page, or url and title' },
+        { location: '/navigation/menus/footer/2/page', message: 'page must be the id of a page' },
+        { location: '/navigation/menus/footer/3/title', message: 'an entry with url needs a title' },
+        { location: '/navigation/menus/footer/4', message: 'an entry has either page or url, not both' },
+        { location: '/navigation/menus/footer/5/target', message: 'unknown property target; allowed: page, url, title, values' },
+        { location: '/navigation/menus/footer/5/title', message: 'title must be a non-empty string' },
+        { location: '/navigation/menus/footer/6/url', message: 'url must be a non-empty string' },
+        { location: '/navigation/menus/footer/6/values', message: 'values must be an object' },
+        { location: '/navigation/menus/footer/7/values/current', message: 'current is a field the server sets; values must not use: title, path, active, current, external' }
+      ]);
+    });
+
+    test('rejects menus that are not an object', async () => {
+      const res = await write({ id: uuidv4(), navigation: { menus: ['footer'] } });
+
+      expect(violationsOf(res)).toEqual([{ location: '/navigation/menus', message: 'menus must be an object of list names and lists' }]);
     });
 
     test.each([[[]], ['menu'], [null]])('rejects navigation %j that is not an object', async (navigation) => {

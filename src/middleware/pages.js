@@ -16,8 +16,74 @@ const NAVIGATION_PROPERTIES = {
   title: value => (typeof value === 'string' && value !== '') || 'title must be a non-empty string',
   hidden: value => typeof value === 'boolean' || 'hidden must be true or false',
   position: value => Number.isInteger(value) || 'position must be an integer',
-  section: value => typeof value === 'boolean' || 'section must be true or false'
+  section: value => typeof value === 'boolean' || 'section must be true or false',
+  menus: () => true // checked entry by entry, see checkMenuLists
 };
+
+/** Field names of a list menu entry that the server sets; `values` of an entry must not use them. */
+const LIST_ENTRY_FIELDS = ['title', 'path', 'active', 'current', 'external'];
+
+const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isText = value => typeof value === 'string' && value !== '';
+
+/**
+ * Checks the menu lists of a page: { name: [{ page, title? } | { url, title }, with optional values] }.
+ */
+function checkMenuLists(menus) {
+  if (!isPlainObject(menus)) {
+    return [{ location: '/navigation/menus', message: 'menus must be an object of list names and lists' }];
+  }
+  const violations = [];
+  for (const [name, list] of Object.entries(menus)) {
+    const location = `/navigation/menus/${name}`;
+    if (name === '') {
+      violations.push({ location, message: 'a list name must not be empty' });
+    } else if (!Array.isArray(list)) {
+      violations.push({ location, message: 'a menu list must be a list of entries' });
+    } else {
+      list.forEach((entry, index) => violations.push(...checkListEntry(entry, `${location}/${index}`)));
+    }
+  }
+  return violations;
+}
+
+function checkListEntry(entry, location) {
+  if (!isPlainObject(entry)) {
+    return [{ location, message: 'an entry must be an object with page, or with url and title' }];
+  }
+  const violations = [];
+  const unknown = Object.keys(entry).filter(key => !['page', 'url', 'title', 'values'].includes(key));
+  unknown.forEach(key => violations.push({ location: `${location}/${key}`, message: `unknown property ${key}; allowed: page, url, title, values` }));
+  if (entry.page !== undefined && entry.url !== undefined) {
+    violations.push({ location, message: 'an entry has either page or url, not both' });
+  } else if (entry.page !== undefined) {
+    if (!isValidUUID(entry.page)) {
+      violations.push({ location: `${location}/page`, message: 'page must be the id of a page' });
+    }
+  } else if (entry.url !== undefined) {
+    if (!isText(entry.url)) {
+      violations.push({ location: `${location}/url`, message: 'url must be a non-empty string' });
+    }
+    if (entry.title === undefined) {
+      violations.push({ location: `${location}/title`, message: 'an entry with url needs a title' });
+    }
+  } else {
+    violations.push({ location, message: 'an entry needs page, or url and title' });
+  }
+  if (entry.title !== undefined && !isText(entry.title)) {
+    violations.push({ location: `${location}/title`, message: 'title must be a non-empty string' });
+  }
+  if (entry.values !== undefined) {
+    if (!isPlainObject(entry.values)) {
+      violations.push({ location: `${location}/values`, message: 'values must be an object' });
+    } else {
+      Object.keys(entry.values).filter(key => LIST_ENTRY_FIELDS.includes(key)).forEach(key => violations.push({
+        location: `${location}/values/${key}`, message: `${key} is a field the server sets; values must not use: ${LIST_ENTRY_FIELDS.join(', ')}`
+      }));
+    }
+  }
+  return violations;
+}
 
 /**
  * Checks the optional navigation object of a page: { title, hidden, position, section }.
@@ -33,6 +99,9 @@ function checkNavigation(page) {
   return Object.entries(navigation).flatMap(([name, value]) => {
     if (!Object.hasOwn(NAVIGATION_PROPERTIES, name)) {
       return [{ location: `/navigation/${name}`, message: `unknown property ${name}; allowed: ${Object.keys(NAVIGATION_PROPERTIES).join(', ')}` }];
+    }
+    if (name === 'menus') {
+      return checkMenuLists(value);
     }
     const result = NAVIGATION_PROPERTIES[name](value);
     return result === true ? [] : [{ location: `/navigation/${name}`, message: result }];

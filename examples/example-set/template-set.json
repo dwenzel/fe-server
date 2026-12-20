@@ -36,6 +36,14 @@
       "fields": {
         "path": "link"
       }
+    },
+    "footerMenu": {
+      "kind": "list",
+      "list": "footer",
+      "entries": "pages",
+      "fields": {
+        "path": "link"
+      }
     }
   }
 }

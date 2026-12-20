@@ -917,6 +917,27 @@ components:
         locale:
           type: string
           description: Present for a document of one locale
+    MenuListEntry:
+      type: object
+      additionalProperties: false
+      description: >-
+        Either a page, by its id, optionally with its own title (which wins over the page's titles), or
+        an address outside the site with a title.
+      properties:
+        page:
+          type: string
+          format: uuid
+        url:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        values:
+          type: object
+          description: >-
+            Further values for the entry, taken as they are. Must not use the server's field names
+            title, path, active, current and external.
     PageNavigation:
       type: object
       additionalProperties: false
@@ -940,6 +961,16 @@ components:
           description: >-
             The page starts a section of the site, such as a sub-site. Menus can start at the section
             of the current page.
+        menus:
+          type: object
+          description: >-
+            Menu lists by name, for menus of the kind list. A list menu shows the list of the nearest page
+            at or above the current page; a list on the root applies to the whole site. Referenced pages
+            need not be stored yet; references that cannot be resolved are left out when rendering.
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/MenuListEntry'
     Item:
       type: object
       required:
