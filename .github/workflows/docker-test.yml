@@ -2,7 +2,7 @@ name: Docker Testing
 
 on:
   push:
-    branches: [ main, 'support/**', 'feature/**' ]
+    branches: [ main, 'support/**' ]
   pull_request:
     branches: [ main, 'support/**' ]
 

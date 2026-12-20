@@ -76,7 +76,8 @@ under `archive/` (for example `archive/develop`).
 3. Make the change, including tests. Do not edit `CHANGELOG.md`; propose
    the entry in the pull request description instead (see the release steps
    below). A change of the API updates `spec/feServerAPI.yaml`.
-4. Run tests and linters locally.
+4. Run tests and linters locally. CI runs the checks for every pull request
+   into `main` or a support branch, and for every push to them.
 5. Open a pull request into the target branch and reference the issue, if
    there is one (`Closes #12`).
 6. The pull request is merged after the checks have passed and it has been
