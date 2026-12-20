@@ -125,7 +125,7 @@ The system SHALL render with the data that was published and the shared data. It
 ## MODIFIED Requirements
 
 ### Requirement: Bundled templates in several template languages
-The system SHALL ship a default template set in its own source tree, with templates in Handlebars, Pug and Mustache, and SHALL render with it when no other set is active.
+The system SHALL ship a default template set in its own source tree, with templates in Handlebars, Pug and Mustache, and SHALL render with it when no other set is active. The default set SHALL define the page type `default` with the slot `main` and no item types.
 
 #### Scenario: Default language
 - **WHEN** a page is rendered and nothing selects another language
@@ -134,6 +134,11 @@ The system SHALL ship a default template set in its own source tree, with templa
 #### Scenario: No set configured
 - **WHEN** the server starts without a configured template set
 - **THEN** the default set is active
+
+#### Scenario: Items need a project's set
+- **GIVEN** the default set is active
+- **WHEN** a client writes an item
+- **THEN** the system rejects it because its type is not defined
 
 ## REMOVED Requirements
 

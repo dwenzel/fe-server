@@ -8,7 +8,7 @@
 - [ ] 1.4 Activate at start with fallback to the default set, and on an authenticated request with atomic swap; document the endpoint in `spec/feServerAPI.yaml`; verify with functional tests for successful and failed activation
 - [ ] 1.5 Report name and version of the active set on the version endpoint; verify with a functional test
 - [ ] 1.6 Produce the compatibility report on activation; verify with a unit test using a set whose schema gained a required property
-- [ ] 1.7 Turn `templates/` into the default set with manifest and type definitions, keeping the Pug and Mustache templates in place; verify that the existing rendering tests pass against it
+- [ ] 1.7 Reduce `templates/` to the minimal default set (manifest, page type `default` with slot `main`, templates for page, page list, error page and shell in Handlebars, Pug and Mustache, no item types); move the demo types and templates into an example set under `examples/` and start the server of the functional tests with it, locally and in CI; verify that the existing rendering tests pass against the example set and that a unit test finds no item type in the default set
 
 ## 2. Rendering
 
@@ -27,7 +27,7 @@
 
 ## 4. Example set and use by a project
 
-- [ ] 4.1 Write a neutral example set under `tests/fixtures/` with templates in nested directories, a base layout, a page type, a text item type, a two-column container type using both kinds of slot binding, and a list type with a selection; verify with a functional test that publishes a page using all of them and checks the markup
+- [ ] 4.1 Extend the example set under `examples/` with templates in nested directories, a base layout, a text item type, a two-column container type using both kinds of slot binding, and a list type with a selection, with neutral names and content; verify with a functional test that publishes a page using all of them and checks the markup
 - [ ] 4.2 Make the set location configurable by environment variable and describe in the README how a project runs a released server with its own set; verify by starting the server with the example set copied to a directory outside the repository
 
 ## 5. Integration

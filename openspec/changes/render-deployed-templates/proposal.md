@@ -16,7 +16,8 @@ The prototype renders with demo templates from its own source tree. The concept 
 - The server serves the static files of the active set.
 - **BREAKING** The template is selected by the type definition. A content document can no longer name its own template.
 - **BREAKING** A page or item that fails to render answers with status 500. Today it answers with status 200 and an error page.
-- The demo templates in `templates/` become the default set shipped with the server, active when no other set is configured. They stay available in Handlebars, Pug and Mustache, and the `engine` query parameter keeps working as today.
+- The server ships a minimal default set, active when no other set is configured: the page type `default` with the slot `main`, and templates for a page, the list of pages, the error page and the document shell, in Handlebars, Pug and Mustache. It defines no item types. The `engine` query parameter keeps working as today.
+- **BREAKING** The demo types and templates (news, event, project, dynamic, list, collection, widget) leave the server's defaults. They become part of an example set under `examples/`, which serves as a demonstration and as the set the functional tests run with.
 - Handles, rendering one template from another, layout inheritance and slot bindings are provided for Handlebars. The Pug and Mustache adapters stay as they are.
 - A project runs a released server with its own set by configuration alone.
 
@@ -28,7 +29,7 @@ The prototype renders with demo templates from its own source tree. The concept 
 
 ### Modified Capabilities
 
-- `template-rendering`: template selection by type, handles, composition, item tree rendering, shared data, document shell; the bundled templates become the default set.
+- `template-rendering`: template selection by type, handles, composition, item tree rendering, shared data, document shell; the server ships a minimal default set.
 - `page-delivery`: static files of the set; rendering failures answer with status 500.
 
 ## Impact
@@ -36,6 +37,6 @@ The prototype renders with demo templates from its own source tree. The concept 
 - `src/services/templates/`: renderer and Handlebars adapter; new registry for sets.
 - `src/config/templates.js`: replaced by the manifest of the active set.
 - New runtime dependency `handlebars-layouts`.
-- `templates/`: reorganised as the default set with a manifest and type definitions.
-- A neutral example set under `tests/fixtures/` exercises handles in nested directories, `render`, layouts and both kinds of slot binding. No project's templates or type definitions are part of this repository.
+- `templates/`: reduced to the minimal default set with a manifest and type definitions.
+- An example set under `examples/` holds the demo types and templates and exercises handles in nested directories, `render`, layouts and both kinds of slot binding. Its names and content are neutral. The functional tests start the server with it. No project's templates or type definitions are part of this repository.
 - Tests in `tests/functional/template-rendering.test.js` and `tests/unit/services/templates/` that rely on content-chosen templates need to follow.

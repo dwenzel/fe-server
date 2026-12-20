@@ -39,8 +39,13 @@ With no context, Fractal renders a component with its fixture data. CMS integrat
 ### Handlebars with `handlebars-layouts`; helpers come from the server
 The trial used `handlebars` 4.7 and `handlebars-layouts` 3.1 with a synchronous `render` helper of about fifteen lines. The server offers a fixed list of helpers. Sets cannot add helpers, because that would mean executing code from a deployment artefact. Program files in a bundle, such as fixture files, are ignored.
 
+### The default set holds only what every instance needs
+A server without a configured set shows pages: the page type `default` with the slot `main`, and templates for a page, the list of pages, the error page and the shell. It defines no item types, since every item type is a decision of a project. The demo types and templates the prototype grew move into an example set under `examples/`, together with the features the tests need: nested directories, a base layout, `render`, both kinds of slot binding and a selection. One set thus serves as a demonstration of what a set can do and as the set the functional tests run with.
+
+Alternative considered: keep the demo types in the default set. Rejected because every instance would then accept items of types such as `news` that its frontend does not know.
+
 ### Pug and Mustache stay as they are
-The server is meant to support several template languages, and a set declares its language. For now the work goes into Handlebars only. The Pug and Mustache adapters, their demo templates in the default set and the `engine` parameter stay untouched; handles, `render`, layouts and slot bindings are not built for them. A set in one of those languages is therefore limited to what the adapters offer today.
+The server is meant to support several template languages, and a set declares its language. For now the work goes into Handlebars only. The Pug and Mustache adapters and the `engine` parameter stay untouched, and the default set keeps its minimal templates in all three languages; handles, `render`, layouts and slot bindings are not built for them. A set in one of those languages is therefore limited to what the adapters offer today.
 
 ### The shell is a template of the set
 The server must not know which fonts a project preloads or which class its body carries.
