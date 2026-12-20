@@ -11,8 +11,10 @@ import logger from './services/logger.js';
 import config from './config.js';
 import templateConfig from './config/templates.js';
 import typesConfig from './config/types.js';
+import storageConfig from './config/storage.js';
 import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
 import { ContentStore } from './services/content/content-store.js';
+import { SqliteRepository } from './services/storage/sqlite-repository.js';
 import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
 import { SelectionResolver } from './services/content/selections.js';
 import { ContentDelivery } from './services/content/delivery.js';
@@ -68,8 +70,21 @@ try {
   process.exit(1);
 }
 
+// Open the content database of this target
+let repository;
+try {
+  if (storageConfig.location !== ':memory:') {
+    fs.mkdirSync(path.dirname(storageConfig.location), { recursive: true });
+  }
+  repository = new SqliteRepository({ location: storageConfig.location });
+  logger.info(`Content database: ${storageConfig.location}`);
+} catch (error) {
+  logger.error(`Failed to open the content database ${storageConfig.location}: ${error.message}`);
+  process.exit(1);
+}
+
 // Create API middleware instances
-let contentStore = new ContentStore(typeRegistry);
+const contentStore = new ContentStore(typeRegistry, repository);
 let pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
 let itemsMiddleware = new ItemsMiddleware(logger, contentStore);
 
@@ -88,35 +103,17 @@ function setupRouters() {
   apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver);
   const delivery = new ContentDelivery(typeRegistry, contentStore, selectionResolver);
   pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, typeRegistry);
-
-  // Remove existing routes if app._router exists
-  if (app._router && app._router.stack) {
-    logger.info('Cleaning up existing router stack before reconfiguration');
-    app._router.stack = app._router.stack.filter(layer => {
-      return layer.name !== 'router' ||
-             (layer.regexp && !layer.regexp.test(`/api/${apiVersion}`) &&
-              layer.regexp && !layer.regexp.test('/'));
-    });
-  }
-
-  // Reset middlewares to re-mount routers
-  app._router = undefined;
-
-  // IMPORTANT: Order matters for routing.
-  // First mount API router with versioning to ensure backend endpoints take precedence
-  logger.info(`Mounting API router at /api/${apiVersion}`);
-  app.use(`/api/${apiVersion}`, apiRouter);
-
-  // Then mount Pages router directly at the root for slug-based routing
-  // This way, the API router will handle /api/v1/backend/* routes first
-  logger.info('Mounting pages router at root path for hierarchical routing');
-  app.use('/', pagesRouter);
-
-  logger.info('Routers have been reinitialized');
+  logger.info('Routers have been initialized');
 }
 
-// Initial router setup - first create routers
 setupRouters();
+
+// The routers are mounted once and hand each request to the current ones, so that a reset can
+// replace them. Order matters: the API router comes first, then the pages router at the root
+// for slug-based routing.
+logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
+app.use(`/api/${apiVersion}`, (req, res, next) => apiRouter(req, res, next));
+app.use('/', (req, res, next) => pagesRouter(req, res, next));
 
 // Watch for reset marker file changes (for testing)
 try {
@@ -126,7 +123,7 @@ try {
   }
 
   // Watch the marker file for changes
-  fs.watch(resetMarkerPath, (eventType) => {
+  fs.watch(resetMarkerPath, async (eventType) => {
     if (eventType === 'change') {
       logger.info('Reset marker changed, reinitializing server state');
 
@@ -134,8 +131,12 @@ try {
       const markerContent = fs.readFileSync(resetMarkerPath, 'utf-8');
       logger.info(`Reset requested by: ${markerContent}`);
 
-      // Recreate middleware instances
-      contentStore = new ContentStore(typeRegistry);
+      // Remove all content from the database, then recreate middleware instances
+      try {
+        await repository.clear();
+      } catch (error) {
+        logger.error(`Failed to clear the content database: ${error.message}`, error);
+      }
       pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
       itemsMiddleware = new ItemsMiddleware(logger, contentStore);
       templateRenderer = new TemplateRenderer(templateConfig, logger);
@@ -166,6 +167,7 @@ process.on('SIGTERM', () => {
   logger.info('SIGTERM signal received: closing HTTP server');
   server.close(() => {
     logger.info('HTTP server closed');
+    repository.close();
   });
 });
 

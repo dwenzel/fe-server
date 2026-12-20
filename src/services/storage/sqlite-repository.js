@@ -105,7 +105,12 @@ export class SqliteRepository extends ContentRepository {
     }
   }
 
+  /** Closes the database; closing it again does nothing. */
   close() {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
     this.statements.clear();
     this.db.close();
   }

@@ -118,6 +118,12 @@ describe('SqliteRepository', () => {
     repository.close();
   });
 
+  test('can be closed more than once', () => {
+    const repository = new SqliteRepository();
+    repository.close();
+    expect(() => repository.close()).not.toThrow();
+  });
+
   test('quotes the keys of a data path', () => {
     expect(dataPath('date')).toBe('$.data."date"');
     expect(dataPath('author.name')).toBe('$.data."author"."name"');
