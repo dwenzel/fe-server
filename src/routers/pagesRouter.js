@@ -11,10 +11,23 @@ import { determineResponseFormat } from '../utils/content-negotiation.js';
  * @param {Object} pagesMiddleware - Pages middleware instance
  * @param {Object} itemsMiddleware - Items middleware instance
  * @param {Object} templateRenderer - Template renderer instance
+ * @param {Object} [delivery] - ContentDelivery; resolves the item tree and selections of delivered content
+ * @param {Object} [typeRegistry] - Type registry; tells which item types are delivered as data
  * @returns {Router} Configured Express router
  */
-export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer) {
+export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null) {
   const pagesRouter = Router();
+
+  const deliverPage = id => {
+    const page = pagesMiddleware.getDeliveredPage(id);
+    return delivery ? delivery.page(page) : page;
+  };
+  const deliverItem = id => (delivery ? delivery.item(id) : itemsMiddleware.getItem(id));
+  // An item of delivery mode `data` has no template: it is always delivered as JSON
+  const isDataItem = item => {
+    const type = typeRegistry && typeRegistry.get('item', item.type);
+    return Boolean(type && type.delivery === 'data');
+  };
 
   // Create slug resolver middleware
   const slugResolver = createSlugResolver(pagesMiddleware);
@@ -46,7 +59,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = pagesMiddleware.getDeliveredPage(id);
+    const page = deliverPage(id);
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -124,7 +137,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   pagesRouter.get('/api/v1/items/:id', (req, res) => {
     const id = req.params.id;
 
-    const item = itemsMiddleware.getItem(id);
+    const item = deliverItem(id);
     if (!item) {
       logger.warn(`Item not found with ID: ${id}`);
 
@@ -146,7 +159,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     }
 
     // Determine format (JSON or HTML)
-    const format = determineResponseFormat(req);
+    const format = isDataItem(item) ? 'json' : determineResponseFormat(req);
 
     if (format === 'html') {
       try {
@@ -248,7 +261,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     }
 
-    const page = pagesMiddleware.getDeliveredPage(req.resolvedPage.id) || req.resolvedPage;
+    const page = deliverPage(req.resolvedPage.id) || req.resolvedPage;
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);

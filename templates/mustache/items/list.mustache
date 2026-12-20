@@ -9,14 +9,8 @@
         <div class="item-listing">
           <h2><a href="/api/v1/items/{{id}}?format=html">{{name}}</a></h2>
           <p>Type: {{type}}</p>
-          {{#content}}
-            <div class="item-preview">
-              {{{content}}}
-            </div>
-          {{/content}}
           <div class="item-meta">
             <p>ID: {{id}}</p>
-            <p>Parent: <a href="/api/v1/pages/{{parent}}?format=html">{{parent}}</a></p>
           </div>
         </div>
       {{/items}}

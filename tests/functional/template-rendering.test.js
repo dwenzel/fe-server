@@ -1,6 +1,7 @@
 /**
  * Tests for template rendering functionality
  */
+import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import {
@@ -121,6 +122,75 @@ describe('Template Rendering', () => {
       expect(response.type).toMatch(/html/);
       // Accept any HTML response 
       expect(response.text).toMatch(/</i);
+    });
+  });
+
+  // The demo templates read data and walk the item tree
+  describe('Item tree', () => {
+    const category = `tree-${uuidv4()}`;
+    const news = { id: uuidv4(), type: 'news', data: { category, text: 'Picked news' } };
+    const page = {
+      id: uuidv4(),
+      slug: `tree-${uuidv4()}`,
+      data: { description: 'Page with an item tree' },
+      slots: {
+        main: [
+          {
+            id: uuidv4(),
+            type: 'list',
+            data: { layout: 'stack' },
+            slots: {
+              entries: [
+                { id: uuidv4(), type: 'dynamic', data: { text: 'First nested text' } },
+                { id: uuidv4(), type: 'dynamic', data: { text: 'Second nested text' } }
+              ]
+            }
+          },
+          {
+            id: uuidv4(),
+            type: 'collection',
+            data: { headline: 'Latest news', selection: { pick: 'items', type: 'news', filter: [{ property: 'category', equals: category }] } }
+          }
+        ]
+      }
+    };
+    const backend = (method, path) => request(API_URL)[method](`/api/v1/backend${path}`).set('X-Api-Key', API_KEY);
+
+    beforeAll(async () => {
+      expect((await backend('post', '/items').send(news)).status).toBe(201);
+      expect((await backend('post', '/pages').send(page)).status).toBe(201);
+    });
+
+    afterAll(async () => {
+      await backend('delete', `/pages/${page.id}`);
+      await backend('delete', `/items/${news.id}`);
+    });
+
+    test.each(['handlebars', 'pug', 'mustache'])('%s renders the data, the nested items in order and the picked items', async (engine) => {
+      const response = await request(API_URL).get(`/api/v1/pages/${page.id}?format=html&engine=${engine}`).set('Accept', 'text/html');
+
+      expect(response.status).toBe(200);
+      const html = response.text;
+      expect(html).toContain('Page with an item tree');
+      expect(html).toContain('slot-entries');
+      expect(html.indexOf('First nested text')).toBeGreaterThan(-1);
+      expect(html.indexOf('Second nested text')).toBeGreaterThan(html.indexOf('First nested text'));
+      expect(html).toContain('Latest news');
+      expect(html).toMatch(/1 match\(es\)/);
+      expect(html).toContain('Picked news');
+      expect(html).not.toContain('No items found on this page.');
+    });
+
+    // Item types mapped to templates in src/config/templates.js (news, dynamic, ...) have no such
+    // template yet; a collection is rendered with items/default
+    test.each(['handlebars', 'pug', 'mustache'])('%s renders an item by id with its data and the picked items', async (engine) => {
+      const collection = page.slots.main[1];
+      const response = await request(API_URL).get(`/api/v1/items/${collection.id}?format=html&engine=${engine}`).set('Accept', 'text/html');
+
+      expect(response.status).toBe(200);
+      expect(response.text).toContain('Latest news');
+      expect(response.text).toContain(category);
+      expect(response.text).toContain('Picked news');
     });
   });
 

@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, jest } from '@jest/globals';
-import TemplateRenderer from '../../../../src/services/templates/template-renderer.js';
+import TemplateRenderer, { treeView } from '../../../../src/services/templates/template-renderer.js';
 
 // Mock dependencies
 jest.mock('../../../../src/services/templates/handlebars-adapter.js');
@@ -270,5 +270,30 @@ describe('TemplateRenderer', () => {
         })
       );
     });
+  });
+});
+
+describe('treeView', () => {
+  test('lists data, slots and picked entries, recursively', () => {
+    const view = treeView({
+      id: 'p',
+      name: 'Page',
+      data: { description: 'Text', tags: ['a', 'b'] },
+      slots: { main: [{ id: 'i', type: 'list', data: {}, slots: { entries: [{ id: 'j', type: 'text', data: { text: 'x' }, slots: {} }] } }] },
+      selected: { latest: { total: 3, entries: [{ id: 'k', type: 'article', data: {}, metadata: {}, path: '/news/k' }] } }
+    });
+
+    expect(view.label).toBe('Page');
+    expect(view.dataList).toEqual([{ key: 'description', value: 'Text' }, { key: 'tags', value: '["a","b"]' }]);
+    expect(view.slotList[0].name).toBe('main');
+    expect(view.slotList[0].items[0].label).toBe('list');
+    expect(view.slotList[0].items[0].slotList[0].items[0].dataList).toEqual([{ key: 'text', value: 'x' }]);
+    expect(view.selectedList).toEqual([{ name: 'latest', total: 3, entries: [expect.objectContaining({ id: 'k', path: '/news/k', label: 'article' })] }]);
+  });
+
+  test('sets every list and the path also when empty, so that Mustache does not look them up further out', () => {
+    const view = treeView({ id: 'i', type: 'text' });
+
+    expect(view).toMatchObject({ label: 'text', path: null, dataList: [], slotList: [], selectedList: [] });
   });
 });

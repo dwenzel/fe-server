@@ -6,18 +6,10 @@
     <div class="items">
       {{#each items}}
         <div class="item-listing">
-          <h2><a href="/api/v1/items/{{id}}?format=html">{{name}}</a></h2>
+          <h2><a href="/api/v1/items/{{id}}?format=html">{{#if name}}{{name}}{{else}}{{type}}{{/if}}</a></h2>
           <p>Type: {{type}}</p>
-          {{#if content}}
-            <div class="item-preview">
-              {{#if content}}
-                {{{content}}}
-              {{/if}}
-            </div>
-          {{/if}}
           <div class="item-meta">
             <p>ID: {{id}}</p>
-            <p>Parent: <a href="/api/v1/pages/{{parent}}?format=html">{{parent}}</a></p>
           </div>
         </div>
       {{/each}}

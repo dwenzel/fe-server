@@ -66,7 +66,7 @@ Embedded items live and die with their parent, so a source never has to send del
 Alternative considered: all items independent, slots hold only references. Rejected because every text block of every page would need its own publishing step and its own explicit removal, and a lost removal would leave stale content.
 
 ### Wire format of slots and references
-`slots` is an object with one array per slot name. An entry is either a complete item document, which embeds it, or `{ "ref": "<id>" }`, which refers to an independent item. An entry with `ref` carries no other property, so the two cannot be confused. Reading a page or item returns its slots as `{ "id": ... }` for embedded and `{ "ref": ... }` for referenced items; the items themselves are read by id. Delivery may later resolve them in place.
+`slots` is an object with one array per slot name. An entry is either a complete item document, which embeds it, or `{ "ref": "<id>" }`, which refers to an independent item. An entry with `ref` carries no other property, so the two cannot be confused. Reading a page or item returns its slots as `{ "id": ... }` for embedded and `{ "ref": ... }` for referenced items; the items themselves are read by id. Delivery resolves them in place (see Delivered item tree).
 
 A write that touches an embedded item directly, or embeds an item that is already held elsewhere, is answered with 409 and the holder `{ "kind", "id" }`, so the source can see where the item lives. Validation errors are answered with 400 and a list of `{ "location", "message" }`, where `location` is a JSON Pointer into the submitted document.
 
@@ -114,6 +114,20 @@ Alternative considered: a query language such as JSON Logic or a subset of SQL. 
 The query has its own path instead of extending `GET /api/v1/items`, which keeps returning a plain list, and it cannot clash with reading an item by id. The limit defaults to 20 and is at most 100, so that a public endpoint cannot be asked for all content at once; selections in content have no such cap.
 
 Alternative considered: the selection as one JSON parameter. Rejected because query parameters can be written by hand, cached by URL and read in logs.
+
+### Delivered item tree
+A page delivered as JSON, and an item read by id through the public API, carry their slots as complete items in slot order, each with its own slots resolved the same way. A reference is delivered as the current content of the item it refers to. The backend API keeps returning the stored form with `{ "id" }` and `{ "ref" }` entries, so a source reads back what it wrote.
+
+A selection stays in `data` as stored, so that `data` still satisfies the type's schema. What it picks is delivered next to the data under `selected.<property>` as `{ total, entries }`: delivered items for a selection of items, page summaries with their path for a selection of pages. Selections are resolved on every delivery; there is no cache yet.
+
+An item that a selection picks while it is already being delivered further up the tree, such as a list that picks lists including itself, is delivered with its data only. References cannot form cycles because they are rejected on write; selections can, because what they pick changes with the content.
+
+Alternative considered: replacing the selection in `data` with what it picks. Rejected because `data` would then no longer be valid against its schema, and a template could not tell the stored selection, such as its limit, from the result.
+
+An item whose type has the delivery mode `data` has no template. Read by id it is always delivered as JSON, also when HTML is asked for, so that an application can load it from the same URL in every case.
+
+### Demo templates walk the tree
+The bundled demo templates show the data, the slots and what selections pick generically, with one recursive fragment per engine (a Handlebars partial, a Mustache partial, a Pug mixin). The renderer adds `label`, `dataList`, `slotList` and `selectedList` to every page and item it hands to a template, because Mustache cannot iterate over the keys of an object; each of them is always set, so that Mustache does not pick up the value of an enclosing item. Rendering each item with the template of its type, and handing the result to the parent through slot bindings, is left to the change `render-deployed-templates`.
 
 ### The page tree and slugs stay
 Language branches fit the existing tree: the English start page is a child of the root with slug `en`. Detail pages of records are pages with their own slug. No path property is introduced.

@@ -1,0 +1,140 @@
+import fs from 'fs';
+import path from 'path';
+import request from 'supertest';
+import YAML from 'js-yaml';
+import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
+import { v4 as uuidv4 } from 'uuid';
+import { describe, test, expect, afterAll } from '@jest/globals';
+
+const API_URL = process.env.API_URL || 'http://localhost:8080';
+const API_KEY = process.env.API_KEY || 'test-api-key';
+
+const backend = {
+  post: (path, body) => request(API_URL).post(`/api/v1/backend${path}`).set('X-Api-Key', API_KEY).send(body),
+  put: (path, body) => request(API_URL).put(`/api/v1/backend${path}`).set('X-Api-Key', API_KEY).send(body),
+  delete: (path) => request(API_URL).delete(`/api/v1/backend${path}`).set('X-Api-Key', API_KEY),
+  get: (path) => request(API_URL).get(`/api/v1/backend${path}`).set('X-Api-Key', API_KEY)
+};
+const deliver = (path, accept = 'application/json') => request(API_URL).get(`/api/v1${path}`).set('Accept', accept);
+
+/** Validators for the documented responses, compiled from spec/feServerAPI.yaml */
+function responseValidators() {
+  const spec = YAML.load(fs.readFileSync(path.join(process.cwd(), 'spec/feServerAPI.yaml'), 'utf8'));
+  const ajv = new Ajv({ strict: false, allErrors: true });
+  addFormats(ajv);
+  ajv.addSchema({ components: spec.components }, 'openapi');
+  return {
+    page: ajv.compile({ $ref: 'openapi#/components/schemas/DeliveredPage' }),
+    item: ajv.compile({ $ref: 'openapi#/components/schemas/DeliveredItem' })
+  };
+}
+const validate = responseValidators();
+const expectDocumented = (validator, body) => {
+  expect(validator(body) ? [] : validator.errors).toEqual([]);
+};
+
+const text = (value) => ({ id: uuidv4(), type: 'dynamic', data: { text: value } });
+
+describe('Delivery of the item tree', () => {
+  const pages = [];
+  const items = [];
+
+  const createPage = async (page) => {
+    const response = await backend.post('/pages', page);
+    expect(response.status).toBe(201);
+    pages.unshift(page.id);
+    return page;
+  };
+  const createItem = async (item) => {
+    const response = await backend.post('/items', item);
+    expect(response.status).toBe(201);
+    items.push(item.id);
+    return item;
+  };
+
+  afterAll(async () => {
+    for (const id of pages) {
+      await backend.delete(`/pages/${id}`);
+    }
+    for (const id of items) {
+      await backend.delete(`/items/${id}`);
+    }
+  });
+
+  test('a page without items is delivered with no slot entries', async () => {
+    const page = await createPage({ id: uuidv4(), slug: `empty-${uuidv4()}` });
+
+    const response = await deliver(`/pages/${page.id}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.slots).toEqual({});
+  });
+
+  test('nested items are delivered by slot and in order', async () => {
+    const first = text('first');
+    const second = text('second');
+    const list = { id: uuidv4(), type: 'list', data: { layout: 'grid' }, slots: { entries: [first, second] } };
+    const page = await createPage({ id: uuidv4(), slug: `nested-${uuidv4()}`, slots: { main: [list] } });
+
+    const response = await deliver(`/pages/${page.id}`);
+
+    expect(response.status).toBe(200);
+    expectDocumented(validate.page, response.body);
+    expect(response.body.slots.main).toEqual([{
+      id: list.id,
+      type: 'list',
+      data: { layout: 'grid' },
+      slots: { entries: [{ ...first, slots: {} }, { ...second, slots: {} }] }
+    }]);
+  });
+
+  test('a reference is delivered as the current content of the item', async () => {
+    const shared = await createItem(text('before'));
+    const page = await createPage({ id: uuidv4(), slug: `ref-${uuidv4()}`, slots: { main: [{ ref: shared.id }] } });
+    expect((await backend.put(`/items/${shared.id}`, { ...shared, data: { text: 'after' } })).status).toBe(200);
+
+    const response = await deliver(`/pages/${page.id}`);
+
+    expect(response.body.slots.main).toEqual([{ ...shared, data: { text: 'after' }, slots: {} }]);
+    // The backend still reads the page as stored, with the reference
+    expect((await backend.get(`/pages/${page.id}`)).body.slots.main).toEqual([{ ref: shared.id }]);
+  });
+
+  test('a selection is delivered as the items it picks, resolved each time', async () => {
+    const category = `delivery-${uuidv4()}`;
+    const older = await createItem({ id: uuidv4(), type: 'news', data: { date: '2026-01-01', category } });
+    const selection = {
+      pick: 'items',
+      type: 'news',
+      filter: [{ property: 'category', equals: category }],
+      order: [{ property: 'date', direction: 'desc' }],
+      limit: 1
+    };
+    const collection = { id: uuidv4(), type: 'collection', data: { headline: 'Latest', selection } };
+    const page = await createPage({ id: uuidv4(), slug: `list-${uuidv4()}`, slots: { main: [collection] } });
+
+    const before = (await deliver(`/pages/${page.id}`)).body.slots.main[0];
+    expect(before.data).toEqual({ headline: 'Latest', selection });
+    expect(before.selected.selection).toEqual({ total: 1, entries: [{ ...older, slots: {} }] });
+
+    const newer = await createItem({ id: uuidv4(), type: 'news-press', data: { date: '2026-02-01', category } });
+    const delivered = (await deliver(`/pages/${page.id}`)).body;
+    expectDocumented(validate.page, delivered);
+    const after = delivered.slots.main[0];
+    expect(after.selected.selection.total).toBe(2);
+    expect(after.selected.selection.entries.map(item => item.id)).toEqual([newer.id]);
+  });
+
+  test('an item of delivery mode data is delivered as JSON by id, also when HTML is asked for', async () => {
+    const widget = await createItem({ id: uuidv4(), type: 'widget', data: { component: 'map', settings: { zoom: 12 } } });
+
+    for (const accept of ['application/json', 'text/html']) {
+      const response = await deliver(`/items/${widget.id}`, accept);
+      expect(response.status).toBe(200);
+      expect(response.type).toBe('application/json');
+      expectDocumented(validate.item, response.body);
+      expect(response.body).toEqual({ ...widget, slots: {} });
+    }
+  });
+});
