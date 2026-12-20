@@ -112,15 +112,16 @@ describe('Selections', () => {
       expect(result.violations.map(v => v.location)).toEqual(['/data/entries/filter/0', '/data/entries/filter/1', '/data/entries/below']);
     });
 
-    test('checks selections in the data of pages and embedded items', async () => {
+    test('checks selections in the data of pages and embedded items, naming the page or item', async () => {
+      const [pageId, itemId] = [uuidv4(), uuidv4()];
       const req = {
         method: 'POST',
         params: {},
         body: {
-          id: uuidv4(),
+          id: pageId,
           type: 'section',
           data: { teaser: { pick: 'pages', type: 'gallery' } },
-          slots: { main: [{ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: 'blog' } } }] }
+          slots: { main: [{ id: itemId, type: 'list', data: { entries: { pick: 'items', type: 'blog' } } }] }
         }
       };
       const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
@@ -128,8 +129,8 @@ describe('Selections', () => {
       await pages.validatePage(req, res, jest.fn());
 
       expect(res.json.mock.calls[0][0].violations).toEqual([
-        { location: '/data/teaser/type', message: 'undefined page type "gallery"' },
-        { location: '/slots/main/0/data/entries/type', message: 'undefined item type "blog"' }
+        { id: pageId, location: '/data/teaser/type', message: 'undefined page type "gallery"' },
+        { id: itemId, location: '/slots/main/0/data/entries/type', message: 'undefined item type "blog"' }
       ]);
     });
   });

@@ -16,6 +16,7 @@
 import { isValidUUID } from '../../middleware/utils.js';
 import { checkSelectionsInData } from './selections.js';
 import { MemoryRepository } from '../storage/memory-repository.js';
+import { WriteLock } from '../storage/write-lock.js';
 
 const RETIRED_ITEM_PROPERTIES = {
   parent: 'parent is no longer supported: the page or item that holds an item states it in its slots',
@@ -31,6 +32,8 @@ export class ContentStore {
   constructor(typeRegistry, repository = new MemoryRepository()) {
     this.typeRegistry = typeRegistry;
     this.repository = repository;
+    // Writes to pages and items of this store run one after another
+    this.writeLock = new WriteLock();
   }
 
   /* ----------------------------------------------------------------------------------------------

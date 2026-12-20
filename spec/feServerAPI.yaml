@@ -6,7 +6,14 @@ info:
 paths:
   /api/v1/backend/pages:
     post:
-      summary: Create a new page
+      summary: Publish a page with its items
+      description: >-
+        A publication: the page with its slots and every item embedded in them, at any depth.
+        The whole document is validated before anything is changed; it is then stored in one step,
+        replacing the page and its embedded items if the page is stored already. Items left out are
+        removed. Sending the same publication again leaves the stored state unchanged. Writes are
+        applied one after another, and a reader sees the state before or after a publication.
+        The parent of the page must be stored.
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -17,9 +24,9 @@ paths:
               $ref: '#/components/schemas/Page'
       responses:
         '201':
-          description: Page created
+          description: Page stored
         '400':
-          description: Invalid input; every violation is listed with its location
+          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -28,7 +35,9 @@ paths:
           description: Unauthorized
   /api/v1/backend/pages/{id}:
     put:
-      summary: Update a page
+      summary: Republish a stored page with its items
+      description: >-
+        As a publication with POST, for a page that is stored already.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -48,7 +57,7 @@ paths:
         '200':
           description: Page updated
         '400':
-          description: Invalid input; every violation is listed with its location
+          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -84,8 +93,10 @@ paths:
     post:
       summary: Create or replace an independent item
       description: >-
-        Items written here are independent: they are stored without a place and can be referenced
-        from any number of slots with { "ref": id }. Removing one removes every reference to it.
+        A publication of an independent item with its slots and embedded items. Items written here
+        are stored without a place and can be referenced from any number of slots with { "ref": id }.
+        Removing one removes every reference to it. As for pages, the whole document is validated
+        before anything is changed and then stored in one step, replacing an earlier version.
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -96,9 +107,9 @@ paths:
               $ref: '#/components/schemas/Item'
       responses:
         '201':
-          description: Item created
+          description: Item stored
         '400':
-          description: Invalid input; every violation is listed with its location
+          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -127,7 +138,7 @@ paths:
         '200':
           description: Item updated
         '400':
-          description: Invalid input; every violation is listed with its location
+          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -801,6 +812,12 @@ components:
             type: object
             required: [location, message]
             properties:
+              id:
+                type: string
+                format: uuid
+                description: >-
+                  The page or item the violation concerns: the innermost one on the path of the location.
+                  Absent if that page or item has no valid id.
               location:
                 type: string
                 description: JSON Pointer into the submitted document.

@@ -7,6 +7,7 @@
 import { Router } from 'express';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
+import { withIds } from '../services/content/violations.js';
 
 class ItemsMiddleware {
   /**
@@ -27,11 +28,19 @@ class ItemsMiddleware {
     // Apply API key validation to all routes
     this.router.use(validateApiKey);
 
-    this.router.post('/', this.createItem.bind(this));
-    this.router.put('/:id', validateIdMatch, this.updateItem.bind(this));
-    this.router.delete('/:id', this.deleteItem.bind(this));
+    // A write validates against the stored state and changes it as one step
+    this.router.post('/', this.exclusive(this.createItem.bind(this)));
+    this.router.put('/:id', validateIdMatch, this.exclusive(this.updateItem.bind(this)));
+    this.router.delete('/:id', this.exclusive(this.deleteItem.bind(this)));
     this.router.get('/:id', this.handleGetItem.bind(this));
     this.router.get('/', this.getAllItems.bind(this));
+  }
+
+  /**
+   * A route handler that runs the handler as one write: no other write starts before it has finished.
+   */
+  exclusive(handler) {
+    return (req, res) => this.contentStore.writeLock.run(() => handler(req, res));
   }
 
   /**
@@ -56,7 +65,7 @@ class ItemsMiddleware {
     }
     if (result.violations.length) {
       this.logger.warn(`Invalid item ${req.body && req.body.id}: ${result.violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
-      res.status(400).json({ error: 'Invalid item', violations: result.violations });
+      res.status(400).json({ error: 'Invalid item', violations: withIds(req.body, result.violations) });
       return false;
     }
     await this.contentStore.applyIndependentItem(result.plan);

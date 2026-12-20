@@ -9,9 +9,9 @@
 
 ## 2. Publications
 
-- [ ] 2.1 Make writing a page with its slots, and writing an independent item, atomic: validate the whole document, then replace the stored state in one step; document it in `spec/feServerAPI.yaml`; verify with functional tests for first publication, republication with fewer items and repeated publication
-- [ ] 2.2 Reject invalid publications as a whole with all violations listed by id; verify with a functional test that the stored state is unchanged afterwards
-- [ ] 2.3 Add unpublishing with the child page rule; verify with functional tests including the 404 on the page's path
+- [x] 2.1 Make writing a page with its slots, and writing an independent item, atomic: validate the whole document, then replace the stored state in one step; document it in `spec/feServerAPI.yaml`; verify with functional tests for first publication, republication with fewer items and repeated publication
+- [x] 2.2 Reject invalid publications as a whole with all violations listed by id; verify with a functional test that the stored state is unchanged afterwards
+- [x] 2.3 Add unpublishing with the child page rule; verify with functional tests including the 404 on the page's path
 
 ## 3. Batches
 

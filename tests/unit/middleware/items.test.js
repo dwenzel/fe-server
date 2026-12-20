@@ -58,7 +58,7 @@ describe('Items Middleware', () => {
     expect(await itemsMiddleware.getItem(item.id)).toEqual({ ...item, slots: {} });
   });
 
-  test('createItem returns every violation with its location', async () => {
+  test('createItem returns every violation with its location; without a valid id, none is named', async () => {
     const res = mockResponse();
 
     await itemsMiddleware.createItem(mockRequest({ id: 'not-a-uuid' }), res);
@@ -76,11 +76,12 @@ describe('Items Middleware', () => {
   test('createItem names an undefined type', async () => {
     const res = mockResponse();
 
-    await itemsMiddleware.createItem(mockRequest({ id: uuidv4(), type: 'unknown' }), res);
+    const id = uuidv4();
+    await itemsMiddleware.createItem(mockRequest({ id, type: 'unknown' }), res);
 
     expect(res.json).toHaveBeenCalledWith({
       error: 'Invalid item',
-      violations: [{ location: '/type', message: 'undefined item type "unknown"' }]
+      violations: [{ id, location: '/type', message: 'undefined item type "unknown"' }]
     });
   });
 

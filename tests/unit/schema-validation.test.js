@@ -115,7 +115,7 @@ describe('Schema Validation Functions', () => {
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        violations: [{ location: '/type', message: 'type is required' }]
+        violations: [{ id: '123e4567-e89b-12d3-a456-426614174000', location: '/type', message: 'type is required' }]
       }));
     });
 
@@ -124,7 +124,7 @@ describe('Schema Validation Functions', () => {
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        violations: [{ location: '/type', message: 'undefined item type "invalidType"' }]
+        violations: [{ id: '123e4567-e89b-12d3-a456-426614174000', location: '/type', message: 'undefined item type "invalidType"' }]
       }));
     });
 
@@ -133,7 +133,7 @@ describe('Schema Validation Functions', () => {
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        violations: [{ location: '/data/columns', message: 'must be integer' }]
+        violations: [{ id: '123e4567-e89b-12d3-a456-426614174000', location: '/data/columns', message: 'must be integer' }]
       }));
     });
   });
