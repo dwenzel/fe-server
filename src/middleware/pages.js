@@ -8,6 +8,8 @@ import { validateIdMatch } from './validation.js';
 import { LocalePolicy } from '../services/content/locales.js';
 import { checkSelectionsInData } from '../services/content/selections.js';
 import { MemoryRepository } from '../services/storage/memory-repository.js';
+import { WriteLock } from '../services/storage/write-lock.js';
+import { withIds } from '../services/content/violations.js';
 
 /** Kinds of page assets and the property that names where each is loaded from. */
 export const ASSET_KINDS = ['style', 'script'];
@@ -24,6 +26,7 @@ class PagesMiddleware {
     this.logger = logger;
     this.contentStore = contentStore;
     this.repository = contentStore ? contentStore.repository : new MemoryRepository();
+    this.writeLock = contentStore ? contentStore.writeLock : new WriteLock();
     this.localePolicy = localePolicy;
     this.setupRoutes();
   }
@@ -131,8 +134,8 @@ class PagesMiddleware {
       return res.status(400).json({ error: 'items is replaced by slots: the page states its items per slot' });
     }
 
-    // Validate type, data, locale, assets and slots; every violation is reported
-    const violations = [...this.checkLocale(page), ...this.checkAssets(page)];
+    // Validate parent, type, data, locale, assets and slots; every violation is reported
+    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...this.checkAssets(page)];
     if (this.contentStore) {
       const type = page.type === undefined ? 'default' : page.type;
       const typeViolations = this.checkType(type, page.data);
@@ -147,11 +150,46 @@ class PagesMiddleware {
     }
     if (violations.length) {
       this.logger.warn(`Invalid page ${page.id}: ${violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
-      return res.status(400).json({ error: 'Invalid page', violations });
+      return res.status(400).json({ error: 'Invalid page', violations: withIds(page, violations) });
     }
 
     next();
   };
+
+  /**
+   * The parent of a page must be stored, and a page cannot be placed below itself.
+   */
+  async checkParent(page) {
+    if (!page.parent) {
+      return [];
+    }
+    if (page.parent === page.id) {
+      return [{ location: '/parent', message: 'a page cannot be its own parent' }];
+    }
+    if (!(await this.repository.hasPage(page.parent))) {
+      return [{ location: '/parent', message: `parent page ${page.parent} is not stored` }];
+    }
+    if (await this.isBelow(page.parent, page.id)) {
+      return [{ location: '/parent', message: `parent page ${page.parent} lies below page ${page.id}` }];
+    }
+    return [];
+  }
+
+  /**
+   * A route handler that runs the given handlers in turn, as one write: no other write starts
+   * before it has finished. A handler that does not call next ends the chain.
+   */
+  exclusive(...handlers) {
+    return (req, res) => this.writeLock.run(async () => {
+      for (const handler of handlers) {
+        let proceed = false;
+        await handler(req, res, () => { proceed = true; });
+        if (!proceed) {
+          return;
+        }
+      }
+    });
+  }
 
   /**
    * Checks the page type and validates the page data against its schema.
@@ -342,9 +380,10 @@ class PagesMiddleware {
     this.router.use(validateApiKey);
 
     // Routes for Pages
-    this.router.post('/', this.validatePage, this.createPage.bind(this));
-    this.router.put('/:id', this.validatePage, validateIdMatch, this.updatePage.bind(this));
-    this.router.delete('/:id', this.deletePage.bind(this));
+    // A write validates against the stored state and changes it as one step
+    this.router.post('/', this.exclusive(this.validatePage, this.createPage.bind(this)));
+    this.router.put('/:id', this.exclusive(this.validatePage, validateIdMatch, this.updatePage.bind(this)));
+    this.router.delete('/:id', this.exclusive(this.deletePage.bind(this)));
     this.router.get('/:id', this.getPage.bind(this));
     this.router.get('/', this.getAllPages.bind(this));
   }

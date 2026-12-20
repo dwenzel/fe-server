@@ -56,7 +56,13 @@ describe('Page content', () => {
     return res;
   };
 
-  const violationsOf = (res) => res.json.mock.calls[0][0].violations;
+  // The violations without the id of the page or item concerned; idsOf gives those
+  const violationsOf = (res) => res.json.mock.calls[0][0].violations.map(violation => {
+    const rest = { ...violation };
+    delete rest.id;
+    return rest;
+  });
+  const idsOf = (res) => res.json.mock.calls[0][0].violations.map(violation => violation.id);
 
   describe('type and data', () => {
     test('stores a page of a defined type with valid data', async () => {
@@ -80,10 +86,12 @@ describe('Page content', () => {
       expect((await pages.getPageWithSlots(page.id)).type).toBeUndefined();
     });
 
-    test('lists data that violates the schema of the page type', async () => {
-      const res = await write({ id: uuidv4(), type: 'article', data: { teaser: 3 } });
+    test('lists data that violates the schema of the page type, with the id of the page', async () => {
+      const page = { id: uuidv4(), type: 'article', data: { teaser: 3 } };
+      const res = await write(page);
 
       expect(violationsOf(res)).toEqual([{ location: '/data/teaser', message: 'must be string' }]);
+      expect(idsOf(res)).toEqual([page.id]);
     });
 
     test('lists missing required data', async () => {
@@ -112,6 +120,7 @@ describe('Page content', () => {
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(violationsOf(res)).toEqual([{ location: '/slots/main/1/data/text', message: 'must be string' }]);
+      expect(idsOf(res)).toEqual([invalid.id]);
       expect(await pages.hasPage(page.id)).toBe(false);
       expect(await store.hasItem(valid.id)).toBe(false);
     });
@@ -181,6 +190,32 @@ describe('Page content', () => {
       const res = await write({ id: uuidv4(), assets: { kind: 'script' } });
 
       expect(violationsOf(res)).toEqual([{ location: '/assets', message: 'assets must be a list' }]);
+    });
+  });
+
+  describe('parent', () => {
+    test('rejects a page whose parent is not stored, and names the parent', async () => {
+      const parent = uuidv4();
+      const page = { id: uuidv4(), parent, slug: 'orphan' };
+
+      const res = await write(page);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].violations).toEqual([{ id: page.id, location: '/parent', message: `parent page ${parent} is not stored` }]);
+      expect(await pages.hasPage(page.id)).toBe(false);
+    });
+
+    test('rejects a page that would become its own parent or ancestor', async () => {
+      const root = { id: uuidv4(), isRoot: true, slug: '' };
+      const section = { id: uuidv4(), parent: root.id, slug: 'section' };
+      const leaf = { id: uuidv4(), parent: section.id, slug: 'leaf' };
+      for (const page of [root, section, leaf]) {
+        expect((await write(page)).status).toHaveBeenCalledWith(201);
+      }
+
+      expect(violationsOf(await write({ ...section, parent: section.id }, 'PUT'))).toEqual([{ location: '/parent', message: 'a page cannot be its own parent' }]);
+      expect(violationsOf(await write({ ...section, parent: leaf.id }, 'PUT'))).toEqual([{ location: '/parent', message: `parent page ${leaf.id} lies below page ${section.id}` }]);
+      expect((await pages.getPageWithSlots(section.id)).parent).toBe(root.id);
     });
   });
 

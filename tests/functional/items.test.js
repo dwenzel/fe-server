@@ -49,17 +49,19 @@ describe('Items API', () => {
   });
 
   test('POST /backend/items - Should name an undefined type', async () => {
-    const response = await backend.post('/items', { id: uuidv4(), type: 'invalid-type' });
+    const id = uuidv4();
+    const response = await backend.post('/items', { id, type: 'invalid-type' });
 
     expect(response.status).toBe(400);
-    expect(response.body.violations).toEqual([{ location: '/type', message: 'undefined item type "invalid-type"' }]);
+    expect(response.body.violations).toEqual([{ id, location: '/type', message: 'undefined item type "invalid-type"' }]);
   });
 
   test('POST /backend/items - Should list data that violates the schema', async () => {
-    const response = await backend.post('/items', { id: uuidv4(), type: 'list', data: { columns: 0 } });
+    const id = uuidv4();
+    const response = await backend.post('/items', { id, type: 'list', data: { columns: 0 } });
 
     expect(response.status).toBe(400);
-    expect(response.body.violations).toEqual([{ location: '/data/columns', message: 'must be >= 1' }]);
+    expect(response.body.violations).toEqual([{ id, location: '/data/columns', message: 'must be >= 1' }]);
   });
 
   test('POST /backend/items - Should reject the retired parent property', async () => {
@@ -157,6 +159,7 @@ describe('Embedded items', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.violations).toEqual([{
+      id: pageId,
       location: '/slots/footer',
       message: 'slot "footer" is not defined for page type "default"; defined slots: main'
     }]);
@@ -205,12 +208,12 @@ describe('Independent items and references', () => {
   });
 
   test('a reference to an unknown item is rejected with its id', async () => {
-    const missing = uuidv4();
+    const [missing, id] = [uuidv4(), uuidv4()];
 
-    const response = await backend.post('/pages', { id: uuidv4(), slots: { main: [{ ref: missing }] } });
+    const response = await backend.post('/pages', { id, slots: { main: [{ ref: missing }] } });
 
     expect(response.status).toBe(400);
-    expect(response.body.violations).toEqual([{ location: '/slots/main/0/ref', message: `item ${missing} is not stored` }]);
+    expect(response.body.violations).toEqual([{ id, location: '/slots/main/0/ref', message: `item ${missing} is not stored` }]);
   });
 
   test('removing an item removes its references and keeps the other entries in order', async () => {
