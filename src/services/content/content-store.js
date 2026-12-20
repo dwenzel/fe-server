@@ -307,11 +307,13 @@ export class ContentStore {
     ];
     for (const { kind, record } of records) {
       const violations = [];
-      const type = this.typeRegistry.get(kind, record.type);
+      // A page without a type is a page of type default, as on writing
+      const typeName = kind === 'page' && record.type === undefined ? 'default' : record.type;
+      const type = this.typeRegistry.get(kind, typeName);
       if (!type) {
-        violations.push({ location: '/type', message: `undefined ${kind} type "${record.type}"` });
+        violations.push({ location: '/type', message: `undefined ${kind} type "${typeName}"` });
       } else {
-        const result = this.typeRegistry.validate(kind, record.type, record.data);
+        const result = this.typeRegistry.validate(kind, typeName, record.data);
         violations.push(...result.violations.map(v => ({
           location: `/data${v.location === '/' ? '' : v.location}`,
           message: v.message
@@ -322,7 +324,7 @@ export class ContentStore {
         const defined = Object.keys(type.slots || {});
         for (const [name, entries] of Object.entries(await this.repository.slotsOf(kind, record.id))) {
           if (entries.length && !defined.includes(name)) {
-            violations.push({ location: `/slots/${name}`, message: `slot "${name}" is not defined for ${kind} type "${record.type}"` });
+            violations.push({ location: `/slots/${name}`, message: `slot "${name}" is not defined for ${kind} type "${typeName}"` });
           }
         }
       }
