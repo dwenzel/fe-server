@@ -147,14 +147,6 @@ The system SHALL delete a stored page on request together with all items embedde
 - **WHEN** a client deletes a page that does not exist
 - **THEN** the system responds with status 404
 
-### Requirement: Volatile storage
-The system SHALL keep pages in memory only. Stored pages are lost when the process stops.
-
-#### Scenario: Restart
-- **GIVEN** pages have been stored
-- **WHEN** the server process is restarted
-- **THEN** no pages are stored
-
 ### Requirement: Page navigation properties
 A page MAY carry a `navigation` object with a menu title (`title`, a non-empty string), a flag that keeps it out of menus (`hidden`, a boolean), its order among its siblings (`position`, an integer), a flag that makes it the start of a section of the site (`section`, a boolean), and named menu lists (`menus`). The system SHALL reject a page whose `navigation` is not such an object or holds other properties, and SHALL store and deliver it with the page.
 
