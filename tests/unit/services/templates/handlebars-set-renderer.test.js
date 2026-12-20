@@ -110,4 +110,37 @@ describe('HandlebarsSetRenderer', () => {
       expect(output).toBe('<div><p class="hint">deep</p></div>');
     });
   });
+
+  describe('shared data', () => {
+    const shared = { lang: { more: 'Read more', close: 'Close' } };
+
+    test('is available three levels deep without being passed down', () => {
+      const output = renderer({
+        '@page': '{{> @list items=entries}}',
+        '@list': '<ul>{{#each items}}{{render "@teaser" this}}{{/each}}</ul>',
+        '@teaser': '<li>{{title}} {{> @link href=href}}</li>',
+        '@link': '<a href="{{href}}">{{lang.more}}</a>'
+      }).render('@page', { entries: [{ title: 'One', href: '/one' }] }, { shared });
+
+      expect(output).toBe('<ul><li>One <a href="/one">Read more</a></li></ul>');
+    });
+
+    test('reaches layouts and their blocks', () => {
+      const output = renderer({
+        '@base': '<footer>{{lang.close}}</footer>{{#block "content"}}{{/block}}',
+        '@page': '{{#extend "@base"}}{{#content "content"}}{{lang.more}}{{/content}}{{/extend}}'
+      }).render('@page', {}, { shared });
+
+      expect(output).toBe('<footer>Close</footer>Read more');
+    });
+
+    test('a value passed explicitly takes precedence', () => {
+      const output = renderer({
+        '@page': '{{> @link lang=own}}|{{render "@link" mine}}|{{> @link}}',
+        '@link': '{{lang.more}}'
+      }).render('@page', { own: { more: 'Own' }, mine: { lang: { more: 'Mine' } } }, { shared });
+
+      expect(output).toBe('Own|Mine|Read more');
+    });
+  });
 });

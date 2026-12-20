@@ -32,15 +32,15 @@ export class HandlebarsSetRenderer {
     this.templates = templates;
     this.entries = new Map();
     this.compiled = new Map();
-    for (const [handle, source] of templates) {
-      this.hbs.registerPartial(handle, source);
+    for (const handle of templates.keys()) {
+      this.hbs.registerPartial(handle, this.partial(handle));
     }
     // A reference with a variant suffix uses the template without it
     for (const source of templates.values()) {
       for (const reference of source.match(VARIANT_REFERENCE) || []) {
         const handle = handleOfReference(reference);
         if (templates.has(handle) && !templates.has(reference)) {
-          this.hbs.registerPartial(reference, templates.get(handle));
+          this.hbs.registerPartial(reference, this.partial(handle));
         }
       }
     }
@@ -48,6 +48,18 @@ export class HandlebarsSetRenderer {
     this.hbs.registerHelper('render', function (reference, ...args) {
       return renderer.renderHelper(reference, args);
     });
+  }
+
+  /**
+   * A template as partial: it renders with the shared data of the current render (@shared in the
+   * data frame) under its own context, so that values passed explicitly take precedence.
+   */
+  partial(handle) {
+    return (context, options = {}) => {
+      const shared = options.data && isPlainObject(options.data.shared) ? options.data.shared : null;
+      const withShared = shared && isPlainObject(context) ? { ...shared, ...context } : context;
+      return this.template(handle)(withShared, options);
+    };
   }
 
   /**
@@ -86,7 +98,8 @@ export class HandlebarsSetRenderer {
     } else {
       context = passed;
     }
-    return new this.hbs.SafeString(this.template(handle)(context, { data: options.data }));
+    this.template(handle);
+    return new this.hbs.SafeString(this.partial(handle)(context, { data: options.data }));
   }
 
   /**
@@ -107,12 +120,20 @@ export class HandlebarsSetRenderer {
    * @param {Object} context
    * @param {Object} [options]
    * @param {Object} [options.root] - the data of the page being rendered, as @root
+   * @param {Object} [options.shared] - shared data by name, available in every template
    * @returns {string}
    */
-  render(handle, context = {}, { root } = {}) {
+  render(handle, context = {}, { root, shared } = {}) {
     if (!this.entries.has(handle)) {
       this.entries.set(handle, this.hbs.compile(`{{> ${JSON.stringify(handle)} }}`));
     }
-    return this.entries.get(handle)(context, root === undefined ? {} : { data: { root } });
+    const data = {};
+    if (root !== undefined) {
+      data.root = root;
+    }
+    if (shared !== undefined) {
+      data.shared = shared;
+    }
+    return this.entries.get(handle)(context, { data });
   }
 }
