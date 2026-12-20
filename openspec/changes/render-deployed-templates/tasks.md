@@ -19,7 +19,7 @@
 - [x] 2.5 Hand the items picked by a selection to the template as a list of id, type and data; verify with a unit test for a filled and an empty selection
 - [x] 2.6 Select templates by type definition, skip items with delivery mode `data` and ignore `template` on content, leaving the `engine` parameter as it is; verify with unit tests, update the functional tests that used content-chosen templates, and check that the existing `engine` tests still pass
 - [x] 2.7 Render the shell with metadata, effective locale, set assets and page assets; verify with a functional test that checks language, title, and the loaded styles and scripts
-- [ ] 2.8 Answer a failed render with status 500 in the negotiated format; verify with a functional test using a type whose template refers to an unknown handle
+- [x] 2.8 Answer a failed render with status 500 in the negotiated format; verify with a functional test using a type whose template refers to an unknown handle
 
 ## 3. Static files
 

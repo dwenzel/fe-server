@@ -16,6 +16,14 @@ const TYPES_DIRECTORY = path.join(process.cwd(), 'examples', 'example-set', 'typ
 describe('Template set activation', () => {
   const added = [];
 
+  /** Adds a file to the example set, removed after the test. */
+  function addFile(relative, content) {
+    const location = path.join(TYPES_DIRECTORY, '..', relative);
+    fs.mkdirSync(path.dirname(location), { recursive: true });
+    fs.writeFileSync(location, content);
+    added.push(location);
+  }
+
   /** Adds a type definition to the example set, removed after the test. */
   function addType(file, definition) {
     const location = path.join(TYPES_DIRECTORY, file);
@@ -120,6 +128,41 @@ describe('Template set activation', () => {
     responses.forEach(response => {
       expect(response.status).toBe(200);
       expect(response.body.map(type => type.name)).toContain('news');
+    });
+  });
+
+  describe('a template that fails to render', () => {
+    const page = {
+      id: '0b9f3a7e-5c21-4d8a-9e6f-2a1b3c4d5e6f',
+      slug: 'render-failure',
+      name: 'Render failure',
+      slots: { main: [{ id: '1c8e2b6d-4a3f-4e9b-8d7c-6b5a4f3e2d1c', type: 'broken', data: {} }] }
+    };
+    const backend = (method, route) => request(API_URL)[method](`/api/v1/backend${route}`).set('X-Api-Key', API_KEY);
+
+    afterEach(async () => {
+      await backend('delete', `/pages/${page.id}`);
+    });
+
+    test('answers with status 500 and an error page that does not disclose internal details', async () => {
+      addFile('templates/components/items/zz-broken.hbs', '<div>{{render "@not-in-the-set"}}</div>');
+      addType('item-zz-broken.json', { name: 'broken', kind: 'item', template: '@zz-broken' });
+      expect((await activate()).status).toBe(200);
+      expect((await backend('post', '/pages').send(page)).status).toBe(201);
+
+      const html = await request(API_URL).get(`/api/v1/pages/${page.id}`).set('Accept', 'text/html');
+      expect(html.status).toBe(500);
+      expect(html.type).toMatch(/html/);
+      expect(html.text).toMatch(/could not be displayed/);
+      expect(html.text).not.toContain('not-in-the-set');
+      expect(html.text).not.toMatch(/\bat [A-Za-z.]+ \(/);
+
+      const item = await request(API_URL).get(`/api/v1/items/${page.slots.main[0].id}`).set('Accept', 'text/html');
+      expect(item.status).toBe(500);
+      expect(item.type).toMatch(/html/);
+
+      const json = await request(API_URL).get(`/api/v1/pages/${page.id}`).set('Accept', 'application/json');
+      expect(json.status).toBe(200);
     });
   });
 });

@@ -39,6 +39,18 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     return Boolean(type && type.delivery === 'data');
   };
 
+  // A page or item that cannot be rendered: an error page without internal details; the cause is logged
+  const sendRenderFailure = (res, what) => {
+    let html;
+    try {
+      html = templateRenderer.renderError(`The ${what} could not be displayed`, 500);
+    } catch (error) {
+      logger.error(`Error rendering error page: ${error.message}`, error);
+      html = `<!DOCTYPE html><html><head><title>Error</title></head><body><h1>Error 500</h1><p>The ${what} could not be displayed</p></body></html>`;
+    }
+    res.status(500).type('html').send(html);
+  };
+
   // An engine named in the request renders with that engine's templates as before
   const byType = req => Boolean(documents) && !req.query.engine;
 
@@ -102,7 +114,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
-        res.status(500).json({ error: 'Failed to render page' });
+        sendRenderFailure(res, 'page');
       }
     } else {
       // Default to JSON response
@@ -191,7 +203,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering item: ${error.message}`, error);
-        res.status(500).json({ error: 'Failed to render item' });
+        sendRenderFailure(res, 'item');
       }
     } else {
       // Default to JSON response
@@ -297,7 +309,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
-        res.status(500).json({ error: 'Failed to render page' });
+        sendRenderFailure(res, 'page');
       }
     } else {
       // Default to JSON response
