@@ -169,6 +169,52 @@ paths:
           description: Item not found
         '409':
           description: The item is embedded in a page or item and can only be written or removed with it
+  /api/v1/backend/batch:
+    post:
+      summary: Publish and remove pages and independent items in one request
+      description: >-
+        Each entry is validated and applied as the single request for it would be (publication as POST or
+        PUT, removal as DELETE), one entry at a time. A rejected entry does not stop the others. Entries are
+        applied in an order that respects their dependencies within the batch: published items before
+        the content that refers to them, parent pages before their children, removed child pages before
+        their parents, removed items last. Dependencies across batches are the source's concern.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entries]
+              properties:
+                entries:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/BatchEntry'
+      responses:
+        '200':
+          description: Every entry with its result, in the order sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applied, rejected, results]
+                properties:
+                  applied:
+                    type: integer
+                  rejected:
+                    type: integer
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BatchResult'
+        '400':
+          description: The body is not an object with a list of entries
+        '401':
+          description: Unauthorized
+        '413':
+          description: The body is larger than the configured limit (BODY_LIMIT); nothing is applied
   /api/v1/backend/shared:
     get:
       summary: List the stored shared documents
@@ -908,6 +954,51 @@ components:
           type: array
           items:
             type: string
+    BatchEntry:
+      type: object
+      required: [action]
+      description: >-
+        Exactly one of page and item. To publish, the page or item itself; to remove, its id.
+      properties:
+        action:
+          type: string
+          enum: [publish, remove]
+        page:
+          oneOf:
+            - $ref: '#/components/schemas/Page'
+            - type: string
+              format: uuid
+        item:
+          oneOf:
+            - $ref: '#/components/schemas/Item'
+            - type: string
+              format: uuid
+    BatchResult:
+      type: object
+      required: [index, status]
+      properties:
+        index:
+          type: integer
+          description: Position of the entry in the batch
+        action:
+          type: string
+        kind:
+          type: string
+          enum: [page, item]
+        id:
+          type: string
+        status:
+          type: string
+          enum: [created, replaced, removed, rejected]
+        statusCode:
+          type: integer
+          description: For a rejected entry, the status the single request would have been answered with
+        error:
+          type: string
+        violations:
+          type: array
+          items:
+            type: object
     SharedDocumentIdentity:
       type: object
       required: [name]

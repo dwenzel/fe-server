@@ -84,6 +84,7 @@ Environment variables:
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | Address the server listens on |
+| `BODY_LIMIT` | `10mb` | Largest request body; a larger one is answered with 413 |
 | `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the authenticated API |
 | `CONTENT_DATABASE` | `data/content.sqlite` | SQLite database file holding the content of this target; `:memory:` keeps content only while the process runs |
 | `TEMPLATE_SET` | `templates` | Directory of the template set, see [Template sets](#template-sets). The default set defines pages only; `examples/example-set` is the set the functional tests run with |
@@ -230,6 +231,25 @@ Menus a source composes by its own rules, such as a footer or meta menu of chose
 - A page reference gets the page's title (the entry's own `title` wins), its path, `active` and `current`; hidden pages are listed. A reference to a page that is not stored or cannot be reached is left out. A link gets its `title`, the address as `path`, and `external: true`. `values` are added as they are.
 - `maxEntries`, `entries`, `fields` and `entryData` apply as for a tree.
 - A menu that wraps its entries (`entries`) and has none is `null`, so that `{{#if menu}}` draws nothing; an unwrapped menu without entries is an empty list.
+
+### Batches
+
+A source publishes and removes many pages and items in one request:
+
+```
+curl -X POST -H 'X-Api-Key: <key>' -H 'Content-Type: application/json' http://localhost:8080/api/v1/backend/batch -d '{
+  "entries": [
+    { "action": "publish", "page": { "id": "…", "parent": "…", "slug": "news", "name": "News" } },
+    { "action": "publish", "item": { "id": "…", "type": "text", "data": { "text": "…" } } },
+    { "action": "remove", "page": "<id>" },
+    { "action": "remove", "item": "<id>" }
+  ]
+}'
+```
+
+- Each entry is validated and applied like the single request for it; a rejected entry does not stop the others. The answer lists every entry in the order sent, with `created`, `replaced`, `removed` or `rejected` and, for a rejected one, the status, error and violations of the single request.
+- Within a batch, items are applied before the content that refers to them, parent pages before their children, and removed child pages before their parents, so a branch can be published or removed in one batch in any order. The child of a rejected parent is rejected as well.
+- A source that splits a large publication into several batches sends parent pages in the same or an earlier batch. The body size is limited by `BODY_LIMIT` (default `10mb`); a larger body is answered with 413 and nothing is applied.
 
 ### Shared data
 

@@ -7,6 +7,8 @@ export default {
   server: {
     port: process.env.PORT || 8080,
     host: process.env.HOST || '0.0.0.0',
+    // Largest request body, e.g. 10mb; a batch of many pages needs more than a single page
+    bodyLimit: process.env.BODY_LIMIT || '10mb',
   },
   
   // API configuration
