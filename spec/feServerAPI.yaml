@@ -169,6 +169,32 @@ paths:
           description: Item not found
         '409':
           description: The item is embedded in a page or item and can only be written or removed with it
+  /api/v1/backend/template-set/activate:
+    post:
+      summary: Activate the configured template set
+      description: >-
+        Reads the template set from the location the server is configured with, validates it and
+        makes it the active set: its type definitions apply to new publications and its templates
+        render every following request. A request already in progress is answered with the set that
+        was active when it began. If the set is not valid, the active set stays and every problem
+        found is reported. Stored content is not changed.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The set is active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateSetActivation'
+        '401':
+          description: Unauthorized
+        '422':
+          description: The set is not valid; the previously active set stays active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateSetProblems'
   /api/v1/pages:
     get:
       summary: Get all pages (public)
@@ -493,6 +519,27 @@ components:
         entries:
           type: array
           items: {}
+    TemplateSetActivation:
+      type: object
+      required: [name, version]
+      properties:
+        name:
+          type: string
+          description: Name of the active set, from its manifest
+        version:
+          type: string
+          description: Version of the active set, from its manifest
+    TemplateSetProblems:
+      type: object
+      required: [error, problems]
+      properties:
+        error:
+          type: string
+        problems:
+          type: array
+          description: Every problem found in the set, such as a missing manifest entry, a type naming a missing template, a duplicate handle or a template that does not compile
+          items:
+            type: string
     PageSummary:
       type: object
       required: [id, type, data, metadata, path]

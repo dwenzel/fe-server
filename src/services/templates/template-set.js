@@ -275,3 +275,50 @@ export function validateTemplateSet(set) {
 
   return { types, handles, sources, problems };
 }
+
+/**
+ * Loads and validates the set at a location.
+ *
+ * @param {Object} options - as for loadTemplateSet
+ * @returns {{ set: Object|null, types: TypeRegistry|null, handles: Map, sources: Map, problems: Array<string> }}
+ *   with set and types null if there is any problem
+ */
+export function prepareTemplateSet(options) {
+  const loaded = loadTemplateSet(options);
+  if (!loaded.set) {
+    return { set: null, types: null, handles: new Map(), sources: new Map(), problems: loaded.problems };
+  }
+  const validation = validateTemplateSet(loaded.set);
+  if (validation.problems.length) {
+    return { set: null, types: null, handles: new Map(), sources: new Map(), problems: validation.problems };
+  }
+  return { set: loaded.set, ...validation };
+}
+
+/**
+ * Chooses the set a server starts with: the configured one if it is valid, otherwise the default
+ * set. Problems of the configured set are logged.
+ *
+ * @param {string} location - the configured set location
+ * @param {string} defaultLocation - the default set shipped with the server
+ * @param {Object} logger
+ * @returns {Object} the prepared set
+ * @throws {Error} if neither set is valid
+ */
+export function selectStartSet(location, defaultLocation, logger) {
+  const prepared = prepareTemplateSet({ location });
+  if (prepared.set) {
+    return prepared;
+  }
+  prepared.problems.forEach(problem => logger.error(`Template set ${location}: ${problem}`));
+  if (path.resolve(location) === path.resolve(defaultLocation)) {
+    throw new Error('the default template set is not valid');
+  }
+  logger.warn(`Template set ${location} is not valid; using the default set ${defaultLocation}`);
+  const fallback = prepareTemplateSet({ location: defaultLocation });
+  if (!fallback.set) {
+    fallback.problems.forEach(problem => logger.error(`Template set ${defaultLocation}: ${problem}`));
+    throw new Error('neither the configured nor the default template set is valid');
+  }
+  return fallback;
+}

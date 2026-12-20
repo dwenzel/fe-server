@@ -12,21 +12,32 @@ export const DEFAULT_SET_LOCATION = path.join(__dirname, '../../templates');
 
 /** Location of the template set; a project configures its own set here. */
 export const setLocation = path.resolve(process.env.TEMPLATE_SET || DEFAULT_SET_LOCATION);
-const baseTemplateDir = path.join(setLocation, 'templates');
 
-export default {
+/**
+ * Renderer configuration for a template set at a location.
+ * @param {string} location - directory of the set
+ * @param {string} [language] - the set's template language, used as default engine
+ */
+export function templateConfigFor(location, language = 'handlebars') {
+  const templateDir = path.join(location, 'templates');
+  return {
+    ...baseConfig,
+    defaultEngine: language,
+    templatePaths: {
+      handlebars: path.join(templateDir, 'handlebars'),
+      pug: path.join(templateDir, 'pug'),
+      mustache: path.join(templateDir, 'mustache')
+    }
+  };
+}
+
+const baseConfig = {
   // Default template engine to use when not specified
   defaultEngine: 'handlebars',
 
   // Enabled template engines
   enabledEngines: ['handlebars', 'pug', 'mustache'],
 
-  // Template directory paths for each engine
-  templatePaths: {
-    handlebars: path.join(baseTemplateDir, 'handlebars'),
-    pug: path.join(baseTemplateDir, 'pug'),
-    mustache: path.join(baseTemplateDir, 'mustache')
-  },
 
   // Engine-specific options
   engineOptions: {
@@ -67,3 +78,5 @@ export default {
     item: 'items/item-list'
   }
 };
+
+export default templateConfigFor(setLocation);

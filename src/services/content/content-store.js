@@ -29,11 +29,18 @@ export class ContentStore {
    * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
    * @param {import('../storage/content-repository.js').ContentRepository} [repository]
    */
-  constructor(typeRegistry, repository = new MemoryRepository()) {
+  /**
+   * @param {TypeRegistry} typeRegistry
+   * @param {ContentRepository} [repository]
+   * @param {Object} [options]
+   * @param {WriteLock} [options.writeLock] - shared by every store on the same repository, so that
+   *   writes stay serialised when a new template set brings a new store
+   */
+  constructor(typeRegistry, repository = new MemoryRepository(), options = {}) {
     this.typeRegistry = typeRegistry;
     this.repository = repository;
     // Writes to pages and items of this store run one after another
-    this.writeLock = new WriteLock();
+    this.writeLock = options.writeLock || new WriteLock();
   }
 
   /* ----------------------------------------------------------------------------------------------

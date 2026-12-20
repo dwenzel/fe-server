@@ -9,10 +9,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
-import templateConfig from './config/templates.js';
-import typesConfig from './config/types.js';
+import { templateConfigFor, setLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
 import storageConfig from './config/storage.js';
-import { TypeRegistry, TypeDefinitionError } from './services/types/type-registry.js';
+import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
+import { WriteLock } from './services/storage/write-lock.js';
 import { ContentStore } from './services/content/content-store.js';
 import { SqliteRepository } from './services/storage/sqlite-repository.js';
 import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
@@ -22,6 +22,7 @@ import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
 import { createApiRouter, createPagesRouter } from './routers/index.js';
+import { createTemplateSetRouter } from './routers/templateSetRouter.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -46,17 +47,12 @@ app.use(bodyParser.json());
 // Get API version from config
 const apiVersion = config.api.version;
 
-// Load the type definitions; the server does not start with an invalid set
-let typeRegistry;
+// Choose the template set: the configured one, or the default set if that is not valid
+let startSet;
 try {
-  typeRegistry = TypeRegistry.fromDirectory(typesConfig.directory);
-  logger.info(`Loaded ${typeRegistry.list().length} type definitions from ${typesConfig.directory}`);
+  startSet = selectStartSet(setLocation, DEFAULT_SET_LOCATION, logger);
 } catch (error) {
-  if (error instanceof TypeDefinitionError) {
-    error.problems.forEach(problem => logger.error(`Type definition ${problem.definition}: ${problem.message}`));
-  } else {
-    logger.error(`Failed to load type definitions: ${error.message}`, error);
-  }
+  logger.error(`No template set to start with: ${error.message}`);
   process.exit(1);
 }
 
@@ -83,37 +79,50 @@ try {
   process.exit(1);
 }
 
-// Create API middleware instances
-const contentStore = new ContentStore(typeRegistry, repository);
-let pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
-let itemsMiddleware = new ItemsMiddleware(logger, contentStore);
+// Writes stay serialised across template sets
+const writeLock = new WriteLock();
 
-// Create template renderer
-let templateRenderer = new TemplateRenderer(templateConfig, logger);
-templateRenderer.ensureTemplateDirs();
-
-// Create routers
-let apiRouter;
-let pagesRouter;
-
-// Function to create/recreate routers with current middleware instances
-function setupRouters() {
-  // Create our routers
-  const selectionResolver = new SelectionResolver(typeRegistry, contentStore, pagesMiddleware);
-  apiRouter = createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver);
-  const delivery = new ContentDelivery(typeRegistry, contentStore, selectionResolver);
-  pagesRouter = createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, typeRegistry);
-  logger.info('Routers have been initialized');
+/**
+ * Builds everything that depends on a template set: types, content store, middleware, renderer
+ * and routers. The result is replaced as a whole when another set is activated.
+ */
+function buildActive(prepared) {
+  const { set, types } = prepared;
+  const contentStore = new ContentStore(types, repository, { writeLock });
+  const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
+  const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
+  const templateRenderer = new TemplateRenderer(templateConfigFor(set.location, set.manifest.language), logger);
+  const selectionResolver = new SelectionResolver(types, contentStore, pagesMiddleware);
+  const delivery = new ContentDelivery(types, contentStore, selectionResolver);
+  logger.info(`Template set ${set.manifest.name} ${set.manifest.version} from ${set.location}: ${types.list().length} type definitions`);
+  return {
+    prepared,
+    manifest: set.manifest,
+    contentStore,
+    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver),
+    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types)
+  };
 }
 
-setupRouters();
+// The active set. A request is handed to the routers of the set active when it arrives, and
+// activation replaces the set in one assignment, so a response never mixes two sets.
+let active = buildActive(startSet);
 
-// The routers are mounted once and hand each request to the current ones, so that a reset can
-// replace them. Order matters: the API router comes first, then the pages router at the root
-// for slug-based routing.
+/** Reads, validates and activates the configured set; the active set stays if it is not valid. */
+function activateConfiguredSet() {
+  const prepared = prepareTemplateSet({ location: setLocation });
+  if (!prepared.set) {
+    logger.warn(`Template set ${setLocation} not activated: ${prepared.problems.join('; ')}`);
+    return { problems: prepared.problems };
+  }
+  active = buildActive(prepared);
+  return { manifest: active.manifest };
+}
+
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
-app.use(`/api/${apiVersion}`, (req, res, next) => apiRouter(req, res, next));
-app.use('/', (req, res, next) => pagesRouter(req, res, next));
+app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
+app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
+app.use('/', (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
 if (config.testing.reset) {
@@ -133,26 +142,19 @@ if (config.testing.reset) {
         const markerContent = fs.readFileSync(resetMarkerPath, 'utf-8');
         logger.info(`Reset requested by: ${markerContent}`);
 
-        // Remove all content from the database, then recreate middleware instances
+        // Remove all content from the database, then rebuild the active set's middleware
         try {
           await repository.clear();
         } catch (error) {
           logger.error(`Failed to clear the content database: ${error.message}`, error);
         }
-        pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
-        itemsMiddleware = new ItemsMiddleware(logger, contentStore);
-        templateRenderer = new TemplateRenderer(templateConfig, logger);
-
-        // Reconfigure routers
-        setupRouters();
+        active = buildActive(active.prepared);
       }
     });
   } catch (error) {
     logger.error(`Failed to set up file watcher: ${error.message}`, error);
   }
 }
-
-// The routers are now created and mounted in the setupRouters() function
 
 // Error handling middleware
 app.use((err, req, res) => {

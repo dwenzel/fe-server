@@ -53,7 +53,9 @@ The server is meant to support several template languages, and a set declares it
 The server must not know which fonts a project preloads or which class its body carries.
 
 ### Activation by restart or request
-An authenticated request re-reads the configured location, validates, and swaps the active set in one assignment. This is enough for a deployment script and keeps the server free of archive handling.
+An authenticated request (`POST /api/v1/backend/template-set/activate`) re-reads the configured location, validates, and swaps the active set in one assignment; an invalid set is answered with 422 and every problem. This is enough for a deployment script and keeps the server free of archive handling.
+
+Everything that depends on the set (types, content store, middleware, renderer, routers) is built together for each activation, around the one database and one write lock. The dispatchers take the active set when a request arrives, so a request is served entirely by one set. Each renderer has its own Handlebars instance, so partials of two sets cannot mix.
 
 ### Example set in the test fixtures
 The tests need a set that uses every feature. It is written for this repository with neutral names and content. Rendering a real project's bundle is tested in that project.

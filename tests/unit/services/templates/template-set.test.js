@@ -4,8 +4,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference, validateTemplateSet } from '../../../../src/services/templates/template-set.js';
+import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference, validateTemplateSet, prepareTemplateSet, selectStartSet } from '../../../../src/services/templates/template-set.js';
 
 const manifest = {
   name: 'example',
@@ -268,6 +268,62 @@ describe('Template sets', () => {
       expect(problems).toEqual([]);
 
       expect(validateTemplateSet(set).problems).toEqual([]);
+    });
+  });
+
+  describe('preparing and choosing a set', () => {
+    const defaultLocation = path.join(process.cwd(), 'templates');
+    const logger = () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn() });
+
+    test('prepares a valid set with its types', () => {
+      const prepared = prepareTemplateSet({ location: defaultLocation });
+
+      expect(prepared.problems).toEqual([]);
+      expect(prepared.set.manifest.name).toBe('default');
+      expect(prepared.types.has('page', 'default')).toBe(true);
+    });
+
+    test('prepares no set when loading or validation finds problems', () => {
+      const location = path.join(root, 'set');
+      writeTree(location, { [MANIFEST_FILE]: manifest, 'types/x.json': { name: 'x', kind: 'item', template: '@x' } });
+
+      const prepared = prepareTemplateSet({ location });
+
+      expect(prepared.set).toBeNull();
+      expect(prepared.types).toBeNull();
+      expect(prepared.problems).toEqual([
+        'the shell template @shell is not in the set',
+        'item type x names the template @x, which is not in the set'
+      ]);
+      expect(prepareTemplateSet({ location: path.join(root, 'none') }).set).toBeNull();
+    });
+
+    test('starts with the configured set if it is valid', () => {
+      const log = logger();
+      const example = path.join(process.cwd(), 'examples', 'example-set');
+
+      expect(selectStartSet(example, defaultLocation, log).set.manifest.name).toBe('example');
+      expect(log.error).not.toHaveBeenCalled();
+    });
+
+    test('falls back to the default set and logs the problems of the configured one', () => {
+      const log = logger();
+      const location = path.join(root, 'broken');
+      writeTree(location, { [MANIFEST_FILE]: { ...manifest, version: '' }, 'types/x.json': {} });
+
+      const prepared = selectStartSet(location, defaultLocation, log);
+
+      expect(prepared.set.manifest.name).toBe('default');
+      expect(log.error).toHaveBeenCalledWith(`Template set ${location}: manifest entry "version" must be a non-empty string`);
+      expect(log.warn).toHaveBeenCalled();
+    });
+
+    test('fails if the default set itself is not valid', () => {
+      const location = path.join(root, 'broken');
+      fs.mkdirSync(location);
+
+      expect(() => selectStartSet(location, location, logger())).toThrow('the default template set is not valid');
+      expect(() => selectStartSet(location, path.join(root, 'none'), logger())).toThrow('neither the configured nor the default template set is valid');
     });
   });
 });

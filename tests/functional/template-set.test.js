@@ -1,0 +1,91 @@
+/**
+ * Functional tests for activating the template set.
+ *
+ * The server under test runs with the example set (TEMPLATE_SET=examples/example-set) on the same
+ * file system. The tests add type definitions to that set, activate it, and remove them again.
+ */
+import fs from 'fs';
+import path from 'path';
+import request from 'supertest';
+import { describe, test, expect, afterEach } from '@jest/globals';
+
+const API_URL = process.env.API_URL || 'http://localhost:8080';
+const API_KEY = process.env.API_KEY || 'test-api-key';
+const TYPES_DIRECTORY = path.join(process.cwd(), 'examples', 'example-set', 'types');
+
+describe('Template set activation', () => {
+  const added = [];
+
+  /** Adds a type definition to the example set, removed after the test. */
+  function addType(file, definition) {
+    const location = path.join(TYPES_DIRECTORY, file);
+    fs.writeFileSync(location, JSON.stringify(definition));
+    added.push(location);
+  }
+
+  const activate = () => request(API_URL).post('/api/v1/backend/template-set/activate').set('X-Api-Key', API_KEY);
+
+  afterEach(async () => {
+    added.splice(0).forEach(location => fs.rmSync(location, { force: true }));
+    await activate();
+  });
+
+  test('requires the API key', async () => {
+    const response = await request(API_URL).post('/api/v1/backend/template-set/activate');
+
+    expect(response.status).toBe(401);
+  });
+
+  test('activates the configured set and reports its name and version', async () => {
+    const response = await activate();
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ name: 'example', version: '0.1.0' });
+  });
+
+  test('a new version of the set brings its type definitions into effect', async () => {
+    expect((await request(API_URL).get('/api/v1/types/item/quote')).status).toBe(404);
+
+    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@item' });
+    expect((await activate()).status).toBe(200);
+
+    const response = await request(API_URL).get('/api/v1/types/item/quote');
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ name: 'quote', kind: 'item', template: '@item' });
+  });
+
+  test('a set that is not valid is not activated; the active set stays and every problem is reported', async () => {
+    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@item' });
+    expect((await activate()).status).toBe(200);
+
+    addType('item-zz-broken.json', { name: 'broken', kind: 'item', template: '@missing' });
+    addType('item-zz-unnamed.json', { kind: 'item' });
+    const response = await activate();
+
+    expect(response.status).toBe(422);
+    expect(response.body.error).toBe('Template set not activated');
+    expect(response.body.problems).toEqual([
+      'type definition (unnamed) (item-zz-unnamed.json): name is required'
+    ]);
+
+    fs.rmSync(path.join(TYPES_DIRECTORY, 'item-zz-unnamed.json'));
+    const second = await activate();
+    expect(second.status).toBe(422);
+    expect(second.body.problems).toEqual(['item type broken names the template @missing, which is not in the set']);
+
+    // The set active before the failed attempts still applies
+    expect((await request(API_URL).get('/api/v1/types/item/quote')).status).toBe(200);
+    expect((await request(API_URL).get('/api/v1/types/item/broken')).status).toBe(404);
+  });
+
+  test('requests served during activation are answered completely', async () => {
+    const reads = Array.from({ length: 20 }, () => request(API_URL).get('/api/v1/types'));
+    const [activation, ...responses] = await Promise.all([activate(), ...reads]);
+
+    expect(activation.status).toBe(200);
+    responses.forEach(response => {
+      expect(response.status).toBe(200);
+      expect(response.body.map(type => type.name)).toContain('news');
+    });
+  });
+});

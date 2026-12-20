@@ -12,7 +12,8 @@ class HandlebarsAdapter {
    * @param {Object} logger - Logger instance
    */
   constructor(config, logger) {
-    this.engine = Handlebars;
+    // An instance of its own, so that partials of two template sets do not mix
+    this.engine = Handlebars.create();
     this.config = config;
     this.logger = logger;
     this.templateCache = {};
