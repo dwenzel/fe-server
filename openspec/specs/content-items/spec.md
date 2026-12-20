@@ -123,11 +123,3 @@ The system SHALL reject a write through which an item would contain itself, dire
 #### Scenario: Item refers to itself
 - **WHEN** a client replaces an independent item so that one of its slots, at any depth, refers to the item itself
 - **THEN** the system responds with status 400
-
-### Requirement: Volatile storage
-The system SHALL keep items in memory only. Stored items are lost when the process stops.
-
-#### Scenario: Restart
-- **GIVEN** items have been stored
-- **WHEN** the server process is restarted
-- **THEN** no items are stored
