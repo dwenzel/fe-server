@@ -55,7 +55,7 @@ The system SHALL deliver JSON when the `Accept` header is exactly `application/j
 - **THEN** the system responds with JSON
 
 ### Requirement: Errors follow the response format
-The system SHALL report a missing page or item in the negotiated format.
+The system SHALL report a missing page or item, and a failure to render, in the negotiated format and with a status code that reflects the error.
 
 #### Scenario: Missing page, HTML
 - **WHEN** a page is not found and the negotiated format is HTML
@@ -67,7 +67,7 @@ The system SHALL report a missing page or item in the negotiated format.
 
 #### Scenario: Rendering failure
 - **WHEN** rendering a page or item fails
-- **THEN** the system responds with status 200 and the rendered error template
+- **THEN** the system responds with status 500 and a rendered error page that does not disclose internal details
 
 #### Scenario: Rendering failure of a list
 - **WHEN** rendering the list of pages or items fails
@@ -96,3 +96,14 @@ The system SHALL include the items of a page when it delivers the page as JSON: 
 #### Scenario: Page without items
 - **WHEN** a client requests a page without items as JSON
 - **THEN** the response contains the page with no slot entries
+
+### Requirement: Static files of the template set
+The system SHALL serve the static files of the active template set under the public path its manifest declares. A page path SHALL NOT be resolved below that public path.
+
+#### Scenario: Stylesheet
+- **WHEN** a client requests a stylesheet below the public path of the active set
+- **THEN** the system responds with the file and a matching content type
+
+#### Scenario: Missing file
+- **WHEN** a client requests a file below the public path that the set does not contain
+- **THEN** the system responds with status 404 without consulting the page tree
