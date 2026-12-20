@@ -1,5 +1,9 @@
-{{!-- Page type default: its data and the markup of the slot main --}}
+{{!-- Page type default: extends the base layout; the slot main arrives as markup --}}
+{{#extend "@base"}}
+  {{#content "content"}}
 <main class="page">
   {{#if description}}<p class="page-description">{{description}}</p>{{/if}}
   {{main}}
 </main>
+  {{/content}}
+{{/extend}}

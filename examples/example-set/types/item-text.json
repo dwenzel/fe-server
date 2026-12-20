@@ -1,0 +1,19 @@
+{
+  "name": "text",
+  "kind": "item",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "headline": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "category": {
+        "type": "string"
+      }
+    }
+  },
+  "template": "@text"
+}

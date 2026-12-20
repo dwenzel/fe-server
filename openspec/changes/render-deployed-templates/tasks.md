@@ -27,7 +27,7 @@
 
 ## 4. Example set and use by a project
 
-- [ ] 4.1 Extend the example set under `examples/` with templates in nested directories, a base layout, a text item type, a two-column container type using both kinds of slot binding, and a list type with a selection, with neutral names and content; verify with a functional test that publishes a page using all of them and checks the markup
+- [x] 4.1 Extend the example set under `examples/` with templates in nested directories, a base layout, a text item type, a two-column container type using both kinds of slot binding, and a list type with a selection, with neutral names and content; verify with a functional test that publishes a page using all of them and checks the markup
 - [ ] 4.2 Make the set location configurable by environment variable and describe in the README how a project runs a released server with its own set; verify by starting the server with the example set copied to a directory outside the repository
 
 ## 5. Integration

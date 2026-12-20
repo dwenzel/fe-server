@@ -1,0 +1,5 @@
+{{!-- Item type teaser-list: renders the texts its selection picks --}}
+<section class="teaser-list">
+  {{#if headline}}{{> @headline text=headline}}{{/if}}
+  {{#each entries}}{{render "@teaser" data}}{{else}}<p class="teaser-list-empty">Nothing to show.</p>{{/each}}
+</section>
