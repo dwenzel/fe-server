@@ -169,6 +169,27 @@ paths:
           description: Item not found
         '409':
           description: The item is embedded in a page or item and can only be written or removed with it
+  /api/v1/version:
+    get:
+      summary: Versions of the API and of the active template set
+      description: >-
+        A source can compare the template set with the one its content was written for.
+      responses:
+        '200':
+          description: The versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, server, templateSet]
+                properties:
+                  version:
+                    type: string
+                    description: API version
+                  server:
+                    type: string
+                  templateSet:
+                    $ref: '#/components/schemas/TemplateSetIdentity'
   /api/v1/backend/template-set/activate:
     post:
       summary: Activate the configured template set
@@ -519,9 +540,19 @@ components:
         entries:
           type: array
           items: {}
-    TemplateSetActivation:
+    TemplateSetIdentity:
       type: object
       required: [name, version]
+      properties:
+        name:
+          type: string
+          description: Name of the set, from its manifest
+        version:
+          type: string
+          description: Version of the set, from its manifest
+    TemplateSetActivation:
+      type: object
+      required: [name, version, incompatible]
       properties:
         name:
           type: string
@@ -529,6 +560,34 @@ components:
         version:
           type: string
           description: Version of the active set, from its manifest
+        incompatible:
+          type: array
+          description: >-
+            Stored pages and items that are not valid against the type definitions of the set now
+            active. They stay stored and are delivered as before; the source publishes them again.
+          items:
+            type: object
+            required: [kind, id, type, violations]
+            properties:
+              kind:
+                type: string
+                enum: [page, item]
+              id:
+                type: string
+                format: uuid
+              type:
+                type: string
+              violations:
+                type: array
+                items:
+                  type: object
+                  required: [location, message]
+                  properties:
+                    location:
+                      type: string
+                      description: JSON Pointer into the page or item
+                    message:
+                      type: string
     TemplateSetProblems:
       type: object
       required: [error, problems]

@@ -6,8 +6,8 @@
 - [x] 1.2 Index templates by handle and reject duplicate handles; verify with unit tests including a template in a nested directory
 - [x] 1.3 Validate a set (types, templates named by types, compilation) and report all problems together; verify with unit tests for each failure in the delta spec
 - [x] 1.4 Activate at start with fallback to the default set, and on an authenticated request with atomic swap; document the endpoint in `spec/feServerAPI.yaml`; verify with functional tests for successful and failed activation
-- [ ] 1.5 Report name and version of the active set on the version endpoint; verify with a functional test
-- [ ] 1.6 Produce the compatibility report on activation; verify with a unit test using a set whose schema gained a required property
+- [x] 1.5 Report name and version of the active set on the version endpoint; verify with a functional test
+- [x] 1.6 Produce the compatibility report on activation; verify with a unit test using a set whose schema gained a required property
 - [x] 1.7 Reduce `templates/` to the minimal default set (manifest, page type `default` with slot `main`, templates for page, page list, item list, error page and shell in Handlebars, Pug and Mustache, no item types); move the demo types and templates into an example set under `examples/` and start the server of the functional tests with it, locally and in CI; verify that the existing rendering tests pass against the example set and that a unit test finds no item type in the default set
 
 ## 2. Rendering

@@ -40,7 +40,41 @@ describe('Template set activation', () => {
     const response = await activate();
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ name: 'example', version: '0.1.0' });
+    expect(response.body).toMatchObject({ name: 'example', version: '0.1.0' });
+    expect(Array.isArray(response.body.incompatible)).toBe(true);
+  });
+
+  test('the version endpoint names the active set', async () => {
+    const response = await request(API_URL).get('/api/v1/version');
+
+    expect(response.status).toBe(200);
+    expect(response.body.templateSet).toEqual({ name: 'example', version: '0.1.0' });
+  });
+
+  test('activation lists stored items that are not valid against the new definitions, and activates anyway', async () => {
+    const id = '7d0c6a52-3f7e-4b8e-9d42-6f1c2b9a5e01';
+    addType('item-zz-quote.json', { name: 'quote', kind: 'item', template: '@item', schema: { type: 'object', properties: { text: { type: 'string' } } } });
+    expect((await activate()).status).toBe(200);
+    const stored = await request(API_URL).post('/api/v1/backend/items').set('X-Api-Key', API_KEY)
+      .send({ id, type: 'quote', name: 'Quote', data: { text: 'Said once' } });
+    expect(stored.status).toBe(201);
+
+    try {
+      addType('item-zz-quote.json', {
+        name: 'quote', kind: 'item', template: '@item',
+        schema: { type: 'object', required: ['author'], properties: { text: { type: 'string' }, author: { type: 'string' } } }
+      });
+      const response = await activate();
+
+      expect(response.status).toBe(200);
+      expect(response.body.incompatible).toEqual([
+        { kind: 'item', id, type: 'quote', violations: [{ location: '/data/author', message: expect.any(String) }] }
+      ]);
+      expect((await request(API_URL).get('/api/v1/types/item/quote')).body.schema.required).toEqual(['author']);
+      expect((await request(API_URL).get(`/api/v1/items/${id}`)).status).toBe(200);
+    } finally {
+      await request(API_URL).delete(`/api/v1/backend/items/${id}`).set('X-Api-Key', API_KEY);
+    }
   });
 
   test('a new version of the set brings its type definitions into effect', async () => {

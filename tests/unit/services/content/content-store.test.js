@@ -305,4 +305,54 @@ describe('ContentStore', () => {
         .toEqual([]);
     });
   });
+
+  describe('compatibility with another set of type definitions', () => {
+    test('lists the stored items that lack a property the new schema requires', async () => {
+      const kept = uuidv4();
+      const affected = uuidv4();
+      const pageId = uuidv4();
+      expect((await writeItem({ id: kept, type: 'teaser', data: { headline: 'Kept', subline: 'yes' } })).violations).toEqual([]);
+      expect((await writeItem({ id: affected, type: 'teaser', data: { headline: 'Affected' } })).violations).toEqual([]);
+      expect(await writePage({ id: pageId, type: 'default', slots: { main: [text('embedded', uuidv4())] } })).toEqual([]);
+
+      const changed = new TypeRegistry([
+        { name: 'default', kind: 'page', slots: { main: {} } },
+        { name: 'text', kind: 'item', schema: { type: 'object', properties: { text: { type: 'string' } } } },
+        {
+          name: 'teaser',
+          kind: 'item',
+          schema: { type: 'object', required: ['headline', 'subline'], properties: { headline: { type: 'string' }, subline: { type: 'string' } } }
+        }
+      ]);
+      const report = await new ContentStore(changed, store.repository).compatibilityReport();
+
+      expect(report).toEqual([
+        { kind: 'item', id: affected, type: 'teaser', violations: [{ location: '/data/subline', message: expect.any(String) }] }
+      ]);
+    });
+
+    test('lists undefined types and slots that hold entries but are no longer defined', async () => {
+      const pageId = uuidv4();
+      const holder = uuidv4();
+      expect(await writePage({ id: pageId, type: 'default', slots: { main: [], aside: [text('aside')] } })).toEqual([]);
+      expect((await writeItem({ id: holder, type: 'columns', slots: { left: [text('left')] } })).violations).toEqual([]);
+
+      const reduced = new TypeRegistry([
+        { name: 'default', kind: 'page', slots: { main: {} } },
+        { name: 'text', kind: 'item' }
+      ]);
+      const report = await new ContentStore(reduced, store.repository).compatibilityReport();
+
+      expect(report).toEqual([
+        { kind: 'page', id: pageId, type: 'default', violations: [{ location: '/slots/aside', message: 'slot "aside" is not defined for page type "default"' }] },
+        { kind: 'item', id: holder, type: 'columns', violations: [{ location: '/type', message: 'undefined item type "columns"' }] }
+      ]);
+    });
+
+    test('reports nothing for content that is valid against the definitions', async () => {
+      expect(await writePage({ id: uuidv4(), type: 'default', slots: { main: [text('a')] } })).toEqual([]);
+
+      expect(await store.compatibilityReport()).toEqual([]);
+    });
+  });
 });

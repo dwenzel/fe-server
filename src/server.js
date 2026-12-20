@@ -99,7 +99,7 @@ function buildActive(prepared) {
     prepared,
     manifest: set.manifest,
     contentStore,
-    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver),
+    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest),
     pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types)
   };
 }
@@ -108,15 +108,30 @@ function buildActive(prepared) {
 // activation replaces the set in one assignment, so a response never mixes two sets.
 let active = buildActive(startSet);
 
+/**
+ * Lists the stored pages and items that are not valid against the types of a set. They stay as
+ * they are; the list tells the source what to publish again.
+ */
+async function reportCompatibility(candidate) {
+  const incompatible = await candidate.contentStore.compatibilityReport();
+  if (incompatible.length) {
+    logger.warn(`Template set ${candidate.manifest.name} ${candidate.manifest.version}: ${incompatible.length} stored pages and items are not valid against its type definitions`);
+    incompatible.forEach(entry => logger.warn(`  ${entry.kind} ${entry.id} (${entry.type}): ${entry.violations.map(v => `${v.location} ${v.message}`).join('; ')}`));
+  }
+  return incompatible;
+}
+reportCompatibility(active).catch(error => logger.error(`Compatibility report failed: ${error.message}`));
+
 /** Reads, validates and activates the configured set; the active set stays if it is not valid. */
-function activateConfiguredSet() {
+async function activateConfiguredSet() {
   const prepared = prepareTemplateSet({ location: setLocation });
   if (!prepared.set) {
     logger.warn(`Template set ${setLocation} not activated: ${prepared.problems.join('; ')}`);
     return { problems: prepared.problems };
   }
-  active = buildActive(prepared);
-  return { manifest: active.manifest };
+  const candidate = buildActive(prepared);
+  active = candidate;
+  return { manifest: candidate.manifest, incompatible: await reportCompatibility(candidate) };
 }
 
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);

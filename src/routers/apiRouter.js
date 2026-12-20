@@ -13,9 +13,10 @@ import { createQueryRouter } from './queryRouter.js';
  * @param {Object} itemsMiddleware - Items middleware instance
  * @param {Object} [typeRegistry] - Type registry; without it, no type endpoints are mounted
  * @param {Object} [selectionResolver] - Resolves selections; without it, no query endpoints are mounted
+ * @param {Object} [templateSet] - manifest of the active template set, reported on the version endpoint
  * @returns {Router} Configured Express router
  */
-export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver) {
+export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver, templateSet) {
   const apiRouter = Router();
   const apiVersion = config.api.version;
   
@@ -26,10 +27,14 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, 
   
   // API version endpoint
   apiRouter.get('/version', (req, res) => {
-    res.status(200).json({
+    const body = {
       version: apiVersion,
       server: 'Frontend Server API'
-    });
+    };
+    if (templateSet) {
+      body.templateSet = { name: templateSet.name, version: templateSet.version };
+    }
+    res.status(200).json(body);
   });
   
   // Read-only type definitions

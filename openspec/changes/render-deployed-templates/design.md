@@ -64,4 +64,5 @@ The tests need a set that uses every feature. It is written for this repository 
 
 - [Handlebars in Node differs in details from the implementation a CMS uses for the same templates] → A project compares the output of both for a set of pages and reports differences; fixes that are general go into the server.
 - [Slot bindings and shell repeat knowledge that also lives in a CMS integration] → Accepted during a transition; afterwards the set is the only place.
+- [The compatibility report reads every stored page and item on each activation and at start] → Acceptable for the proof of concept, since activation is rare; for large sites it can run after the swap or be limited to the types whose definitions changed.
 - [Interface labels are shared data but have no owner yet] → Until decided, the source publishes them; see change `publish-to-targets`.
