@@ -60,6 +60,12 @@ export function checkManifest(manifest) {
   // Optional entries
   if (manifest.menus !== undefined) {
     problems.push(...checkMenus(manifest.menus));
+    // Menus reach the templates as shared data: a name cannot stand for both
+    if (isTextList(manifest.shared) && manifest.menus && typeof manifest.menus === 'object') {
+      for (const name of manifest.shared.filter(name => Object.hasOwn(manifest.menus, name))) {
+        problems.push(`"${name}" names both shared data and a menu`);
+      }
+    }
   }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {

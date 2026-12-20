@@ -20,8 +20,8 @@
 
 ## 4. Shared data
 
-- [ ] 4.1 Add endpoints to publish, read and remove named shared documents, optionally per locale; verify with functional tests
-- [ ] 4.2 Provide shared documents to rendering by the page's effective locale, with an empty object for a missing one; verify with unit tests and one functional test that changes a document and reads a page again
+- [x] 4.1 Add endpoints to publish, read and remove named shared documents, optionally per locale; verify with functional tests
+- [x] 4.2 Provide shared documents to rendering by the page's effective locale, with an empty object for a missing one; verify with unit tests and one functional test that changes a document and reads a page again
 
 ## 5. Target and status
 

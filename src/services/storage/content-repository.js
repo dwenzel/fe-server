@@ -15,6 +15,9 @@
  * A slots plan, as produced by ContentStore, describes the item tree that replaces what a
  * holder held: { slots, embedded: [{ item, slots, holder }] }.
  *
+ * A shared document is a JSON object stored under a name and, optionally, a locale; null stands
+ * for the document without locale.
+ *
  * Implementations: MemoryRepository.
  */
 export class ContentRepository {
@@ -98,6 +101,26 @@ export class ContentRepository {
    * @returns {Promise<{ total: number, entries: Array<Object> }>} page documents
    */
   async selectPages(selection, types, plainKinds) { throw notImplemented('selectPages', selection, types, plainKinds); }
+
+  /* Shared documents -------------------------------------------------------------------------- */
+
+  /** @returns {Promise<Object|null>} the document stored under exactly this name and locale */
+  async getShared(name, locale) { throw notImplemented('getShared', name, locale); }
+
+  /**
+   * Stores a document under a name and locale, replacing what was stored there.
+   * @param {string} name
+   * @param {string|null} locale
+   * @param {Object} document
+   * @returns {Promise<boolean>} whether nothing was stored there before
+   */
+  async putShared(name, locale, document) { throw notImplemented('putShared', name, locale, document); }
+
+  /** @returns {Promise<boolean>} whether a document was stored under this name and locale */
+  async removeShared(name, locale) { throw notImplemented('removeShared', name, locale); }
+
+  /** @returns {Promise<Array<{ name: string, locale?: string }>>} what is stored, by name and locale */
+  async listShared() { throw notImplemented('listShared'); }
 
   /* Housekeeping ------------------------------------------------------------------------------ */
 

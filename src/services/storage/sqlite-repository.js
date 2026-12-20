@@ -55,6 +55,13 @@ const SCHEMA = `
   ) STRICT;
   CREATE INDEX IF NOT EXISTS refs_ref ON refs (ref);
   CREATE INDEX IF NOT EXISTS refs_holder ON refs (holder_kind, holder_id);
+
+  CREATE TABLE IF NOT EXISTS shared (
+    name TEXT NOT NULL,
+    locale TEXT NOT NULL DEFAULT '',
+    doc TEXT NOT NULL,
+    PRIMARY KEY (name, locale)
+  ) STRICT;
 `;
 
 /** JSON path of a data property, e.g. date -> $.data."date", link.href -> $.data."link"."href" */
@@ -313,11 +320,39 @@ export class SqliteRepository extends ContentRepository {
     }
   }
 
+  /* Shared documents: the document without locale is stored with an empty locale -------------- */
+
+  async getShared(name, locale) {
+    const row = this.statement('SELECT doc FROM shared WHERE name = ? AND locale = ?').get(name, locale ?? '');
+    return row ? JSON.parse(row.doc) : null;
+  }
+
+  async putShared(name, locale, document) {
+    let created = false;
+    this.transaction(() => {
+      created = !this.statement('SELECT 1 AS found FROM shared WHERE name = ? AND locale = ?').get(name, locale ?? '');
+      this.statement(`
+        INSERT INTO shared (name, locale, doc) VALUES (?, ?, ?)
+        ON CONFLICT (name, locale) DO UPDATE SET doc = excluded.doc
+      `).run(name, locale ?? '', JSON.stringify(document));
+    });
+    return created;
+  }
+
+  async removeShared(name, locale) {
+    return this.statement('DELETE FROM shared WHERE name = ? AND locale = ?').run(name, locale ?? '').changes > 0;
+  }
+
+  async listShared() {
+    return this.statement('SELECT name, locale FROM shared ORDER BY name, locale').all()
+      .map(row => (row.locale === '' ? { name: row.name } : { name: row.name, locale: row.locale }));
+  }
+
   /* Housekeeping ------------------------------------------------------------------------------ */
 
   async clear() {
     this.transaction(() => {
-      this.db.exec('DELETE FROM refs; DELETE FROM slots; DELETE FROM items; DELETE FROM pages;');
+      this.db.exec('DELETE FROM refs; DELETE FROM slots; DELETE FROM items; DELETE FROM pages; DELETE FROM shared;');
     });
   }
 

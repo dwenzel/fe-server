@@ -8,6 +8,8 @@ import { ContentRepository } from './content-repository.js';
 import { applySelection } from '../content/selections.js';
 
 const holderKey = (kind, id) => `${kind}:${id}`;
+const sharedKey = (name, locale) => JSON.stringify([name, locale ?? null]);
+const compareShared = (a, b) => a.name.localeCompare(b.name) || (a.locale || '').localeCompare(b.locale || '');
 const copy = value => (value === undefined || value === null ? value : structuredClone(value));
 
 export class MemoryRepository extends ContentRepository {
@@ -25,6 +27,8 @@ export class MemoryRepository extends ContentRepository {
     this.holders = new Map();
     // holder key -> slot entries
     this.slots = new Map();
+    // name and locale -> shared document
+    this.shared = new Map();
   }
 
   /* Pages ------------------------------------------------------------------------------------- */
@@ -138,6 +142,30 @@ export class MemoryRepository extends ContentRepository {
       .filter(page => selection.below === undefined || this.isBelow(page.id, selection.below));
     const result = applySelection(selection, candidates);
     return { total: result.total, entries: result.entries.map(copy) };
+  }
+
+  /* Shared documents -------------------------------------------------------------------------- */
+
+  async getShared(name, locale) {
+    const entry = this.shared.get(sharedKey(name, locale));
+    return entry ? copy(entry.document) : null;
+  }
+
+  async putShared(name, locale, document) {
+    const key = sharedKey(name, locale);
+    const created = !this.shared.has(key);
+    this.shared.set(key, { name, locale: locale ?? null, document: copy(document) });
+    return created;
+  }
+
+  async removeShared(name, locale) {
+    return this.shared.delete(sharedKey(name, locale));
+  }
+
+  async listShared() {
+    return [...this.shared.values()]
+      .map(({ name, locale }) => (locale === null ? { name } : { name, locale }))
+      .sort(compareShared);
   }
 
   /* Housekeeping ------------------------------------------------------------------------------ */

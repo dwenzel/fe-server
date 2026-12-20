@@ -84,6 +84,7 @@ describe('Menus', () => {
 
       expect(checkManifest(manifest)).toEqual([]);
       expect(checkManifest({ ...manifest, menus: { main: { kind: 'tree', depth: 0 } } })).toEqual(['menu "main": depth must be an integer of at least 1']);
+      expect(checkManifest({ ...manifest, shared: ['main', 'labels'], menus: { main: { kind: 'tree' } } })).toEqual(['"main" names both shared data and a menu']);
     });
   });
 

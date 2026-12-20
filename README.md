@@ -212,6 +212,19 @@ The manifest may declare menus under `menus`. The server derives them from the p
 
 A page states how it appears in menus in its optional `navigation` object: `title` (the title in menus), `hidden`, `position` (order among its siblings) and `section` (the page starts a section, such as a sub-site). Menus a source composes by hand, such as a footer or meta menu of chosen pages, are not derived from the tree; publishing them is planned as a later change.
 
+### Shared data
+
+Data that every page needs, such as interface labels, is published once as a shared document and is available in every template under its name. The manifest lists the names in `shared`; a document under another name is refused.
+
+```
+curl -X PUT -H 'X-Api-Key: <key>' -H 'Content-Type: application/json' \
+  -d '{"label": {"menu": "Menü"}}' 'http://localhost:8080/api/v1/backend/shared/lang?locale=de-DE'
+```
+
+- `GET` on the same path reads a document, `DELETE` removes it, and `GET /api/v1/backend/shared` lists what is stored.
+- Without `locale`, a document applies to every locale that has no document of its own. A page receives, for each name, the document of its effective locale, else the one without locale, else an empty object; documents are not merged. An item rendered by its id receives the documents without locale.
+- A replaced document shows on the next request; the pages are not published again.
+
 ### Handlebars templates
 
 - Every template is addressed by its handle: `@` and its file name without extension, wherever it lies (`templates/molecules/teaser/teaser.hbs` is `@teaser`). A suffix such as `@teaser--wide` is ignored.

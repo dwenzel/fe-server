@@ -14,9 +14,10 @@ import { createQueryRouter } from './queryRouter.js';
  * @param {Object} [typeRegistry] - Type registry; without it, no type endpoints are mounted
  * @param {Object} [selectionResolver] - Resolves selections; without it, no query endpoints are mounted
  * @param {Object} [templateSet] - manifest of the active template set, reported on the version endpoint
+ * @param {Object} [sharedMiddleware] - shared data endpoints; without it, none are mounted
  * @returns {Router} Configured Express router
  */
-export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver, templateSet) {
+export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver, templateSet, sharedMiddleware) {
   const apiRouter = Router();
   const apiVersion = config.api.version;
   
@@ -50,6 +51,9 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, 
   // Mount backend routes for CRUD operations
   apiRouter.use('/backend/pages', pagesMiddleware.getRouter());
   apiRouter.use('/backend/items', itemsMiddleware.getRouter());
+  if (sharedMiddleware) {
+    apiRouter.use('/backend/shared', sharedMiddleware.getRouter());
+  }
   
   // Error handling middleware: Express recognises it by its four parameters,
   // so next must stay even though it is not called.

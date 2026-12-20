@@ -12,14 +12,11 @@ import { TreeRenderer } from './tree-renderer.js';
 export class DocumentRenderer {
   /**
    * @param {Object} prepared - a prepared Handlebars set (see prepareTemplateSet)
-   * @param {Object} [options]
-   * @param {Function} [options.sharedData] - returns the shared data by name for a render
    */
-  constructor(prepared, { sharedData = () => ({}) } = {}) {
+  constructor(prepared) {
     this.manifest = prepared.set.manifest;
     this.templates = HandlebarsSetRenderer.fromPrepared(prepared);
     this.tree = new TreeRenderer(this.templates, prepared.types);
-    this.sharedData = sharedData;
   }
 
   /** The menus the manifest declares; none if it declares none. */
@@ -31,10 +28,9 @@ export class DocumentRenderer {
    * The document of a delivered page.
    * @param {Object} page - with slots, selections, metadata, effective locale and assets
    * @param {Object} [options]
-   * @param {Object} [options.menus] - the menus of the page by name (see menus.js), as shared data
+   * @param {Object} [options.shared] - the shared data of the render by name: published documents and menus
    */
-  page(page, { menus = {} } = {}) {
-    const shared = { ...this.sharedData(), ...menus };
+  page(page, { shared = {} } = {}) {
     const body = this.tree.renderPage(page, { shared });
     return this.shell(body, {
       title: (page.metadata && page.metadata.title) || page.name || '',
@@ -48,10 +44,9 @@ export class DocumentRenderer {
    * The document of a delivered item.
    * @param {Object} item - with slots and selections
    * @param {Object} [options]
-   * @param {Object} [options.menus] - the menus without a current page, as shared data
+   * @param {Object} [options.shared] - the shared data of the render by name
    */
-  item(item, { menus = {} } = {}) {
-    const shared = { ...this.sharedData(), ...menus };
+  item(item, { shared = {} } = {}) {
     const body = this.tree.renderItem(item, { shared });
     return this.shell(body, { title: item.name || '', metadata: {}, locale: undefined, assets: [] }, shared);
   }

@@ -20,6 +20,8 @@ import { SelectionResolver } from './services/content/selections.js';
 import { ContentDelivery } from './services/content/delivery.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
+import { SharedMiddleware } from './middleware/shared.js';
+import { SharedData } from './services/content/shared-data.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
 import { DocumentRenderer } from './services/templates/document-renderer.js';
 import { createApiRouter, createPagesRouter } from './routers/index.js';
@@ -92,6 +94,7 @@ function buildActive(prepared) {
   const contentStore = new ContentStore(types, repository, { writeLock });
   const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
+  const sharedData = new SharedData(repository, set.manifest.shared, localePolicy);
   // The templates of the lists and error pages lie below templates/<language>/
   // of the set, or of the bundle it is assembled with
   const engineRoot = [set.location, set.bundle].filter(Boolean)
@@ -107,8 +110,8 @@ function buildActive(prepared) {
     manifest: set.manifest,
     staticRouter: createStaticRouter(set),
     contentStore,
-    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest),
-    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents)
+    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData)),
+    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData)
   };
 }
 
