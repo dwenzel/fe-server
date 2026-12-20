@@ -27,12 +27,12 @@ export class ContentDelivery {
    * A page with its item tree and selections resolved.
    * @param {Object} page - the page as stored, e.g. from PagesMiddleware.getDeliveredPage
    */
-  page(page) {
+  async page(page) {
     if (!page) {
       return page;
     }
-    const delivered = { ...page, slots: this.slots('page', page.id, []) };
-    const selected = this.selected('page', page.type === undefined ? 'default' : page.type, page.data, []);
+    const delivered = { ...page, slots: await this.slots('page', page.id, []) };
+    const selected = await this.selected('page', page.type === undefined ? 'default' : page.type, page.data, []);
     if (selected) {
       delivered.selected = selected;
     }
@@ -42,8 +42,8 @@ export class ContentDelivery {
   /**
    * An item by id with its item tree and selections resolved, or null.
    */
-  item(id, path = []) {
-    const stored = this.contentStore.items.get(id);
+  async item(id, path = []) {
+    const stored = await this.contentStore.repository.getItem(id);
     if (!stored) {
       return null;
     }
@@ -52,26 +52,28 @@ export class ContentDelivery {
       return delivered;
     }
     const inner = [...path, id];
-    delivered.slots = this.slots('item', id, inner);
-    const selected = this.selected('item', stored.type, stored.data, inner);
+    delivered.slots = await this.slots('item', id, inner);
+    const selected = await this.selected('item', stored.type, stored.data, inner);
     if (selected) {
       delivered.selected = selected;
     }
     return delivered;
   }
 
-  slots(kind, id, path) {
-    const slots = this.contentStore.slotsOf(kind, id);
-    return Object.fromEntries(Object.entries(slots).map(([name, entries]) => [
-      name,
-      entries.map(entry => this.item(entry.item || entry.ref, path)).filter(Boolean)
-    ]));
+  async slots(kind, id, path) {
+    const slots = await this.contentStore.repository.slotsOf(kind, id);
+    const delivered = {};
+    for (const [name, entries] of Object.entries(slots)) {
+      const items = await Promise.all(entries.map(entry => this.item(entry.item || entry.ref, path)));
+      delivered[name] = items.filter(Boolean);
+    }
+    return delivered;
   }
 
   /**
    * What the selections in the data of a page or item pick, by property; undefined if it holds none.
    */
-  selected(kind, typeName, data, path) {
+  async selected(kind, typeName, data, path) {
     const type = this.typeRegistry.get(kind, typeName);
     if (!type || !type.selections || !type.selections.length || !data) {
       return undefined;
@@ -82,12 +84,12 @@ export class ContentDelivery {
       if (!selection || typeof selection !== 'object') {
         continue;
       }
-      const result = this.selectionResolver.resolve(selection);
+      const result = await this.selectionResolver.resolve(selection);
       selected[property] = {
         total: result.total,
         entries: selection.pick === 'pages'
           ? result.entries
-          : result.entries.map(entry => this.item(entry.id, path)).filter(Boolean)
+          : (await Promise.all(result.entries.map(entry => this.item(entry.id, path)))).filter(Boolean)
       };
     }
     return Object.keys(selected).length ? selected : undefined;

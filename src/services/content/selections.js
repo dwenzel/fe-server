@@ -241,8 +241,8 @@ export function applySelection(selection, candidates) {
 export class SelectionResolver {
   /**
    * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
-   * @param {import('./content-store.js').ContentStore} contentStore
-   * @param {Object} pageSource - { listPages(), pathOf(id), isBelow(id, ancestorId) }
+   * @param {import('./content-store.js').ContentStore} contentStore - its repository picks the content
+   * @param {Object} pageSource - { pathOf(id) }, gives each picked page its path
    */
   constructor(typeRegistry, contentStore, pageSource) {
     this.typeRegistry = typeRegistry;
@@ -252,32 +252,41 @@ export class SelectionResolver {
 
   /**
    * @param {Object} selection - a valid selection
-   * @returns {{ total: number, entries: Array }}
+   * @returns {Promise<{ total: number, entries: Array }>}
    */
-  resolve(selection) {
+  async resolve(selection) {
     return selection.pick === 'pages' ? this.resolvePages(selection) : this.resolveItems(selection);
   }
 
-  resolveItems(selection) {
-    const candidates = this.contentStore.listItems({ independentOnly: true })
-      .filter(item => this.typeRegistry.isA('item', item.type, selection.type));
-    return applySelection(selection, candidates);
+  /** The selected type and every type derived from it. */
+  typesOf(kind, name) {
+    return this.typeRegistry.list(kind)
+      .map(type => type.name)
+      .filter(typeName => this.typeRegistry.isA(kind, typeName, name));
   }
 
-  resolvePages(selection) {
-    const candidates = this.pageSource.listPages()
-      .filter(page => this.typeRegistry.isA('page', page.type === undefined ? 'default' : page.type, selection.type))
-      .filter(page => selection.below === undefined || this.pageSource.isBelow(page.id, selection.below));
-    const result = applySelection(selection, candidates);
+  async resolveItems(selection) {
+    const result = await this.contentStore.repository.selectItems(selection, this.typesOf('item', selection.type));
     return {
       total: result.total,
-      entries: result.entries.map(page => ({
+      entries: await Promise.all(result.entries.map(async item => ({
+        ...item,
+        slots: await this.contentStore.publicSlots('item', item.id)
+      })))
+    };
+  }
+
+  async resolvePages(selection) {
+    const result = await this.contentStore.repository.selectPages(selection, this.typesOf('page', selection.type));
+    return {
+      total: result.total,
+      entries: await Promise.all(result.entries.map(async page => ({
         id: page.id,
         type: page.type === undefined ? 'default' : page.type,
         data: page.data === undefined ? {} : page.data,
         metadata: page.metadata === undefined ? {} : page.metadata,
-        path: this.pageSource.pathOf(page.id)
-      }))
+        path: await this.pageSource.pathOf(page.id)
+      })))
     };
   }
 }

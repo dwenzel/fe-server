@@ -2,7 +2,7 @@
 
 ## 1. Storage
 
-- [ ] 1.1 Introduce the repository interface with asynchronous calls, defined by the operations listed in `design.md`, taking over what fits from `feature/persistence`, and move the two maps behind it; verify that all existing unit and functional tests pass
+- [x] 1.1 Introduce the repository interface with asynchronous calls, defined by the operations listed in `design.md`, taking over what fits from `feature/persistence`, and move the two maps behind it; verify that all existing unit and functional tests pass
 - [ ] 1.2 Add the SQLite implementation on `node:sqlite` with one transaction per publication and indexes on path, type and selection properties; verify with unit tests for write, restart, a transaction interrupted before commit, and a read during a write that returns either the state before or after it
 - [ ] 1.3 Make the location of the database file configurable and extend the test reset mechanism to clear it; verify with the functional tests run twice in a row against one server
 - [ ] 1.4 Write one test suite for the repository interface that runs against every implementation; verify that it passes for the SQLite implementation, on a file and in memory

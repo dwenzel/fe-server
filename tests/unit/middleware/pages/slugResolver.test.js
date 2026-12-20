@@ -11,6 +11,7 @@ jest.mock('../../../../src/services/logger.js', () => ({
 }));
 
 import { createSlugResolver, parseSlugPath } from '../../../../src/middleware/pages/slugResolver.js';
+import { MemoryRepository } from '../../../../src/services/storage/memory-repository.js';
 
 describe('Slug Resolver Middleware', () => {
   describe('parseSlugPath', () => {
@@ -35,8 +36,8 @@ describe('Slug Resolver Middleware', () => {
     let pagesMiddleware;
     let mockPages;
 
-    // Setup mock pages middleware with a hierarchy of pages
-    beforeEach(() => {
+    // A hierarchy of pages in a repository
+    beforeEach(async () => {
       mockPages = [
         { id: 'root-id', isRoot: true, slug: '' },
         { id: 'about-id', parent: 'root-id', slug: 'about' },
@@ -44,86 +45,51 @@ describe('Slug Resolver Middleware', () => {
         { id: 'products-id', parent: 'root-id', slug: 'products' },
         { id: 'product1-id', parent: 'products-id', slug: 'widget-x' }
       ];
-
-      pagesMiddleware = {
-        findRootPage: jest.fn(() => mockPages.find(page => page.isRoot)),
-        findChildPages: jest.fn(parentId => mockPages.filter(page => page.parent === parentId)),
-        getDataStore: jest.fn(() => {
-          const store = new Map();
-          mockPages.forEach(page => store.set(page.id, page));
-          return store;
-        })
-      };
+      const repository = new MemoryRepository();
+      for (const page of mockPages) {
+        await repository.replacePage(page, null);
+      }
+      pagesMiddleware = { repository };
     });
 
-    test('should resolve root path to root page', () => {
-      const slugResolver = createSlugResolver(pagesMiddleware);
-      const req = { path: '/' };
-      const res = {};
+    const resolve = async (path) => {
+      const req = { path };
       const next = jest.fn();
+      await createSlugResolver(pagesMiddleware)(req, {}, next);
+      expect(next).toHaveBeenCalledWith();
+      return req.resolvedPage;
+    };
 
-      slugResolver(req, res, next);
-
-      expect(pagesMiddleware.findRootPage).toHaveBeenCalled();
-      expect(req.resolvedPage).toEqual(mockPages[0]);
-      expect(next).toHaveBeenCalled();
+    test('should resolve root path to root page', async () => {
+      expect(await resolve('/')).toEqual(mockPages[0]);
     });
 
-    test('should resolve first-level slug path correctly', () => {
-      const slugResolver = createSlugResolver(pagesMiddleware);
-      const req = { path: '/about' };
-      const res = {};
-      const next = jest.fn();
-
-      slugResolver(req, res, next);
-
-      expect(pagesMiddleware.findRootPage).toHaveBeenCalled();
-      expect(pagesMiddleware.findChildPages).toHaveBeenCalledWith('root-id');
-      expect(req.resolvedPage).toEqual(mockPages[1]);
-      expect(next).toHaveBeenCalled();
+    test('should resolve first-level slug path correctly', async () => {
+      expect(await resolve('/about')).toEqual(mockPages[1]);
     });
 
-    test('should resolve nested slug path correctly', () => {
-      const slugResolver = createSlugResolver(pagesMiddleware);
-      const req = { path: '/about/team' };
-      const res = {};
-      const next = jest.fn();
-
-      slugResolver(req, res, next);
-
-      expect(pagesMiddleware.findRootPage).toHaveBeenCalled();
-      expect(pagesMiddleware.findChildPages).toHaveBeenCalledWith('root-id');
-      expect(pagesMiddleware.findChildPages).toHaveBeenCalledWith('about-id');
-      expect(req.resolvedPage).toEqual(mockPages[2]);
-      expect(next).toHaveBeenCalled();
+    test('should resolve nested slug path correctly', async () => {
+      expect(await resolve('/about/team')).toEqual(mockPages[2]);
+      expect(await resolve('/products/widget-x/')).toEqual(mockPages[4]);
     });
 
-    test('should handle non-existent slug path', () => {
-      const slugResolver = createSlugResolver(pagesMiddleware);
-      const req = { path: '/non-existent' };
-      const res = {};
-      const next = jest.fn();
-
-      slugResolver(req, res, next);
-
-      expect(pagesMiddleware.findRootPage).toHaveBeenCalled();
-      expect(pagesMiddleware.findChildPages).toHaveBeenCalledWith('root-id');
-      expect(req.resolvedPage).toBeUndefined();
-      expect(next).toHaveBeenCalled();
+    test('should handle non-existent slug path', async () => {
+      expect(await resolve('/non-existent')).toBeUndefined();
+      expect(await resolve('/about/widget-x')).toBeUndefined();
     });
 
-    test('should handle path with query parameters', () => {
-      const slugResolver = createSlugResolver(pagesMiddleware);
-      const req = { path: '/about?param=value' };
-      const res = {};
-      const next = jest.fn();
+    test('should handle path with query parameters', async () => {
+      expect(await resolve('/about?param=value')).toEqual(mockPages[1]);
+    });
 
-      slugResolver(req, res, next);
+    test('should leave API paths to the API', async () => {
+      expect(await resolve('/api/v1/pages')).toBeUndefined();
+    });
 
-      expect(pagesMiddleware.findRootPage).toHaveBeenCalled();
-      expect(pagesMiddleware.findChildPages).toHaveBeenCalledWith('root-id');
-      expect(req.resolvedPage).toEqual(mockPages[1]);
-      expect(next).toHaveBeenCalled();
+    test('should resolve nothing without a root page', async () => {
+      pagesMiddleware = { repository: new MemoryRepository() };
+      expect(await resolve('/')).toBeUndefined();
+      expect(await resolve('/about')).toBeUndefined();
     });
   });
 });

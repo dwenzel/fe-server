@@ -7,6 +7,7 @@ import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
 import { LocalePolicy } from '../services/content/locales.js';
 import { checkSelectionsInData } from '../services/content/selections.js';
+import { MemoryRepository } from '../services/storage/memory-repository.js';
 
 /** Kinds of page assets and the property that names where each is loaded from. */
 export const ASSET_KINDS = ['style', 'script'];
@@ -14,48 +15,49 @@ export const ASSET_KINDS = ['style', 'script'];
 class PagesMiddleware {
   /**
    * @param {Object} logger
-   * @param {import('../services/content/content-store.js').ContentStore} [contentStore] - holds the page's slots
+   * @param {import('../services/content/content-store.js').ContentStore} [contentStore] - checks and holds the page's slots;
+   *   pages are stored in its repository. Without it, pages are kept in a repository of their own.
    * @param {LocalePolicy} [localePolicy] - the locales pages of this site may have
    */
   constructor(logger, contentStore = null, localePolicy = new LocalePolicy()) {
     this.router = Router();
     this.logger = logger;
     this.contentStore = contentStore;
+    this.repository = contentStore ? contentStore.repository : new MemoryRepository();
     this.localePolicy = localePolicy;
-    this.pages = new Map();
     this.setupRoutes();
   }
-  
+
   /**
    * Find the root page
-   * @returns {Object|null} The root page or null if not found
+   * @returns {Promise<Object|null>} The root page or null if not found
    */
-  findRootPage() {
-    return Array.from(this.pages.values()).find(page => page.isRoot === true);
+  async findRootPage() {
+    return this.repository.rootPage();
   }
 
   /**
    * Find all child pages for a given parent ID
    * @param {string} parentId - The parent page ID
-   * @returns {Array} Array of child pages
+   * @returns {Promise<Array>} Array of child pages
    */
-  findChildPages(parentId) {
-    return Array.from(this.pages.values()).filter(page => page.parent === parentId);
+  async findChildPages(parentId) {
+    return this.repository.childrenOf(parentId);
   }
 
   /**
    * Check if a page has any children
    * @param {string} pageId - The page ID to check
-   * @returns {boolean} True if the page has children
+   * @returns {Promise<boolean>} True if the page has children
    */
-  hasChildren(pageId) {
-    return this.findChildPages(pageId).length > 0;
+  async hasChildren(pageId) {
+    return (await this.findChildPages(pageId)).length > 0;
   }
 
   /**
    * Validation middleware for Pages
    */
-  validatePage = (req, res, next) => {
+  validatePage = async (req, res, next) => {
     const page = req.body;
 
     // Check required fields
@@ -75,7 +77,7 @@ class PagesMiddleware {
 
     // Check if there's already a root page when creating a new root page
     if (page.isRoot === true && req.method === 'POST') {
-      const existingRootPage = this.findRootPage();
+      const existingRootPage = await this.findRootPage();
       
       if (existingRootPage && existingRootPage.id !== page.id) {
         return res.status(400).json({ 
@@ -136,7 +138,7 @@ class PagesMiddleware {
       const typeViolations = this.checkType(type, page.data);
       violations.push(...typeViolations);
       if (!typeViolations.some(v => v.location === '/type')) {
-        const result = this.contentStore.preparePageSlots({ id: page.id, type, slots: page.slots });
+        const result = await this.contentStore.preparePageSlots({ id: page.id, type, slots: page.slots });
         violations.push(...result.violations);
         req.slotsPlan = result.plan;
       }
@@ -213,79 +215,76 @@ class PagesMiddleware {
 
   /**
    * The locale of a page, or of its nearest ancestor that has one.
-   * @returns {string|undefined}
+   * @returns {Promise<string|undefined>}
    */
-  effectiveLocale(id) {
-    const seen = new Set();
-    let page = this.pages.get(id);
-    while (page && !seen.has(page.id)) {
-      if (page.locale !== undefined) {
-        return page.locale;
+  async effectiveLocale(id) {
+    const page = await this.repository.getPage(id);
+    if (!page) {
+      return undefined;
+    }
+    for (const current of [page, ...await this.ancestorsOf(id)]) {
+      if (current.locale !== undefined) {
+        return current.locale;
       }
-      seen.add(page.id);
-      page = page.parent ? this.pages.get(page.parent) : undefined;
     }
     return undefined;
   }
 
   /**
-   * Stores a page document; its slots are kept by the content store.
+   * Stores a page document together with its item tree.
    */
-  storePage(page, slotsPlan) {
-    const document = { ...page };
-    delete document.slots;
-    if (this.contentStore && slotsPlan) {
-      this.contentStore.applySlots('page', page.id, slotsPlan);
-    }
-    this.pages.set(page.id, document);
+  async storePage(page, slotsPlan) {
+    await this.repository.replacePage(page, this.contentStore ? slotsPlan || null : null);
   }
 
   /**
-   * A page with its slot entries, or undefined.
+   * A page with its slot entries, or null.
    */
-  getPageWithSlots(id) {
-    const page = this.pages.get(id);
+  async getPageWithSlots(id) {
+    const page = await this.repository.getPage(id);
     if (!page || !this.contentStore) {
       return page;
     }
-    return { ...page, slots: this.contentStore.publicSlots('page', id) };
+    return { ...page, slots: await this.contentStore.publicSlots('page', id) };
   }
 
   /**
    * The stored pages, without slots.
-   * @returns {Array<Object>}
+   * @returns {Promise<Array<Object>>}
    */
-  listPages() {
-    return Array.from(this.pages.values());
+  async listPages() {
+    return this.repository.listPages();
   }
 
   /**
    * The ancestors of a page, nearest first; stops at a missing parent or a cycle.
-   * @returns {Array<Object>}
+   * @returns {Promise<Array<Object>>}
    */
-  ancestorsOf(id) {
+  async ancestorsOf(id) {
     const ancestors = [];
     const seen = new Set([id]);
-    let page = this.pages.get(id);
-    while (page && page.parent && !seen.has(page.parent) && this.pages.has(page.parent)) {
+    let page = await this.repository.getPage(id);
+    while (page && page.parent && !seen.has(page.parent)) {
       seen.add(page.parent);
-      page = this.pages.get(page.parent);
-      ancestors.push(page);
+      page = await this.repository.getPage(page.parent);
+      if (page) {
+        ancestors.push(page);
+      }
     }
     return ancestors;
   }
 
   /**
    * The URL path of a page from its slugs, e.g. /en/news/article; the root page has /.
-   * @returns {string|null} null for an unknown page or a page without slug below the root
+   * @returns {Promise<string|null>} null for an unknown page or a page without slug below the root
    */
-  pathOf(id) {
-    const page = this.pages.get(id);
+  async pathOf(id) {
+    const page = await this.repository.getPage(id);
     if (!page) {
       return null;
     }
     const segments = [];
-    for (const current of [page, ...this.ancestorsOf(id)]) {
+    for (const current of [page, ...await this.ancestorsOf(id)]) {
       if (current.isRoot === true) {
         break;
       }
@@ -300,20 +299,37 @@ class PagesMiddleware {
   /**
    * Whether a page lies below another page, at any depth.
    */
-  isBelow(id, ancestorId) {
-    return this.ancestorsOf(id).some(ancestor => ancestor.id === ancestorId);
+  async isBelow(id, ancestorId) {
+    return (await this.ancestorsOf(id)).some(ancestor => ancestor.id === ancestorId);
   }
 
   /**
    * A page as it is delivered: with its slot entries and its effective locale.
    */
-  getDeliveredPage(id) {
-    const page = this.getPageWithSlots(id);
+  async getDeliveredPage(id) {
+    const page = await this.getPageWithSlots(id);
     if (!page) {
       return page;
     }
-    const locale = this.effectiveLocale(id);
+    const locale = await this.effectiveLocale(id);
     return locale === undefined ? page : { ...page, locale };
+  }
+
+  /**
+   * The page tree from the root, each page with its child pages under `children`, for navigation.
+   * @returns {Promise<Object|null>} the root page, or null
+   */
+  async pageTree() {
+    const pages = await this.repository.listPages();
+    const byParent = new Map();
+    for (const page of pages) {
+      if (!byParent.has(page.parent)) {
+        byParent.set(page.parent, []);
+      }
+      byParent.get(page.parent).push(page);
+    }
+    const root = pages.find(page => page.isRoot === true);
+    return root ? { root, childrenOf: id => byParent.get(id) || [] } : null;
   }
 
   // Using validateIdMatch from validation.js module
@@ -336,32 +352,30 @@ class PagesMiddleware {
   /**
    * Get all pages
    */
-  getAllPages(req, res) {
-    const pagesArray = Array.from(this.pages.keys()).map(id => this.getPageWithSlots(id));
-    res.status(200).json(pagesArray);
+  async getAllPages(req, res) {
+    const pages = await this.repository.listPages();
+    res.status(200).json(await Promise.all(pages.map(page => this.getPageWithSlots(page.id))));
   }
 
   /**
    * Get a specific page
    */
-  getPage(req, res) {
-    const id = req.params.id;
-    
-    if (!this.pages.has(id)) {
-      this.logger.warn(`Page not found with ID: ${id}`);
+  async getPage(req, res) {
+    const page = await this.getPageWithSlots(req.params.id);
+    if (!page) {
+      this.logger.warn(`Page not found with ID: ${req.params.id}`);
       return res.status(404).json({ error: 'Page not found' });
     }
-    
-    res.status(200).json(this.getPageWithSlots(id));
+    res.status(200).json(page);
   }
 
   /**
    * Handle page creation
    */
-  createPage(req, res) {
+  async createPage(req, res) {
     const page = req.body;
-    this.storePage(page, req.slotsPlan);
-    
+    await this.storePage(page, req.slotsPlan);
+
     this.logger.info(`Created page with ID: ${page.id}`);
     res.status(201).json({ success: true, id: page.id });
   }
@@ -369,17 +383,16 @@ class PagesMiddleware {
   /**
    * Handle page update
    */
-  updatePage(req, res) {
+  async updatePage(req, res) {
     const id = req.params.id;
-    
-    if (!this.pages.has(id)) {
+
+    if (!(await this.repository.hasPage(id))) {
       this.logger.warn(`Page not found with ID: ${id}`);
       return res.status(404).json({ error: 'Page not found' });
     }
-    
-    const page = req.body;
-    this.storePage(page, req.slotsPlan);
-    
+
+    await this.storePage(req.body, req.slotsPlan);
+
     this.logger.info(`Updated page with ID: ${id}`);
     res.status(200).json({ success: true });
   }
@@ -387,29 +400,25 @@ class PagesMiddleware {
   /**
    * Handle page deletion
    */
-  deletePage(req, res) {
+  async deletePage(req, res) {
     const id = req.params.id;
-    
-    if (!this.pages.has(id)) {
+    const page = await this.repository.getPage(id);
+
+    if (!page) {
       this.logger.warn(`Page not found with ID: ${id}`);
       return res.status(404).json({ error: 'Page not found' });
     }
-    
-    const page = this.pages.get(id);
-    
+
     // A page with child pages cannot be deleted
-    if (this.hasChildren(id)) {
+    if (await this.hasChildren(id)) {
       this.logger.warn(`Cannot delete page with children: ${id}`);
       return res.status(400).json({
         error: `Cannot delete ${page.isRoot === true ? 'the root page' : 'a page'} while it has child pages. Delete all child pages first.`
       });
     }
-    
-    this.pages.delete(id);
-    if (this.contentStore) {
-      this.contentStore.removePage(id);
-    }
-    
+
+    await this.repository.removePage(id);
+
     this.logger.info(`Deleted page with ID: ${id}`);
     res.status(204).send();
   }
@@ -417,8 +426,8 @@ class PagesMiddleware {
   /**
    * Check if a page exists (used by other middlewares)
    */
-  hasPage(id) {
-    return this.pages.has(id);
+  async hasPage(id) {
+    return this.repository.hasPage(id);
   }
 
   /**
@@ -426,13 +435,6 @@ class PagesMiddleware {
    */
   getRouter() {
     return this.router;
-  }
-
-  /**
-   * Get the data store (for testing)
-   */
-  getDataStore() {
-    return this.pages;
   }
 }
 

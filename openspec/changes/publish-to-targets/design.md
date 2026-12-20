@@ -66,6 +66,8 @@ Decided on 2026-12-19:
 - Taken over: the asynchronous middleware, the repository classes and the tests that still apply. An in-memory SQLite database may replace the separate memory adapter in tests.
 - Left on the branch: the MongoDB, MySQL and PostgreSQL adapters, until a deployment needs one of them. There is no preference for a database product yet.
 
+Found during implementation (task 1.1): the branch predates the content model, and its middleware, repository and tests are written for flat page and item records. None of it could be taken over unchanged. The repository interface (`src/services/storage/content-repository.js`) was written anew from the operations above; the asynchronous middleware follows the same idea as the branch.
+
 ### Measurable against TYPO3
 It must be possible to run meaningful performance and load tests that compare fe-server with TYPO3 delivering the same content. The storage design keeps the cost of a request explainable: a delivery is a small number of indexed queries, and a batch is applied in one short transaction per entry, so a request waits at most for the entry being written. Measurements report a cold start and a warm cache separately, as for TYPO3 with an empty and a filled page cache. The tests themselves, with their content set, scenarios and metrics, are a separate change.
 

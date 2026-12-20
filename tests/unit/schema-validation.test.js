@@ -34,7 +34,7 @@ describe('Schema Validation Functions', () => {
   let pagesMiddleware;
   let itemsMiddleware;
   
-  beforeEach(() => {
+  beforeEach(async () => {
     mockNext.mockClear();
     const contentStore = new ContentStore(TypeRegistry.fromDirectory(path.join(process.cwd(), 'templates/types')));
     pagesMiddleware = new PagesMiddleware(mockLogger, contentStore);
@@ -42,7 +42,7 @@ describe('Schema Validation Functions', () => {
   });
 
   describe('validatePage', () => {
-    test('should pass validation with valid page data', () => {
+    test('should pass validation with valid page data', async () => {
       const req = mockRequest({
         id: '123e4567-e89b-12d3-a456-426614174000',
         title: 'Valid Page Title',
@@ -51,7 +51,7 @@ describe('Schema Validation Functions', () => {
       });
       const res = mockResponse();
       
-      pagesMiddleware.validatePage(req, res, mockNext);
+      await pagesMiddleware.validatePage(req, res, mockNext);
       
       expect(mockNext).toHaveBeenCalled();
       expect(res.status).not.toHaveBeenCalled();
@@ -61,19 +61,19 @@ describe('Schema Validation Functions', () => {
     // Note: The actual implementation in pages.js doesn't seem to validate
     // for required fields beyond the ID, which is why mockNext is being called
     // We'll adapt our test to the actual implementation
-    test('should validate basic page data', () => {
+    test('should validate basic page data', async () => {
       const req = mockRequest({
         id: '123e4567-e89b-12d3-a456-426614174000'
       });
       const res = mockResponse();
       
-      pagesMiddleware.validatePage(req, res, mockNext);
+      await pagesMiddleware.validatePage(req, res, mockNext);
       
       // The actual implementation only validates ID, so mockNext is called
       expect(mockNext).toHaveBeenCalled();
     });
 
-    test('should fail validation with invalid UUID', () => {
+    test('should fail validation with invalid UUID', async () => {
       const req = mockRequest({
         id: 'invalid-uuid',
         title: 'Valid Page Title',
@@ -82,7 +82,7 @@ describe('Schema Validation Functions', () => {
       });
       const res = mockResponse();
       
-      pagesMiddleware.validatePage(req, res, mockNext);
+      await pagesMiddleware.validatePage(req, res, mockNext);
       
       expect(mockNext).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(400);
@@ -93,14 +93,14 @@ describe('Schema Validation Functions', () => {
   });
 
   describe('item validation', () => {
-    const createItem = (body) => {
+    const createItem = async (body) => {
       const res = mockResponse();
-      itemsMiddleware.createItem({ body, params: {} }, res);
+      await itemsMiddleware.createItem({ body, params: {} }, res);
       return res;
     };
 
-    test('should pass validation with valid item data', () => {
-      const res = createItem({
+    test('should pass validation with valid item data', async () => {
+      const res = await createItem({
         id: '123e4567-e89b-12d3-a456-426614174000',
         name: 'Valid Item Name',
         type: 'list',
@@ -110,8 +110,8 @@ describe('Schema Validation Functions', () => {
       expect(res.status).toHaveBeenCalledWith(201);
     });
 
-    test('should fail validation with missing required fields', () => {
-      const res = createItem({ id: '123e4567-e89b-12d3-a456-426614174000' });
+    test('should fail validation with missing required fields', async () => {
+      const res = await createItem({ id: '123e4567-e89b-12d3-a456-426614174000' });
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -119,8 +119,8 @@ describe('Schema Validation Functions', () => {
       }));
     });
 
-    test('should fail validation with an undefined item type', () => {
-      const res = createItem({ id: '123e4567-e89b-12d3-a456-426614174000', type: 'invalidType' });
+    test('should fail validation with an undefined item type', async () => {
+      const res = await createItem({ id: '123e4567-e89b-12d3-a456-426614174000', type: 'invalidType' });
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -128,8 +128,8 @@ describe('Schema Validation Functions', () => {
       }));
     });
 
-    test('should fail validation with data that violates the schema of the type', () => {
-      const res = createItem({ id: '123e4567-e89b-12d3-a456-426614174000', type: 'list', data: { columns: 'three' } });
+    test('should fail validation with data that violates the schema of the type', async () => {
+      const res = await createItem({ id: '123e4567-e89b-12d3-a456-426614174000', type: 'list', data: { columns: 'three' } });
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
