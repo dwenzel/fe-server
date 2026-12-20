@@ -18,6 +18,7 @@ describe('Example set', () => {
     { id: uuidv4(), type: 'text', data: { headline: 'Second picked', category } }
   ];
   const text = (headline, body) => ({ id: uuidv4(), type: 'text', data: { headline, text: body } });
+  const panels = [text('Opening hours', 'Daily'), { id: uuidv4(), type: 'text', data: { text: 'Without a headline' } }];
   const page = {
     id: uuidv4(),
     slug: `example-${uuidv4()}`,
@@ -33,6 +34,7 @@ describe('Example set', () => {
           slots: { left: [text('Left one'), text('Left two')], right: [text('Right one'), text('Right two')] }
         },
         { id: uuidv4(), type: 'teaser-list', data: { headline: 'Related', entries: { pick: 'items', type: 'text', filter: [{ property: 'category', equals: category }], order: [{ property: 'headline', direction: 'asc' }] } } },
+        { id: uuidv4(), type: 'accordion', slots: { panels } },
         { id: uuidv4(), type: 'teaser-list', data: { headline: 'Nothing related', entries: { pick: 'items', type: 'text', filter: [{ property: 'category', equals: `none-${category}` }] } } }
       ]
     }
@@ -72,6 +74,13 @@ describe('Example set', () => {
       + '<div class="column-entry"><div class="text"><h2 class="headline">Left two</h2></div></div></div>');
     expect(html).toContain('<div class="column column-right">'
       + '<div class="text"><h2 class="headline">Right one</h2></div><div class="text"><h2 class="headline">Right two</h2></div></div>');
+  });
+
+  test('list entries carry the values of the child that the binding names', () => {
+    expect(html).toContain('<div class="accordion">'
+      + `<details class="accordion-panel" id="panel-${panels[0].id}"><summary>Opening hours</summary><div class="text"><h2 class="headline">Opening hours</h2><p>Daily</p></div></details>`
+      + `<details class="accordion-panel" id="panel-${panels[1].id}"><summary>More</summary><div class="text"><p>Without a headline</p></div></details>`
+      + '</div>');
   });
 
   test('a selection is rendered by the template of its holder, with render and a variant suffix', () => {

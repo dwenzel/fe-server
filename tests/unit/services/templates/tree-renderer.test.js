@@ -11,6 +11,12 @@ const types = new TypeRegistry([
   { name: 'text', kind: 'item', template: '@text--plain' },
   { name: 'columns', kind: 'item', slots: { left: { key: 'columnLeft', as: 'list', entryKey: 'renderedContent' }, right: { as: 'list' } }, template: '@columns' },
   { name: 'box', kind: 'item', slots: { inner: {} }, template: '@box' },
+  {
+    name: 'accordion',
+    kind: 'item',
+    slots: { panels: { key: 'items', as: 'list', entryKey: 'renderedContent', entryData: { label: 'data.header', open: 'data.state.open', kind: 'type', anchor: 'id' } } },
+    template: '@accordion'
+  },
   { name: 'widget', kind: 'item', delivery: 'data' },
   {
     name: 'list',
@@ -25,6 +31,7 @@ const templates = new HandlebarsSetRenderer(new Map(Object.entries({
   '@text': '<p>{{text}}</p>',
   '@columns': '<div class="l">{{#each columnLeft}}<i>{{renderedContent}}</i>{{/each}}</div><div class="r">{{#each right}}<i>{{markup}}</i>{{/each}}</div>',
   '@box': '<section>{{{inner}}}</section>',
+  '@accordion': '{{#each items}}<details id="{{anchor}}" data-kind="{{kind}}"{{#if open}} open{{/if}}><summary>{{#if label}}{{label}}{{else}}-{{/if}}</summary>{{renderedContent}}</details>{{/each}}',
   '@list': '<h2>{{headline}}</h2><ul>{{#each entries}}<li data-id="{{id}}" data-type="{{type}}">{{#if path}}<a href="{{path}}">{{metadata.title}}</a>{{else}}{{render "@text" data}}{{/if}}</li>{{else}}<li>none</li>{{/each}}</ul>'
 })));
 
@@ -71,6 +78,47 @@ describe('TreeRenderer', () => {
   test('a type definition with an invalid slot binding is rejected', () => {
     expect(() => new TypeRegistry([{ name: 'bad', kind: 'item', slots: { a: { as: 'html', entryKey: 'x' } } }]))
       .toThrow(/slot a: as must be one of: markup, list.*slot a: entryKey applies only to a slot bound as list/s);
+  });
+
+  describe('values of children in list entries', () => {
+    const panel = (id, data) => ({ id, type: 'text', data: { text: id, ...data } });
+
+    test('each entry holds the named values of its child beside the markup, leaving out missing values', () => {
+      const item = {
+        id: 'acc',
+        type: 'accordion',
+        data: {},
+        slots: { panels: [panel('one', { header: 'First', state: { open: true } }), { id: 'w', type: 'widget', data: { header: 'Data' } }, panel('two', {})] }
+      };
+
+      expect(renderer.renderItem(item)).toBe(
+        '<details id="one" data-kind="text" open><summary>First</summary><p>one</p></details>' +
+        '<details id="two" data-kind="text"><summary>-</summary><p>two</p></details>'
+      );
+    });
+
+    test('a value is escaped like other data', () => {
+      const item = { id: 'acc', type: 'accordion', data: {}, slots: { panels: [panel('one', { header: '<b>x</b>' })] } };
+
+      expect(renderer.renderItem(item)).toContain('<summary>&lt;b&gt;x&lt;/b&gt;</summary>');
+    });
+
+    test.each([
+      [{ as: 'markup', entryData: { label: 'data.header' } }, 'slot a: entryData applies only to a slot bound as list'],
+      [{ as: 'list', entryData: ['data.header'] }, 'slot a: entryData must be an object of entry keys and paths'],
+      [{ as: 'list', entryData: { '': 'data.header' } }, 'slot a: entryData keys must be non-empty'],
+      [{ as: 'list', entryData: { markup: 'data.header' } }, 'slot a: entryData key markup is the entry key'],
+      [{ as: 'list', entryKey: 'html', entryData: { html: 'id' } }, 'slot a: entryData key html is the entry key'],
+      [{ as: 'list', entryData: { label: 'name' } }, 'slot a: entryData label: path must be id, type, or data followed by property names'],
+      [{ as: 'list', entryData: { label: 'data.' } }, 'slot a: entryData label: path must be id, type, or data followed by property names'],
+      [{ as: 'list', entryData: { label: 3 } }, 'slot a: entryData label: path must be id, type, or data followed by property names']
+    ])('rejects the binding %j', (binding, message) => {
+      expect(() => new TypeRegistry([{ name: 'bad', kind: 'item', slots: { a: binding } }])).toThrow(message);
+    });
+
+    test('accepts paths to id, type, data and nested data', () => {
+      expect(() => new TypeRegistry([{ name: 'ok', kind: 'item', slots: { a: { as: 'list', entryData: { a: 'id', b: 'type', c: 'data', d: 'data.x.y' } } } }])).not.toThrow();
+    });
   });
 
   describe('selections', () => {

@@ -78,6 +78,34 @@ function checkSlotBinding(name, options) {
       messages.push(`slot ${name}: entryKey applies only to a slot bound as list`);
     }
   }
+  if (options.entryData !== undefined) {
+    messages.push(...checkEntryData(name, options));
+  }
+  return messages;
+}
+
+/** A path to a value of a child for a list entry: id, type, or data followed by property names. */
+const ENTRY_DATA_PATH = /^(id|type|data(\.[^.]+)*)$/;
+
+function checkEntryData(name, options) {
+  const { entryData } = options;
+  if (options.as !== 'list') {
+    return [`slot ${name}: entryData applies only to a slot bound as list`];
+  }
+  if (!entryData || typeof entryData !== 'object' || Array.isArray(entryData)) {
+    return [`slot ${name}: entryData must be an object of entry keys and paths`];
+  }
+  const entryKey = options.entryKey || 'markup';
+  const messages = [];
+  for (const [key, path] of Object.entries(entryData)) {
+    if (!key) {
+      messages.push(`slot ${name}: entryData keys must be non-empty`);
+    } else if (key === entryKey) {
+      messages.push(`slot ${name}: entryData key ${key} is the entry key`);
+    } else if (typeof path !== 'string' || !ENTRY_DATA_PATH.test(path)) {
+      messages.push(`slot ${name}: entryData ${key}: path must be id, type, or data followed by property names`);
+    }
+  }
   return messages;
 }
 

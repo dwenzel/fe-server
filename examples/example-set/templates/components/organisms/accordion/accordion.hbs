@@ -1,0 +1,4 @@
+{{!-- Item type accordion: one panel per child, titled with a value of the child named by entryData --}}
+<div class="accordion">
+  {{#each items}}<details class="accordion-panel" id="panel-{{anchor}}"><summary>{{#if label}}{{label}}{{else}}More{{/if}}</summary>{{renderedContent}}</details>{{/each}}
+</div>
