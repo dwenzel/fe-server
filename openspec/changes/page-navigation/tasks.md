@@ -2,7 +2,7 @@
 
 ## 1. Content model
 
-- [ ] 1.1 Accept, validate, store and deliver the optional `navigation` object of a page (title, hidden, position, section); document it in `spec/feServerAPI.yaml`; verify with unit tests for a valid object and each violation, and a functional test that writes and reads it back
+- [x] 1.1 Accept, validate, store and deliver the optional `navigation` object of a page (title, hidden, position, section); document it in `spec/feServerAPI.yaml`; verify with unit tests for a valid object and each violation, and a functional test that writes and reads it back
 
 ## 2. Manifest
 

@@ -49,6 +49,16 @@ describe('Page content', () => {
     expect(response.body.violations.map(v => v.location)).toEqual(['/locale', '/assets/0/kind', '/type']);
   });
 
+  test('the navigation object is stored and delivered; an unknown property is named', async () => {
+    const page = await createPage({ id: uuidv4(), navigation: { title: 'Short', hidden: true, position: 2, section: true } });
+
+    expect((await backend.get(`/pages/${page.id}`)).body.navigation).toEqual(page.navigation);
+
+    const response = await backend.post('/pages', { id: uuidv4(), navigation: { sorting: 1 } });
+    expect(response.status).toBe(400);
+    expect(response.body.violations.map(v => v.location)).toEqual(['/navigation/sorting']);
+  });
+
   test('the locale is stored in its canonical spelling', async () => {
     const page = await createPage({ id: uuidv4(), locale: 'en-gb' });
 

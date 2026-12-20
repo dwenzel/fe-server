@@ -11,6 +11,34 @@ import { MemoryRepository } from '../services/storage/memory-repository.js';
 import { WriteLock } from '../services/storage/write-lock.js';
 import { withIds } from '../services/content/violations.js';
 
+/** The properties of the navigation object of a page and the check of each value. */
+const NAVIGATION_PROPERTIES = {
+  title: value => (typeof value === 'string' && value !== '') || 'title must be a non-empty string',
+  hidden: value => typeof value === 'boolean' || 'hidden must be true or false',
+  position: value => Number.isInteger(value) || 'position must be an integer',
+  section: value => typeof value === 'boolean' || 'section must be true or false'
+};
+
+/**
+ * Checks the optional navigation object of a page: { title, hidden, position, section }.
+ */
+function checkNavigation(page) {
+  const { navigation } = page;
+  if (navigation === undefined) {
+    return [];
+  }
+  if (!navigation || typeof navigation !== 'object' || Array.isArray(navigation)) {
+    return [{ location: '/navigation', message: 'navigation must be an object' }];
+  }
+  return Object.entries(navigation).flatMap(([name, value]) => {
+    if (!Object.hasOwn(NAVIGATION_PROPERTIES, name)) {
+      return [{ location: `/navigation/${name}`, message: `unknown property ${name}; allowed: ${Object.keys(NAVIGATION_PROPERTIES).join(', ')}` }];
+    }
+    const result = NAVIGATION_PROPERTIES[name](value);
+    return result === true ? [] : [{ location: `/navigation/${name}`, message: result }];
+  });
+}
+
 /** Kinds of page assets and the property that names where each is loaded from. */
 export const ASSET_KINDS = ['style', 'script'];
 
@@ -135,7 +163,7 @@ class PagesMiddleware {
     }
 
     // Validate parent, type, data, locale, assets and slots; every violation is reported
-    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...this.checkAssets(page)];
+    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...this.checkAssets(page), ...checkNavigation(page)];
     if (this.contentStore) {
       const type = page.type === undefined ? 'default' : page.type;
       const typeViolations = this.checkType(type, page.data);
