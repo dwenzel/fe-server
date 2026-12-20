@@ -14,7 +14,7 @@ A page MAY carry a `navigation` object with a menu title (`title`, a non-empty s
 ## ADDED Requirements
 
 ### Requirement: Menu lists of a page
-The `menus` of a page's navigation SHALL be an object of non-empty names and lists. An entry of a list SHALL name either a page by its id, or an address outside the site with a title, and MAY add further values in `values`. The system SHALL reject a page with an invalid list and report every violation with its location. It SHALL NOT require a referenced page to be stored.
+The `menus` of a page's navigation SHALL be an object of non-empty names and lists. An entry of a list SHALL name either a page by its id, optionally with its own title, or an address outside the site with a title, and MAY add further values in `values`. The system SHALL reject a page with an invalid list and report every violation with its location. It SHALL NOT require a referenced page to be stored.
 
 #### Scenario: Footer list on the root
 - **WHEN** a client writes the root page with a list `footer` of two page references and one link

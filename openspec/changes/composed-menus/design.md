@@ -28,6 +28,7 @@ A page carries its lists in `navigation.menus`, by name:
     "footer": [
       { "page": "3f1c…" },
       { "page": "9a07…", "values": { "isSignLanguage": true } },
+      { "page": "c2d4…", "title": "Press" },
       { "url": "https://example.org/press", "title": "Press" }
     ]
   }
@@ -42,7 +43,8 @@ Alternatives considered:
 
 ### Entries: page references and links
 
-- `{ "page": id }` names a page. The entry gets the page's title (menu title, else metadata title, else name), its path, and `active` / `current` as in a tree. A page kept out of tree menus (`hidden`) is listed: a footer page is usually hidden from the main menu. A reference to a page that is not stored or has no path is left out, so pages can be published in any order and a removed page disappears from the menu.
+- `{ "page": id }` names a page. The entry gets the page's title (the entry's own `title`, else the page's menu title, else its metadata title, else its name), its path, and `active` / `current` as in a tree. A page kept out of tree menus (`hidden`) is listed: a footer page is usually hidden from the main menu. A reference to a page that is not stored or has no path is left out, so pages can be published in any order and a removed page disappears from the menu.
+- A page reference may state its own `title`. In TYPO3, footer and meta folders mostly hold shortcut pages that point to another page and show their own title (a "Press" shortcut to the page "Press area"); the source sends the target with the shortcut's title, since shortcuts are not published.
 - `{ "url": address, "title": text }` is a link outside the site. The entry gets the title, the address as `path`, and `external: true`.
 - `values` (optional, an object) adds further values to the entry, such as a flag the template uses for an icon. `entryData` of the menu adds values of a referenced page, as for the other kinds.
 
@@ -58,7 +60,7 @@ The server's field names of a list entry are `title`, `path`, `active`, `current
 
 ### Validation
 
-A page's `navigation.menus` is an object of non-empty names and lists; an entry has either a `page` (an id) or a `url` and a `title` (non-empty strings), and optionally `values` (an object whose keys are not a field name of the server). Every violation is reported with its location, as for other page properties. Whether a referenced page exists is not checked on writing.
+A page's `navigation.menus` is an object of non-empty names and lists; an entry has either a `page` (an id, optionally with a `title`) or a `url` and a `title` (non-empty strings), and optionally `values` (an object whose keys are not a field name of the server). Every violation is reported with its location, as for other page properties. Whether a referenced page exists is not checked on writing.
 
 ## Risks / Trade-offs
 

@@ -14,11 +14,16 @@ A list menu SHALL take its entries from the list of its name carried by the near
 - **THEN** the menu lists the section page's entries, and a page outside the section gets the root's entries
 
 ### Requirement: Entries of a list menu
-An entry referring to a page SHALL hold that page's title and path and SHALL mark the current page and its ancestors, also for a page kept out of tree menus. An entry with an address SHALL hold its title and address and be marked external. The system SHALL leave out an entry whose page is not stored or cannot be reached, and SHALL add the values the entry carries.
+An entry referring to a page SHALL hold its own title if it states one, else that page's title, and the page's path, and SHALL mark the current page and its ancestors, also for a page kept out of tree menus. An entry with an address SHALL hold its title and address and be marked external. The system SHALL leave out an entry whose page is not stored or cannot be reached, and SHALL add the values the entry carries.
 
 #### Scenario: Current page in a list
 - **WHEN** a hidden page that a list refers to is rendered
 - **THEN** its entry in the list menu is marked current
+
+#### Scenario: Title of a shortcut
+- **GIVEN** a list entry that refers to the page "Press area" with the title "Press"
+- **WHEN** a page is rendered
+- **THEN** the entry shows "Press" and the path of "Press area"
 
 #### Scenario: Removed page
 - **WHEN** a page a list refers to is removed

@@ -2,7 +2,7 @@
 
 ## 1. Content model
 
-- [ ] 1.1 Accept, validate, store and deliver `navigation.menus` (names, entries with `page` or `url` and `title`, optional `values`); document it in `spec/feServerAPI.yaml`; verify with unit tests for valid lists and each violation, and a functional test that writes and reads a list back
+- [ ] 1.1 Accept, validate, store and deliver `navigation.menus` (names, entries with `page` and an optional `title`, or `url` and `title`, optional `values`); document it in `spec/feServerAPI.yaml`; verify with unit tests for valid lists and each violation, and a functional test that writes and reads a list back
 
 ## 2. Manifest
 
@@ -10,7 +10,7 @@
 
 ## 3. Rendering
 
-- [ ] 3.1 Find the nearest page at or above the current page that carries the list, resolve page references to title and path with `active` and `current`, list hidden pages, leave out references that cannot be resolved, add links and values; an item rendered by id gets the root's list; verify with unit tests for each scenario in the delta specs
+- [ ] 3.1 Find the nearest page at or above the current page that carries the list, resolve page references to title (the entry's own, else the page's) and path with `active` and `current`, list hidden pages, leave out references that cannot be resolved, add links and values; an item rendered by id gets the root's list; verify with unit tests for each scenario in the delta specs
 
 ## 4. Example set and documentation
 
