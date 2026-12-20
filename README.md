@@ -89,6 +89,7 @@ Environment variables:
 | `TYPES_DIR` | `templates/types` | Directory with the type definitions |
 | `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
+| `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
 
 Content is kept across restarts in the database file. Requires Node.js 22.13 or later, for the built-in `node:sqlite` module.
 

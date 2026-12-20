@@ -21,6 +21,12 @@ export default {
     format: process.env.LOG_FORMAT || 'json',
   },
   
+  // Tests: TEST_RESET=true lets the functional tests clear all content through the reset marker.
+  // Off by default, so that no other instance can be cleared that way.
+  testing: {
+    reset: process.env.TEST_RESET === 'true',
+  },
+
   // Status values
   statusValues: ['Option1', 'Option2'],
 };

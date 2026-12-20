@@ -44,6 +44,7 @@ jobs:
           sleep 5
         env:
           NODE_ENV: test
+          TEST_RESET: 'true'
           PORT: 8080
           API_KEY: test-api-key
 

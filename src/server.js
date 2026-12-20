@@ -115,38 +115,41 @@ logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}`, (req, res, next) => apiRouter(req, res, next));
 app.use('/', (req, res, next) => pagesRouter(req, res, next));
 
-// Watch for reset marker file changes (for testing)
-try {
-  // Create an empty marker file if it doesn't exist
-  if (!fs.existsSync(resetMarkerPath)) {
-    fs.writeFileSync(resetMarkerPath, '');
-  }
-
-  // Watch the marker file for changes
-  fs.watch(resetMarkerPath, async (eventType) => {
-    if (eventType === 'change') {
-      logger.info('Reset marker changed, reinitializing server state');
-
-      // Get the reset marker content - might indicate which test is running
-      const markerContent = fs.readFileSync(resetMarkerPath, 'utf-8');
-      logger.info(`Reset requested by: ${markerContent}`);
-
-      // Remove all content from the database, then recreate middleware instances
-      try {
-        await repository.clear();
-      } catch (error) {
-        logger.error(`Failed to clear the content database: ${error.message}`, error);
-      }
-      pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
-      itemsMiddleware = new ItemsMiddleware(logger, contentStore);
-      templateRenderer = new TemplateRenderer(templateConfig, logger);
-
-      // Reconfigure routers
-      setupRouters();
+// Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
+if (config.testing.reset) {
+  logger.info('Test reset enabled: the reset marker clears all content');
+  try {
+    // Create an empty marker file if it doesn't exist
+    if (!fs.existsSync(resetMarkerPath)) {
+      fs.writeFileSync(resetMarkerPath, '');
     }
-  });
-} catch (error) {
-  logger.error(`Failed to set up file watcher: ${error.message}`, error);
+
+    // Watch the marker file for changes
+    fs.watch(resetMarkerPath, async (eventType) => {
+      if (eventType === 'change') {
+        logger.info('Reset marker changed, reinitializing server state');
+
+        // Get the reset marker content - might indicate which test is running
+        const markerContent = fs.readFileSync(resetMarkerPath, 'utf-8');
+        logger.info(`Reset requested by: ${markerContent}`);
+
+        // Remove all content from the database, then recreate middleware instances
+        try {
+          await repository.clear();
+        } catch (error) {
+          logger.error(`Failed to clear the content database: ${error.message}`, error);
+        }
+        pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
+        itemsMiddleware = new ItemsMiddleware(logger, contentStore);
+        templateRenderer = new TemplateRenderer(templateConfig, logger);
+
+        // Reconfigure routers
+        setupRouters();
+      }
+    });
+  } catch (error) {
+    logger.error(`Failed to set up file watcher: ${error.message}`, error);
+  }
 }
 
 // The routers are now created and mounted in the setupRouters() function

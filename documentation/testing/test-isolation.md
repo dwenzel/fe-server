@@ -12,6 +12,7 @@ Functional tests can sometimes interfere with each other, especially when they s
 
 The server implements a reset mechanism that allows tests to trigger a clean slate for the server state:
 
+- It is enabled only when the server is started with `TEST_RESET=true`; otherwise the server does not watch the marker, so the tests cannot clear a server that is not meant for them
 - A `reset-server.marker` file in the `data/` directory acts as a trigger
 - The server watches for changes to this file
 - When the file is updated, the server removes all content from its database and reinitializes its middleware instances and routers
