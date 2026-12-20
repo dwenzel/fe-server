@@ -46,6 +46,7 @@ jobs:
           NODE_ENV: test
           TEST_RESET: 'true'
           TEMPLATE_SET: examples/example-set
+          TARGET_NAME: functional-tests
           PORT: 8080
           API_KEY: test-api-key
 

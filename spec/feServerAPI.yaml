@@ -22,6 +22,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Page'
+      parameters:
+        - $ref: '#/components/parameters/Target'
       responses:
         '201':
           description: Page stored
@@ -33,6 +35,12 @@ paths:
                 $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
   /api/v1/backend/pages/{id}:
     put:
       summary: Republish a stored page with its items
@@ -41,6 +49,7 @@ paths:
       security:
         - ApiKeyAuth: []
       parameters:
+        - $ref: '#/components/parameters/Target'
         - name: id
           in: path
           required: true
@@ -66,6 +75,12 @@ paths:
           description: Unauthorized
         '404':
           description: Page not found
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
     delete:
       summary: Delete a page
       description: >-
@@ -74,6 +89,7 @@ paths:
       security:
         - ApiKeyAuth: []
       parameters:
+        - $ref: '#/components/parameters/Target'
         - name: id
           in: path
           required: true
@@ -89,6 +105,12 @@ paths:
           description: Unauthorized
         '404':
           description: Page not found
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
   /api/v1/backend/items:
     post:
       summary: Create or replace an independent item
@@ -105,6 +127,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Item'
+      parameters:
+        - $ref: '#/components/parameters/Target'
       responses:
         '201':
           description: Item stored
@@ -116,12 +140,19 @@ paths:
                 $ref: '#/components/schemas/ValidationError'
         '401':
           description: Unauthorized
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
   /api/v1/backend/items/{id}:
     put:
       summary: Update an item
       security:
         - ApiKeyAuth: []
       parameters:
+        - $ref: '#/components/parameters/Target'
         - name: id
           in: path
           required: true
@@ -148,12 +179,16 @@ paths:
         '404':
           description: Item not found
         '409':
-          description: The item is embedded in a page or item and can only be written or removed with it
+          description: >-
+            The item is embedded in a page or item and can only be written or removed with it, or the
+            request states another target than this server's (X-Target, answered as TargetConflict).
+            Nothing is applied.
     delete:
       summary: Delete an item
       security:
         - ApiKeyAuth: []
       parameters:
+        - $ref: '#/components/parameters/Target'
         - name: id
           in: path
           required: true
@@ -168,7 +203,10 @@ paths:
         '404':
           description: Item not found
         '409':
-          description: The item is embedded in a page or item and can only be written or removed with it
+          description: >-
+            The item is embedded in a page or item and can only be written or removed with it, or the
+            request states another target than this server's (X-Target, answered as TargetConflict).
+            Nothing is applied.
   /api/v1/backend/batch:
     post:
       summary: Publish and remove pages and independent items in one request
@@ -192,6 +230,8 @@ paths:
                   type: array
                   items:
                     $ref: '#/components/schemas/BatchEntry'
+      parameters:
+        - $ref: '#/components/parameters/Target'
       responses:
         '200':
           description: Every entry with its result, in the order sent
@@ -215,6 +255,12 @@ paths:
           description: Unauthorized
         '413':
           description: The body is larger than the configured limit (BODY_LIMIT); nothing is applied
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
   /api/v1/backend/shared:
     get:
       summary: List the stored shared documents
@@ -269,6 +315,8 @@ paths:
             schema:
               type: object
               description: The document itself, any JSON object
+      parameters:
+        - $ref: '#/components/parameters/Target'
       responses:
         '200':
           description: The document was replaced
@@ -286,6 +334,12 @@ paths:
           description: The name is not listed by the active template set, the locale is invalid, or the body is not a JSON object
         '401':
           description: Unauthorized
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
     get:
       summary: Read a shared document
       security:
@@ -307,6 +361,8 @@ paths:
       summary: Remove a shared document
       security:
         - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Target'
       responses:
         '204':
           description: The document was removed
@@ -316,6 +372,42 @@ paths:
           description: Unauthorized
         '404':
           description: No document is stored under this name and locale
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
+  /api/v1/backend/status:
+    get:
+      summary: Publication status of every stored page and independent item
+      description: >-
+        Lets a source find out what is missing or outdated on this target. Embedded items are part
+        of the page that holds them and are not listed.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [target, pages, items]
+                properties:
+                  target:
+                    type: string
+                    nullable: true
+                  pages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicationStatus'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicationStatus'
+        '401':
+          description: Unauthorized
   /api/v1/version:
     get:
       summary: Versions of the API and of the active template set
@@ -337,6 +429,10 @@ paths:
                     type: string
                   templateSet:
                     $ref: '#/components/schemas/TemplateSetIdentity'
+                  target:
+                    type: string
+                    nullable: true
+                    description: Name of the target this server serves (TARGET_NAME), null if none is configured
   /api/v1/backend/template-set/activate:
     post:
       summary: Activate the configured template set
@@ -348,6 +444,8 @@ paths:
         found is reported. Stored content is not changed.
       security:
         - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Target'
       responses:
         '200':
           description: The set is active
@@ -363,6 +461,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TemplateSetProblems'
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
   /api/v1/pages:
     get:
       summary: Get all pages (public)
@@ -672,6 +776,17 @@ components:
       type: apiKey
       in: header
       name: X-Api-Key
+  parameters:
+    Target:
+      name: X-Target
+      in: header
+      required: false
+      description: >-
+        The target the write is meant for. A server configured with another name (TARGET_NAME), or
+        with none, refuses the write with 409 and applies nothing. Without the header the write is
+        processed.
+      schema:
+        type: string
   schemas:
     QueryResult:
       type: object
@@ -999,6 +1114,34 @@ components:
           type: array
           items:
             type: object
+    TargetConflict:
+      type: object
+      required: [error, target]
+      properties:
+        error:
+          type: string
+        target:
+          type: string
+          nullable: true
+          description: The name of this server's target, null if it has none
+    PublicationStatus:
+      type: object
+      required: [id, publishedAt, fingerprint]
+      properties:
+        id:
+          type: string
+          format: uuid
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Time of the last publication; null for content stored before the server recorded it
+        fingerprint:
+          type: string
+          nullable: true
+          description: >-
+            sha256 of the canonical form of the published document (keys sorted at every depth), as
+            sha256:<hex>. Identical content gives the same fingerprint. Also answered on publishing.
     SharedDocumentIdentity:
       type: object
       required: [name]

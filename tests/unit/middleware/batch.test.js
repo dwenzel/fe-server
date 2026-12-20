@@ -49,14 +49,15 @@ describe('Batches', () => {
       { action: 'publish', page: root }
     ]);
 
+    const fingerprint = expect.stringMatching(/^sha256:/);
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       applied: 3,
       rejected: 0,
       results: [
-        { index: 0, action: 'publish', kind: 'page', id: grandchild.id, status: 'created' },
-        { index: 1, action: 'publish', kind: 'page', id: parent.id, status: 'created' },
-        { index: 2, action: 'publish', kind: 'page', id: root.id, status: 'created' }
+        { index: 0, action: 'publish', kind: 'page', id: grandchild.id, status: 'created', fingerprint },
+        { index: 1, action: 'publish', kind: 'page', id: parent.id, status: 'created', fingerprint },
+        { index: 2, action: 'publish', kind: 'page', id: root.id, status: 'created', fingerprint }
       ]
     });
     expect(await pages.pathOf(grandchild.id)).toBe('/parent/grandchild');

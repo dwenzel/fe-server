@@ -175,6 +175,8 @@ export class BatchMiddleware {
     if (outcome.status === 'rejected') {
       result.statusCode = outcome.statusCode;
       Object.assign(result, outcome.body);
+    } else if (outcome.fingerprint) {
+      result.fingerprint = outcome.fingerprint;
     }
     return result;
   }
@@ -220,7 +222,7 @@ export class BatchMiddleware {
 
   outcome(res, status) {
     if (res.statusCode < 300) {
-      return { status };
+      return { status, fingerprint: isPlainObject(res.body) ? res.body.fingerprint : undefined };
     }
     return { status: 'rejected', statusCode: res.statusCode, body: isPlainObject(res.body) ? res.body : { error: String(res.body) } };
   }
