@@ -367,8 +367,8 @@ export class ContentStore {
   /**
    * Stores a prepared independent item, replacing an earlier version and its embedded subtree.
    */
-  async applyIndependentItem(plan) {
-    await this.repository.replaceIndependentItem({ item: plan.item, slots: plan.slots, embedded: plan.embedded });
+  async applyIndependentItem(plan, publication = null) {
+    await this.repository.replaceIndependentItem({ item: plan.item, slots: plan.slots, embedded: plan.embedded }, publication);
   }
 
   /**

@@ -9,6 +9,8 @@ export default {
     host: process.env.HOST || '0.0.0.0',
     // Largest request body, e.g. 10mb; a batch of many pages needs more than a single page
     bodyLimit: process.env.BODY_LIMIT || '10mb',
+    // Name of the target this server serves; a write stating another target is refused
+    target: process.env.TARGET_NAME || null,
   },
   
   // API configuration

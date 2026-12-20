@@ -85,6 +85,7 @@ Environment variables:
 |---|---|---|
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | Address the server listens on |
 | `BODY_LIMIT` | `10mb` | Largest request body; a larger one is answered with 413 |
+| `TARGET_NAME` | none | Name of the target this server serves, reported on `/api/v1/version`; a write stating another target is refused |
 | `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the authenticated API |
 | `CONTENT_DATABASE` | `data/content.sqlite` | SQLite database file holding the content of this target; `:memory:` keeps content only while the process runs |
 | `TEMPLATE_SET` | `templates` | Directory of the template set, see [Template sets](#template-sets). The default set defines pages only; `examples/example-set` is the set the functional tests run with |
@@ -250,6 +251,20 @@ curl -X POST -H 'X-Api-Key: <key>' -H 'Content-Type: application/json' http://lo
 - Each entry is validated and applied like the single request for it; a rejected entry does not stop the others. The answer lists every entry in the order sent, with `created`, `replaced`, `removed` or `rejected` and, for a rejected one, the status, error and violations of the single request.
 - Within a batch, items are applied before the content that refers to them, parent pages before their children, and removed child pages before their parents, so a branch can be published or removed in one batch in any order. The child of a rejected parent is rejected as well.
 - A source that splits a large publication into several batches sends parent pages in the same or an earlier batch. The body size is limited by `BODY_LIMIT` (default `10mb`); a larger body is answered with 413 and nothing is applied.
+
+### Target and publication status
+
+A server serves one target, named by `TARGET_NAME` (e.g. `production`, `preview`). A source may state the target a write is meant for in the header `X-Target`. If the name differs from the server's, or the server has no name, the write is answered with 409 and nothing is applied; a batch is refused as a whole. A write without the header is processed.
+
+Every publication of a page or independent item records its time and a fingerprint: the sha256 of its canonical form, with object keys sorted at every depth. The fingerprint is answered on publishing (also per entry of a batch) and stays the same for identical content. `GET /api/v1/backend/status` lists every stored page and independent item with both, so a source can find what is missing or outdated:
+
+```json
+{ "target": "production",
+  "pages": [ { "id": "…", "publishedAt": "2026-12-20T10:00:00.000Z", "fingerprint": "sha256:3f2a…" } ],
+  "items": [ { "id": "…", "publishedAt": "2026-12-20T10:00:00.000Z", "fingerprint": "sha256:9b1c…" } ] }
+```
+
+Content stored before the server recorded publications is listed with `null` for both.
 
 ### Shared data
 

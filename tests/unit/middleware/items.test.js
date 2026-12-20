@@ -54,7 +54,7 @@ describe('Items Middleware', () => {
     await itemsMiddleware.createItem(mockRequest(item), res);
 
     expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.json).toHaveBeenCalledWith({ success: true, id: item.id });
+    expect(res.json).toHaveBeenCalledWith({ success: true, id: item.id, fingerprint: expect.stringMatching(/^sha256:/) });
     expect(await itemsMiddleware.getItem(item.id)).toEqual({ ...item, slots: {} });
   });
 

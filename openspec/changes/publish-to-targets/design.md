@@ -48,8 +48,15 @@ Navigation, footer and labels appear on every page. Publishing them with each pa
 ### Target name as a guard
 The key already separates instances. The name guards against a source whose configuration pairs the address of one target with the content meant for another.
 
+- The name is configured as `TARGET_NAME` and reported on the version endpoint. A write states its target in the request header `X-Target`, the same way for single publications, removals, batches and shared data, so the documents themselves stay free of it.
+- A server without a name refuses every write that states a target: a forgotten configuration must not accept content meant for a named target. A write without the header is processed.
+- The guard runs before the backend routes and only for requests with a valid key, so a client that may not write learns nothing from it.
+
 ### Fingerprint computed by the server
 The server hashes the canonical form of what it stored. A source that wants to skip unchanged pages compares fingerprints it remembered from earlier responses; it does not have to reproduce the hashing.
+
+- The canonical form is the published document (a page with its slots and embedded items, or an independent item) as JSON with object keys sorted at every depth; the fingerprint is `sha256:<hex>`. It is answered on publishing and per entry of a batch.
+- Time and fingerprint are kept in a table of their own, written in the transaction of the publication and removed with the page or item. Content stored before has no record and is listed with null, so an existing database needs no migration.
 
 ### Storage behind a repository interface, SQLite first
 Pages, items and shared data are read and written through one repository interface with asynchronous calls. It is defined by the operations this change and `define-content-model` need:

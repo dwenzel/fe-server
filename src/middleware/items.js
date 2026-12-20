@@ -8,6 +8,7 @@ import { Router } from 'express';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
 import { withIds } from '../services/content/violations.js';
+import { publicationOf } from '../services/content/fingerprint.js';
 
 class ItemsMiddleware {
   /**
@@ -55,7 +56,8 @@ class ItemsMiddleware {
   }
 
   /**
-   * Validates and stores an independent item. Returns false if a response has been sent.
+   * Validates and stores an independent item. Returns its fingerprint, or false if a response has
+   * been sent.
    */
   async writeItem(req, res) {
     const result = await this.contentStore.prepareIndependentItem(req.body);
@@ -68,8 +70,9 @@ class ItemsMiddleware {
       res.status(400).json({ error: 'Invalid item', violations: withIds(req.body, result.violations) });
       return false;
     }
-    await this.contentStore.applyIndependentItem(result.plan);
-    return true;
+    const publication = publicationOf(req.body);
+    await this.contentStore.applyIndependentItem(result.plan, publication);
+    return publication.fingerprint;
   }
 
   /**
@@ -95,11 +98,12 @@ class ItemsMiddleware {
    * Handle item creation
    */
   async createItem(req, res) {
-    if (!(await this.writeItem(req, res))) {
+    const fingerprint = await this.writeItem(req, res);
+    if (!fingerprint) {
       return;
     }
     this.logger.info(`Created item with ID: ${req.body.id}`);
-    res.status(201).json({ success: true, id: req.body.id });
+    res.status(201).json({ success: true, id: req.body.id, fingerprint });
   }
 
   /**
@@ -115,11 +119,12 @@ class ItemsMiddleware {
       this.logger.warn(`Item not found with ID: ${id}`);
       return res.status(404).json({ error: 'Item not found' });
     }
-    if (!(await this.writeItem(req, res))) {
+    const fingerprint = await this.writeItem(req, res);
+    if (!fingerprint) {
       return;
     }
     this.logger.info(`Updated item with ID: ${id}`);
-    res.status(200).json({ success: true });
+    res.status(200).json({ success: true, fingerprint });
   }
 
   /**

@@ -62,6 +62,14 @@ const SCHEMA = `
     doc TEXT NOT NULL,
     PRIMARY KEY (name, locale)
   ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS publications (
+    kind TEXT NOT NULL,
+    id TEXT NOT NULL,
+    published_at TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    PRIMARY KEY (kind, id)
+  ) STRICT;
 `;
 
 /** JSON path of a data property, e.g. date -> $.data."date", link.href -> $.data."link"."href" */
@@ -157,7 +165,7 @@ export class SqliteRepository extends ContentRepository {
     return row ? JSON.parse(row.doc) : null;
   }
 
-  async replacePage(page, slotsPlan) {
+  async replacePage(page, slotsPlan, publication = null) {
     const document = { ...page };
     delete document.slots;
     this.transaction(() => {
@@ -176,6 +184,7 @@ export class SqliteRepository extends ContentRepository {
         page.type === undefined ? 'default' : page.type,
         JSON.stringify(document)
       );
+      this.recordPublication('page', page.id, publication);
     });
   }
 
@@ -186,6 +195,7 @@ export class SqliteRepository extends ContentRepository {
       }
       this.removeEmbedded('page', id);
       this.statement('DELETE FROM pages WHERE id = ?').run(id);
+      this.recordPublication('page', id, null);
       return true;
     });
   }
@@ -214,7 +224,7 @@ export class SqliteRepository extends ContentRepository {
     return this.statement(sql).all().map(row => JSON.parse(row.doc));
   }
 
-  async replaceIndependentItem(plan) {
+  async replaceIndependentItem(plan, publication = null) {
     const { item, slots, embedded } = plan;
     this.transaction(() => {
       this.statement(`
@@ -222,6 +232,7 @@ export class SqliteRepository extends ContentRepository {
         ON CONFLICT (id) DO UPDATE SET type = excluded.type, holder_kind = NULL, holder_id = NULL, doc = excluded.doc
       `).run(item.id, item.type, JSON.stringify(item));
       this.applySlots('item', item.id, { slots, embedded });
+      this.recordPublication('item', item.id, publication);
     });
   }
 
@@ -236,6 +247,7 @@ export class SqliteRepository extends ContentRepository {
       }
       this.removeEmbedded('item', id);
       this.statement('DELETE FROM items WHERE id = ?').run(id);
+      this.recordPublication('item', id, null);
       const holders = this.statement('SELECT DISTINCT holder_kind, holder_id FROM refs WHERE ref = ?').all(id);
       for (const holder of holders) {
         const slots = JSON.parse(this.statement('SELECT entries FROM slots WHERE holder_kind = ? AND holder_id = ?')
@@ -348,11 +360,39 @@ export class SqliteRepository extends ContentRepository {
       .map(row => (row.locale === '' ? { name: row.name } : { name: row.name, locale: row.locale }));
   }
 
+  /* Publication status ------------------------------------------------------------------------ */
+
+  async listPublications() {
+    const status = row => ({ id: row.id, publishedAt: row.published_at, fingerprint: row.fingerprint });
+    return {
+      pages: this.statement(`
+        SELECT p.id, s.published_at, s.fingerprint FROM pages p
+        LEFT JOIN publications s ON s.kind = 'page' AND s.id = p.id ORDER BY p.rowid
+      `).all().map(status),
+      items: this.statement(`
+        SELECT i.id, s.published_at, s.fingerprint FROM items i
+        LEFT JOIN publications s ON s.kind = 'item' AND s.id = i.id WHERE i.holder_kind IS NULL ORDER BY i.rowid
+      `).all().map(status)
+    };
+  }
+
+  /** Records the publication of a page or independent item, or forgets an earlier one. In a transaction. */
+  recordPublication(kind, id, publication) {
+    if (publication) {
+      this.statement(`
+        INSERT INTO publications (kind, id, published_at, fingerprint) VALUES (?, ?, ?, ?)
+        ON CONFLICT (kind, id) DO UPDATE SET published_at = excluded.published_at, fingerprint = excluded.fingerprint
+      `).run(kind, id, publication.publishedAt, publication.fingerprint);
+    } else {
+      this.statement('DELETE FROM publications WHERE kind = ? AND id = ?').run(kind, id);
+    }
+  }
+
   /* Housekeeping ------------------------------------------------------------------------------ */
 
   async clear() {
     this.transaction(() => {
-      this.db.exec('DELETE FROM refs; DELETE FROM slots; DELETE FROM items; DELETE FROM pages; DELETE FROM shared;');
+      this.db.exec('DELETE FROM refs; DELETE FROM slots; DELETE FROM items; DELETE FROM pages; DELETE FROM shared; DELETE FROM publications;');
     });
   }
 

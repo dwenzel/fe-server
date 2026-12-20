@@ -49,8 +49,9 @@ export class ContentRepository {
    * Replaces a page document and, if a plan is given, its item tree, in one step.
    * @param {Object} page - the page document, without slots
    * @param {Object|null} slotsPlan
+   * @param {{ publishedAt: string, fingerprint: string }|null} [publication] - recorded with the page
    */
-  async replacePage(page, slotsPlan) { throw notImplemented('replacePage', page, slotsPlan); }
+  async replacePage(page, slotsPlan, publication) { throw notImplemented('replacePage', page, slotsPlan, publication); }
 
   /** Removes a page document with its embedded items. @returns {Promise<boolean>} whether it was stored */
   async removePage(id) { throw notImplemented('removePage', id); }
@@ -72,8 +73,9 @@ export class ContentRepository {
   /**
    * Stores an independent item and replaces its item tree, in one step.
    * @param {Object} plan - { item, slots, embedded }
+   * @param {{ publishedAt: string, fingerprint: string }|null} [publication] - recorded with the item
    */
-  async replaceIndependentItem(plan) { throw notImplemented('replaceIndependentItem', plan); }
+  async replaceIndependentItem(plan, publication) { throw notImplemented('replaceIndependentItem', plan, publication); }
 
   /**
    * Removes an independent item with its embedded items and every reference to it.
@@ -121,6 +123,15 @@ export class ContentRepository {
 
   /** @returns {Promise<Array<{ name: string, locale?: string }>>} what is stored, by name and locale */
   async listShared() { throw notImplemented('listShared'); }
+
+  /* Publication status ------------------------------------------------------------------------ */
+
+  /**
+   * Every stored page and independent item with the time and fingerprint of its last publication;
+   * both are null for content stored without them. Pages first, each kind in the order first stored.
+   * @returns {Promise<{ pages: Array<{ id, publishedAt, fingerprint }>, items: Array<{ id, publishedAt, fingerprint }> }>}
+   */
+  async listPublications() { throw notImplemented('listPublications'); }
 
   /* Housekeeping ------------------------------------------------------------------------------ */
 

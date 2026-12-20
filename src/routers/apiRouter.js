@@ -4,6 +4,8 @@
 import { Router } from 'express';
 import logger from '../services/logger.js';
 import config from '../config.js';
+import { createTargetGuard } from '../middleware/target.js';
+import { createStatusRouter } from './statusRouter.js';
 import { createTypesRouter } from './typesRouter.js';
 import { createQueryRouter } from './queryRouter.js';
 
@@ -33,6 +35,7 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, 
       version: apiVersion,
       server: 'Frontend Server API'
     };
+    body.target = config.server.target;
     if (templateSet) {
       body.templateSet = { name: templateSet.name, version: templateSet.version };
     }
@@ -49,9 +52,13 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, 
     apiRouter.use('/query', createQueryRouter(selectionResolver, typeRegistry));
   }
 
+  // A write meant for another target is refused before any backend route
+  apiRouter.use('/backend', createTargetGuard(config.server.target));
+
   // Mount backend routes for CRUD operations
   apiRouter.use('/backend/pages', pagesMiddleware.getRouter());
   apiRouter.use('/backend/items', itemsMiddleware.getRouter());
+  apiRouter.use('/backend/status', createStatusRouter(pagesMiddleware.repository, config.server.target));
   if (sharedMiddleware) {
     apiRouter.use('/backend/shared', sharedMiddleware.getRouter());
   }

@@ -25,9 +25,9 @@
 
 ## 5. Target and status
 
-- [ ] 5.1 Add the target name to the configuration and the version endpoint, and refuse publications and batches stating another target with status 409; verify with functional tests
-- [ ] 5.2 Record publication time and fingerprint per page and per independent item and add the status endpoint; verify with functional tests that the fingerprint is stable for identical content and changes with the content
+- [x] 5.1 Add the target name to the configuration and the version endpoint, and refuse publications and batches stating another target with status 409; verify with functional tests
+- [x] 5.2 Record publication time and fingerprint per page and per independent item and add the status endpoint; verify with functional tests that the fingerprint is stable for identical content and changes with the content
 
 ## 6. Integration
 
-- [ ] 6.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass
+- [x] 6.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass

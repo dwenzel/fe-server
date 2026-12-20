@@ -29,6 +29,8 @@ export class MemoryRepository extends ContentRepository {
     this.slots = new Map();
     // name and locale -> shared document
     this.shared = new Map();
+    // holder key -> { publishedAt, fingerprint }, for pages and independent items
+    this.publications = new Map();
   }
 
   /* Pages ------------------------------------------------------------------------------------- */
@@ -65,13 +67,14 @@ export class MemoryRepository extends ContentRepository {
     return copy(current) || null;
   }
 
-  async replacePage(page, slotsPlan) {
+  async replacePage(page, slotsPlan, publication = null) {
     const document = copy(page);
     delete document.slots;
     if (slotsPlan) {
       this.applySlots('page', page.id, copy(slotsPlan));
     }
     this.pages.set(page.id, document);
+    this.recordPublication('page', page.id, publication);
   }
 
   async removePage(id) {
@@ -80,6 +83,7 @@ export class MemoryRepository extends ContentRepository {
     }
     this.removeEmbedded('page', id);
     this.pages.delete(id);
+    this.publications.delete(holderKey('page', id));
     return true;
   }
 
@@ -103,11 +107,12 @@ export class MemoryRepository extends ContentRepository {
       .map(copy);
   }
 
-  async replaceIndependentItem(plan) {
+  async replaceIndependentItem(plan, publication = null) {
     const { item, slots, embedded } = copy(plan);
     this.items.set(item.id, item);
     this.holders.delete(item.id);
     this.applySlots('item', item.id, { slots, embedded });
+    this.recordPublication('item', item.id, publication);
   }
 
   async removeIndependentItem(id) {
@@ -119,6 +124,7 @@ export class MemoryRepository extends ContentRepository {
     }
     this.removeEmbedded('item', id);
     this.items.delete(id);
+    this.publications.delete(holderKey('item', id));
     for (const slots of this.slots.values()) {
       for (const name of Object.keys(slots)) {
         slots[name] = slots[name].filter(entry => entry.ref !== id);
@@ -166,6 +172,25 @@ export class MemoryRepository extends ContentRepository {
     return [...this.shared.values()]
       .map(({ name, locale }) => (locale === null ? { name } : { name, locale }))
       .sort(compareShared);
+  }
+
+  /* Publication status ------------------------------------------------------------------------ */
+
+  async listPublications() {
+    const status = kind => id => ({ id, publishedAt: null, fingerprint: null, ...this.publications.get(holderKey(kind, id)) });
+    return {
+      pages: [...this.pages.keys()].map(status('page')),
+      items: [...this.items.keys()].filter(id => !this.holders.has(id)).map(status('item'))
+    };
+  }
+
+  /** Records the publication of a page or independent item, or forgets an earlier one. */
+  recordPublication(kind, id, publication) {
+    if (publication) {
+      this.publications.set(holderKey(kind, id), { publishedAt: publication.publishedAt, fingerprint: publication.fingerprint });
+    } else {
+      this.publications.delete(holderKey(kind, id));
+    }
   }
 
   /* Housekeeping ------------------------------------------------------------------------------ */

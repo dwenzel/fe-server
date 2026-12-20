@@ -202,6 +202,54 @@ export function describeRepository(name, create, destroy = async () => {}) {
       });
     });
 
+    describe('publication status', () => {
+      const first = { publishedAt: '2026-12-20T10:00:00.000Z', fingerprint: 'sha256:aa' };
+      const second = { publishedAt: '2026-12-20T11:00:00.000Z', fingerprint: 'sha256:bb' };
+
+      test('lists pages and independent items with their last publication, in the order first stored', async () => {
+        const [root, child] = [{ id: uuidv4(), isRoot: true }, { id: uuidv4() }];
+        const [news, inner] = [item('news'), item('text')];
+        await repository.replacePage(root, null, first);
+        await repository.replacePage(child, plan({ main: [{ item: inner.id }] }, [{ item: inner, slots: {}, holder: { kind: 'page', id: child.id } }]), first);
+        await repository.replaceIndependentItem({ item: news, slots: {}, embedded: [] }, first);
+        await repository.replacePage(root, null, second);
+
+        expect(await repository.listPublications()).toEqual({
+          pages: [{ id: root.id, ...second }, { id: child.id, ...first }],
+          items: [{ id: news.id, ...first }]
+        });
+      });
+
+      test('content stored without a publication is listed without time and fingerprint', async () => {
+        const page = { id: uuidv4() };
+        await repository.replacePage(page, null);
+
+        expect((await repository.listPublications()).pages).toEqual([{ id: page.id, publishedAt: null, fingerprint: null }]);
+      });
+
+      test('a removed page or item leaves the status; clear empties it', async () => {
+        const [page, news, other] = [{ id: uuidv4() }, item('news'), item('news')];
+        await repository.replacePage(page, null, first);
+        await repository.replaceIndependentItem({ item: news, slots: {}, embedded: [] }, first);
+        await repository.replaceIndependentItem({ item: other, slots: {}, embedded: [] }, first);
+
+        await repository.removePage(page.id);
+        await repository.removeIndependentItem(news.id);
+        expect(await repository.listPublications()).toEqual({ pages: [], items: [{ id: other.id, ...first }] });
+
+        await repository.clear();
+        expect(await repository.listPublications()).toEqual({ pages: [], items: [] });
+      });
+
+      test('a page stored again without a publication drops the earlier one', async () => {
+        const page = { id: uuidv4() };
+        await repository.replacePage(page, null, first);
+        await repository.replacePage(page, null);
+
+        expect((await repository.listPublications()).pages[0]).toEqual({ id: page.id, publishedAt: null, fingerprint: null });
+      });
+    });
+
     describe('shared documents', () => {
       test('stores documents per name and locale, the one without locale apart', async () => {
         expect(await repository.putShared('labels', null, { more: 'more' })).toBe(true);

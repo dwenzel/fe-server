@@ -10,6 +10,7 @@ import { checkSelectionsInData } from '../services/content/selections.js';
 import { MemoryRepository } from '../services/storage/memory-repository.js';
 import { WriteLock } from '../services/storage/write-lock.js';
 import { withIds } from '../services/content/violations.js';
+import { publicationOf } from '../services/content/fingerprint.js';
 
 /** The properties of the navigation object of a page and the check of each value. */
 const NAVIGATION_PROPERTIES = {
@@ -368,8 +369,14 @@ class PagesMiddleware {
   /**
    * Stores a page document together with its item tree.
    */
+  /**
+   * Stores a page with its slots and records its publication.
+   * @returns {Promise<string>} the fingerprint of the published page
+   */
   async storePage(page, slotsPlan) {
-    await this.repository.replacePage(page, this.contentStore ? slotsPlan || null : null);
+    const publication = publicationOf(page);
+    await this.repository.replacePage(page, this.contentStore ? slotsPlan || null : null, publication);
+    return publication.fingerprint;
   }
 
   /**
@@ -510,10 +517,10 @@ class PagesMiddleware {
    */
   async createPage(req, res) {
     const page = req.body;
-    await this.storePage(page, req.slotsPlan);
+    const fingerprint = await this.storePage(page, req.slotsPlan);
 
     this.logger.info(`Created page with ID: ${page.id}`);
-    res.status(201).json({ success: true, id: page.id });
+    res.status(201).json({ success: true, id: page.id, fingerprint });
   }
 
   /**
@@ -527,10 +534,10 @@ class PagesMiddleware {
       return res.status(404).json({ error: 'Page not found' });
     }
 
-    await this.storePage(req.body, req.slotsPlan);
+    const fingerprint = await this.storePage(req.body, req.slotsPlan);
 
     this.logger.info(`Updated page with ID: ${id}`);
-    res.status(200).json({ success: true });
+    res.status(200).json({ success: true, fingerprint });
   }
 
   /**
