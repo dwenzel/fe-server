@@ -88,14 +88,14 @@ The system SHALL NOT execute program code from a template set. Helpers available
 - **THEN** the system does not load or run them
 
 ### Requirement: Menus in the manifest
-The manifest of a set MAY declare named menus, each of the kind `tree` or `breadcrumb`, with options for where it starts, its extent, and the shape of its entries. The system SHALL not activate a set with an invalid menu declaration, including an option of the other kind, and SHALL report the menu and the problem.
+The manifest of a set MAY declare named menus, each of the kind `tree`, `breadcrumb` or `list`, with options for where it starts or which list it shows, its extent, and the shape of its entries. The system SHALL not activate a set with an invalid menu declaration, including an option of another kind, and SHALL report the menu and the problem.
 
 #### Scenario: Menus declared
-- **WHEN** a set declares a tree menu starting at the section with depth 2 and a breadcrumb starting at the root
+- **WHEN** a set declares a tree menu starting at the section with depth 2, a breadcrumb starting at the root and a list menu showing the list `footer`
 - **THEN** the system activates the set
 
 #### Scenario: Unknown kind
-- **WHEN** a set declares a menu of a kind other than `tree` or `breadcrumb`
+- **WHEN** a set declares a menu of a kind other than `tree`, `breadcrumb` or `list`
 - **THEN** the system does not activate the set and reports the menu's name
 
 #### Scenario: Unknown field
@@ -103,5 +103,5 @@ The manifest of a set MAY declare named menus, each of the kind `tree` or `bread
 - **THEN** the system does not activate the set and reports the menu's name and the field
 
 #### Scenario: Option of the other kind
-- **WHEN** a breadcrumb menu states a depth, or a tree menu states the level it begins at
+- **WHEN** a breadcrumb menu states a depth, a tree menu states the level it begins at, or a list menu states where it starts
 - **THEN** the system does not activate the set and reports the menu's name and the option
