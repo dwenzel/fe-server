@@ -45,16 +45,24 @@ describe('Menus', () => {
       expect(checkMenus({
         main: { kind: 'tree', start: 'section', depth: 4, maxEntries: 5, firstLevel: 0, entries: 'pages', fields: { path: 'link', level: 'lvl', subtitle: 'sub' }, entryData: { subtitle: 'data.subtitle', key: 'metadata.title', anchor: 'id' } },
         crumbs: { kind: 'breadcrumb', start: '/about', fromLevel: 1, firstLevel: 1, entries: 'pages', fields: { path: 'link' } },
-        plain: { kind: 'tree', start: 'root' }
+        plain: { kind: 'tree', start: 'root' },
+        footer: { kind: 'list', list: 'footer', maxEntries: 3, entries: 'pages', fields: { path: 'link', external: 'isExternal' }, entryData: { sub: 'data.subtitle' } }
       })).toEqual([]);
     });
 
     test.each([
-      [{ kind: 'list' }, 'menu "m": kind must be one of: tree, breadcrumb'],
+      [{ kind: 'menu' }, 'menu "m": kind must be one of: tree, breadcrumb, list'],
       [{}, 'menu "m": kind is missing'],
       [{ kind: 'tree', colour: 'red' }, 'menu "m": unknown option colour'],
       [{ kind: 'breadcrumb', depth: 2 }, 'menu "m": option depth applies only to a tree menu'],
-      [{ kind: 'breadcrumb', maxEntries: 2 }, 'menu "m": option maxEntries applies only to a tree menu'],
+      [{ kind: 'breadcrumb', maxEntries: 2 }, 'menu "m": option maxEntries applies only to a tree or list menu'],
+      [{ kind: 'list', start: 'root' }, 'menu "m": option start applies only to a tree or breadcrumb menu'],
+      [{ kind: 'list', depth: 2 }, 'menu "m": option depth applies only to a tree menu'],
+      [{ kind: 'list', firstLevel: 0 }, 'menu "m": option firstLevel applies only to a tree or breadcrumb menu'],
+      [{ kind: 'tree', list: 'footer' }, 'menu "m": option list applies only to a list menu'],
+      [{ kind: 'list', list: '' }, 'menu "m": list must be the name of a menu list'],
+      [{ kind: 'list', fields: { level: 'lvl' } }, 'menu "m": fields: entries have no field level'],
+      [{ kind: 'list', entryData: { external: 'data.x' } }, 'menu "m": entryData key "external" must be non-empty and not one of: title, path, active, current, external'],
       [{ kind: 'tree', fromLevel: 1 }, 'menu "m": option fromLevel applies only to a breadcrumb menu'],
       [{ kind: 'tree', start: 'about' }, 'menu "m": start must be root, section or the path of a page, such as /about'],
       [{ kind: 'tree', depth: 0 }, 'menu "m": depth must be an integer of at least 1'],
@@ -193,6 +201,72 @@ describe('Menus', () => {
       expect(Array.isArray(result.pages[1].children)).toBe(true);
       expect(result.pages[1].children[0]).toEqual({ title: 'Team', link: '/about/team', lvl: 1, active: true, current: true, children: [] });
     });
+  });
+
+  describe('lists', () => {
+    // The root carries the default footer, the section page "project" its own; "about" an empty meta list
+    const listPages = pages.map(page => {
+      if (page.id === 'root') {
+        return { ...page, navigation: { menus: {
+          footer: [{ page: 'secret' }, { page: 'news', title: 'Press' }, { page: 'missing' }, { page: 'loose' }, { url: 'https://example.org/', title: 'Elsewhere', values: { icon: 'out' } }],
+          meta: [{ page: 'about' }]
+        } } };
+      }
+      if (page.id === 'project') {
+        return { ...page, navigation: { ...page.navigation, menus: { footer: [{ page: 'partners', values: { isPlain: true, title: 'ignored' } }] } } };
+      }
+      if (page.id === 'about') {
+        return { ...page, navigation: { ...page.navigation, menus: { meta: [] } } };
+      }
+      return page;
+    });
+    const listTree = new MenuTree(listPages);
+    const footer = (current, declaration = {}) => buildMenus({ footer: { kind: 'list', ...declaration } }, listTree, current).footer;
+
+    test('the root\'s list: hidden pages listed, missing and unreachable ones left out, own titles and links', () => {
+      expect(footer('news')).toEqual([
+        { title: 'Secret', path: '/about/secret' },
+        { title: 'Press', path: '/news', active: true, current: true },
+        { title: 'Elsewhere', path: 'https://example.org/', external: true, icon: 'out' }
+      ]);
+    });
+
+    test('the current hidden page is marked current, its ancestors active', () => {
+      expect(footer('below-secret')[0]).toEqual({ title: 'Secret', path: '/about/secret', active: true });
+      expect(footer('secret')[0]).toEqual({ title: 'Secret', path: '/about/secret', active: true, current: true });
+    });
+
+    test('the nearest list at or above the current page applies; values do not replace server fields', () => {
+      expect(footer('detail')).toEqual([{ title: 'Partners', path: '/project/partners', isPlain: true }]);
+      expect(footer('project')).toEqual([{ title: 'Partners', path: '/project/partners', isPlain: true }]);
+      expect(footer('team').map(entry => entry.title)).toEqual(['Secret', 'Press', 'Elsewhere']);
+    });
+
+    test('an item rendered by id gets the root\'s list without marks', () => {
+      expect(footer(null).map(entry => Object.keys(entry))).toEqual([['title', 'path'], ['title', 'path'], ['title', 'path', 'external', 'icon']]);
+    });
+
+    test('the list is named by the declaration, else by the menu; limited, renamed and with values of the page', () => {
+      const result = buildMenus({
+        menuMeta: { kind: 'list', list: 'meta', entries: 'pages', fields: { path: 'link' }, entryData: { anchor: 'id' } },
+        meta: { kind: 'list' }
+      }, listTree, 'news');
+
+      expect(result.menuMeta).toEqual({ pages: [{ title: 'About', link: '/about', anchor: 'about' }] });
+      expect(result.meta).toEqual([{ title: 'About', path: '/about' }]);
+      expect(footer('news', { maxEntries: 1 }).map(entry => entry.title)).toEqual(['Secret']);
+    });
+
+    test('an empty list is an empty menu, not the list above; a wrapped empty menu is null', () => {
+      expect(buildMenus({ meta: { kind: 'list' } }, listTree, 'team').meta).toEqual([]);
+      expect(buildMenus({ meta: { kind: 'list', entries: 'pages' } }, listTree, 'team').meta).toBeNull();
+      expect(buildMenus({ none: { kind: 'list', entries: 'pages' } }, listTree, 'team').none).toBeNull();
+    });
+  });
+
+  test('a wrapped tree or breadcrumb without entries is null', () => {
+    expect(buildMenus({ crumbs: { kind: 'breadcrumb', entries: 'pages' } }, tree, null).crumbs).toBeNull();
+    expect(buildMenus({ sub: { kind: 'tree', start: '/news', entries: 'pages' } }, tree, 'news').sub).toBeNull();
   });
 
   test('a template three levels deep finds the menus as shared data', () => {

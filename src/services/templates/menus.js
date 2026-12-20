@@ -1,29 +1,37 @@
 /**
  * Menus a template set declares in its manifest, derived from the page tree.
  *
- * A menu is a `tree` (the pages below a start page, to a depth) or a `breadcrumb` (the pages from a
- * start page down to the current page). It starts at the root, at the section of the current page
- * (the nearest page at or above it whose navigation marks it as the start of a section), or at a
- * page given by its path. Entries carry the server's fields (title, path, level, active, current,
- * children), which the declaration can rename, and further values of the page it names. The
- * entries of the first level can be wrapped in an object under a key, as a bundle's templates read
- * them. Flags that are false are left out.
+ * A menu is a `tree` (the pages below a start page, to a depth), a `breadcrumb` (the pages from a
+ * start page down to the current page) or a `list` (page references and links that a page carries
+ * in its navigation, valid below it). A tree or breadcrumb starts at the root, at the section of
+ * the current page (the nearest page at or above it whose navigation marks it as the start of a
+ * section), or at a page given by its path. Entries carry the server's fields (title, path, level,
+ * active, current, children; in a list title, path, active, current, external), which the
+ * declaration can rename, and further values of the page it names. The entries of the first level
+ * can be wrapped in an object under a key, as a bundle's templates read them; a wrapped menu
+ * without entries is null. Flags that are false are left out.
  */
 import { valueAt, VALUE_PATH } from './value-paths.js';
 
 /** The fields of an entry as the server names them. */
 export const ENTRY_FIELDS = ['title', 'path', 'level', 'active', 'current', 'children'];
 
-const KINDS = ['tree', 'breadcrumb'];
+/** The fields of an entry of a list menu as the server names them. */
+export const LIST_ENTRY_FIELDS = ['title', 'path', 'active', 'current', 'external'];
 
-/** Options and the check of each value; `only` names the kind an option belongs to. */
+const KINDS = ['tree', 'breadcrumb', 'list'];
+
+const fieldsOf = kind => (kind === 'list' ? LIST_ENTRY_FIELDS : ENTRY_FIELDS);
+
+/** Options and the check of each value; `only` names the kinds an option belongs to. */
 const OPTIONS = {
   kind: { check: value => KINDS.includes(value) || `must be one of: ${KINDS.join(', ')}` },
-  start: { check: value => value === 'root' || value === 'section' || isPagePath(value) || 'must be root, section or the path of a page, such as /about' },
-  depth: { only: 'tree', check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
-  maxEntries: { only: 'tree', check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
-  fromLevel: { only: 'breadcrumb', check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
-  firstLevel: { check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
+  start: { only: ['tree', 'breadcrumb'], check: value => value === 'root' || value === 'section' || isPagePath(value) || 'must be root, section or the path of a page, such as /about' },
+  depth: { only: ['tree'], check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
+  maxEntries: { only: ['tree', 'list'], check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
+  fromLevel: { only: ['breadcrumb'], check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
+  firstLevel: { only: ['tree', 'breadcrumb'], check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
+  list: { only: ['list'], check: value => (typeof value === 'string' && value !== '') || 'must be the name of a menu list' },
   entries: { check: value => (typeof value === 'string' && value !== '') || 'must be a non-empty string' },
   fields: { check: value => isPlainObject(value) || 'must be an object of field names and new names' },
   entryData: { check: value => isPlainObject(value) || 'must be an object of entry keys and paths' }
@@ -66,8 +74,8 @@ export function checkMenus(menus) {
         continue;
       }
       const { only, check } = OPTIONS[option];
-      if (only && KINDS.includes(declaration.kind) && declaration.kind !== only) {
-        problem(`option ${option} applies only to a ${only} menu`);
+      if (only && KINDS.includes(declaration.kind) && !only.includes(declaration.kind)) {
+        problem(`option ${option} applies only to a ${only.join(' or ')} menu`);
         continue;
       }
       const result = check(value);
@@ -83,10 +91,11 @@ export function checkMenus(menus) {
 /** Checks entryData and fields against each other: keys, paths and the resulting names. */
 function checkShape(declaration) {
   const messages = [];
+  const serverFields = fieldsOf(declaration.kind);
   const entryData = isPlainObject(declaration.entryData) ? declaration.entryData : {};
   for (const [key, path] of Object.entries(entryData)) {
-    if (key === '' || ENTRY_FIELDS.includes(key)) {
-      messages.push(`entryData key "${key}" must be non-empty and not one of: ${ENTRY_FIELDS.join(', ')}`);
+    if (key === '' || serverFields.includes(key)) {
+      messages.push(`entryData key "${key}" must be non-empty and not one of: ${serverFields.join(', ')}`);
     } else if (typeof path !== 'string' || !VALUE_PATH.test(path)) {
       messages.push(`entryData ${key}: path must be id, type, or data or metadata followed by property names`);
     }
@@ -94,7 +103,7 @@ function checkShape(declaration) {
   if (!isPlainObject(declaration.fields)) {
     return messages;
   }
-  const known = [...ENTRY_FIELDS, ...Object.keys(entryData)];
+  const known = [...serverFields, ...Object.keys(entryData)];
   for (const [field, renamed] of Object.entries(declaration.fields)) {
     if (!known.includes(field)) {
       messages.push(`fields: entries have no field ${field}`);
@@ -187,13 +196,58 @@ export function buildMenus(declarations, tree, currentId) {
   const line = currentId ? tree.lineOf(currentId) : [];
   const menus = {};
   for (const [name, declaration] of Object.entries(declarations || {})) {
-    const start = startOf(declaration.start, tree, line);
-    const entries = declaration.kind === 'tree'
-      ? treeEntries(declaration, tree, start, line)
-      : breadcrumbEntries(declaration, tree, start, line);
-    menus[name] = declaration.entries ? { [declaration.entries]: entries } : entries;
+    let entries;
+    if (declaration.kind === 'list') {
+      entries = listEntries(declaration, name, tree, line);
+    } else {
+      const start = startOf(declaration.start, tree, line);
+      entries = declaration.kind === 'tree'
+        ? treeEntries(declaration, tree, start, line)
+        : breadcrumbEntries(declaration, tree, start, line);
+    }
+    // A wrapped menu without entries is null, so that a template can test it as false
+    if (declaration.entries) {
+      menus[name] = entries.length ? { [declaration.entries]: entries } : null;
+    } else {
+      menus[name] = entries;
+    }
   }
   return menus;
+}
+
+/**
+ * The entries of a list menu: the list of its name on the nearest page at or above the current
+ * page; for an item rendered by id, the root's list.
+ */
+function listEntries(declaration, name, tree, line) {
+  const listName = declaration.list || name;
+  const carries = page => page && page.navigation && isPlainObject(page.navigation.menus)
+    && Array.isArray(page.navigation.menus[listName]);
+  const holder = line.length ? [...line].reverse().find(carries) : (carries(tree.root) ? tree.root : null);
+  if (!holder) {
+    return [];
+  }
+  const onLine = new Set(line.map(page => page.id));
+  const current = line.length ? line[line.length - 1].id : null;
+  const entries = holder.navigation.menus[listName].flatMap(item => {
+    let entry;
+    if (typeof item.url === 'string') {
+      entry = renamed(declaration, { title: item.title, path: item.url, external: true });
+    } else {
+      const page = tree.byId.get(item.page);
+      if (!page || !tree.paths.has(page.id)) {
+        return [];
+      }
+      entry = entryOf(declaration, tree, page, { active: onLine.has(page.id), current: page.id === current, title: item.title });
+    }
+    for (const [key, value] of Object.entries(isPlainObject(item.values) ? item.values : {})) {
+      if (!Object.hasOwn(entry, key)) {
+        entry[key] = value;
+      }
+    }
+    return [entry];
+  });
+  return declaration.maxEntries ? entries.slice(0, declaration.maxEntries) : entries;
 }
 
 function startOf(start = 'root', tree, line) {
@@ -244,12 +298,14 @@ function breadcrumbEntries(declaration, tree, start, line) {
 }
 
 /** An entry with the server's fields and the further values, renamed as the declaration says. */
-function entryOf(declaration, tree, page, { level, active, current, children }) {
+function entryOf(declaration, tree, page, { level, active, current, children, title }) {
   const navigation = page.navigation || {};
   const entry = {
-    title: navigation.title || (page.metadata && page.metadata.title) || page.name || '',
-    level
+    title: title || navigation.title || (page.metadata && page.metadata.title) || page.name || ''
   };
+  if (level !== undefined) {
+    entry.level = level;
+  }
   if (tree.paths.has(page.id)) {
     entry.path = tree.paths.get(page.id);
   }
@@ -268,6 +324,11 @@ function entryOf(declaration, tree, page, { level, active, current, children }) 
       entry[key] = value;
     }
   }
+  return renamed(declaration, entry);
+}
+
+/** An entry with its fields renamed as the declaration says. */
+function renamed(declaration, entry) {
   const fields = declaration.fields || {};
   return Object.fromEntries(Object.entries(entry).map(([field, value]) => [fields[field] || field, value]));
 }

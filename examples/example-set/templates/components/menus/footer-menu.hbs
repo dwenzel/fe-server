@@ -1,0 +1,2 @@
+{{!-- Footer menu: the list footer of the nearest page at or above the current one; null when empty --}}
+{{#if footerMenu}}<nav class="footer-menu"><ul>{{#each footerMenu.pages}}<li><a href="{{link}}"{{#if current}} aria-current="page"{{/if}}{{#if external}} rel="external"{{/if}}>{{title}}</a></li>{{/each}}</ul></nav>{{/if}}

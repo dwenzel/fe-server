@@ -194,7 +194,7 @@ A type definition names the template that renders its content and binds each slo
 
 ### Menus
 
-The manifest may declare menus under `menus`. The server derives them from the page tree for each page it renders and passes each, under its name, to every template as shared data. A menu is a `tree` (the pages below its start, to a depth) or a `breadcrumb` (the pages from its start down to the current page):
+The manifest may declare menus under `menus`. The server derives them from the page tree for each page it renders and passes each, under its name, to every template as shared data. A menu is a `tree` (the pages below its start, to a depth), a `breadcrumb` (the pages from its start down to the current page) or a `list` (see below):
 
 ```json
 "menus": {
@@ -204,13 +204,32 @@ The manifest may declare menus under `menus`. The server derives them from the p
 }
 ```
 
-- `start`: `root` (default), `section` (the nearest page at or above the current one whose navigation has `section: true`, else the root) or the path of a page, such as `/about`.
+- `start` (tree and breadcrumb): `root` (default), `section` (the nearest page at or above the current one whose navigation has `section: true`, else the root) or the path of a page, such as `/about`.
 - `depth` (tree, default 1), `maxEntries` (tree, first level only), `fromLevel` (breadcrumb: the level to begin at, the start page being level 0), `firstLevel` (the level number of the first entries, default 1).
 - An entry has `title`, `path`, `level`, `active` (on the way to the current page), `current`, and in a tree `children`, a plain list. Flags that are false are left out. `entryData` adds values of the page, named by a path: `id`, `type`, or `data` or `metadata` followed by property names. `fields` renames fields on every level; `entries` wraps the first level in an object under that key.
 - Pages appear by `navigation.position`, then in the order they were first stored. A page with `navigation.hidden` is left out of trees, together with the pages below it; a breadcrumb lists it. The title is `navigation.title`, else `metadata.title`, else `name`.
 - An item rendered by its id gets trees without marks and empty breadcrumbs.
 
-A page states how it appears in menus in its optional `navigation` object: `title` (the title in menus), `hidden`, `position` (order among its siblings) and `section` (the page starts a section, such as a sub-site). Menus a source composes by hand, such as a footer or meta menu of chosen pages, are not derived from the tree; publishing them is planned as a later change.
+A page states how it appears in menus in its optional `navigation` object: `title` (the title in menus), `hidden`, `position` (order among its siblings), `section` (the page starts a section, such as a sub-site) and `menus` (menu lists, see below).
+
+Menus a source composes by its own rules, such as a footer or meta menu of chosen pages, are published as menu lists on a page and shown by a menu of the kind `list`:
+
+```json
+"navigation": { "menus": { "footer": [
+  { "page": "3f1c…" },
+  { "page": "9a07…", "title": "Press", "values": { "isSignLanguage": true } },
+  { "url": "https://example.org/press", "title": "Press room" }
+] } }
+```
+
+```json
+"menuFooter": { "kind": "list", "list": "footer", "entries": "pages", "fields": { "path": "link" } }
+```
+
+- A list menu shows the list (named by `list`, else by the menu's name) of the nearest page at or above the current page: a list on the root applies to the whole site, a list on a section page or the root of a language branch below it. An empty list is an empty menu. An item rendered by its id gets the root's list.
+- A page reference gets the page's title (the entry's own `title` wins), its path, `active` and `current`; hidden pages are listed. A reference to a page that is not stored or cannot be reached is left out. A link gets its `title`, the address as `path`, and `external: true`. `values` are added as they are.
+- `maxEntries`, `entries`, `fields` and `entryData` apply as for a tree.
+- A menu that wraps its entries (`entries`) and has none is `null`, so that `{{#if menu}}` draws nothing; an unwrapped menu without entries is an empty list.
 
 ### Shared data
 

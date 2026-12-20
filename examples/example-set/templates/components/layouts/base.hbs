@@ -5,5 +5,5 @@
   {{> @breadcrumb}}
   {{> @section-menu}}
   {{#block "content"}}{{/block}}
-  <footer class="site-footer">{{#block "footer"}}Rendered with the example set{{/block}}{{#if labels.footerNote}} <span class="footer-note">{{labels.footerNote}}</span>{{/if}}</footer>
+  <footer class="site-footer">{{#block "footer"}}Rendered with the example set{{/block}}{{#if labels.footerNote}} <span class="footer-note">{{labels.footerNote}}</span>{{/if}}{{> @footer-menu}}</footer>
 </div>
