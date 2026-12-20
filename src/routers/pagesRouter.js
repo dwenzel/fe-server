@@ -6,6 +6,7 @@ import logger from '../services/logger.js';
 import { createSlugResolver } from '../middleware/pages/index.js';
 import { determineResponseFormat } from '../utils/content-negotiation.js';
 import { buildMenus, MenuTree } from '../services/templates/menus.js';
+import { menuValuePaths } from '../services/templates/page-tree-cache.js';
 
 /**
  * Creates and configures the Pages router
@@ -17,9 +18,11 @@ import { buildMenus, MenuTree } from '../services/templates/menus.js';
  * @param {Object} [documents] - renders pages and items with the templates their types name; present
  *   for a Handlebars set
  * @param {Object} [sharedData] - SharedData; the published shared documents for the locale of a page
+ * @param {Object} [pageTreeCache] - the page tree of the menus, kept between requests; without it,
+ *   the pages are read for every request that renders menus
  * @returns {Router} Configured Express router
  */
-export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null) {
+export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null, pageTreeCache = null) {
   const pagesRouter = Router();
 
   const deliverPage = async id => {
@@ -56,11 +59,14 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   // The shared data of a render: the published documents for the locale of the page, and the
   // menus the set declares, derived from the page tree for that page. An item rendered by id has
   // neither a current page nor a locale. The tree is read only if the set declares menus.
+  // The page tree of the menus: from the cache if there is one, else read for every request
+  const valuePaths = documents ? menuValuePaths(documents.menuDeclarations) : [];
+  const menuTree = async () => (pageTreeCache ? pageTreeCache.tree(valuePaths) : new MenuTree(await pagesMiddleware.listPages()));
   const sharedFor = async page => {
     const shared = sharedData ? await sharedData.forLocale(page ? page.locale : null) : {};
     const declarations = documents.menuDeclarations;
     if (Object.keys(declarations).length) {
-      Object.assign(shared, buildMenus(declarations, new MenuTree(await pagesMiddleware.listPages()), page ? page.id : null));
+      Object.assign(shared, buildMenus(declarations, await menuTree(), page ? page.id : null));
     }
     return shared;
   };

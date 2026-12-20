@@ -118,14 +118,16 @@ class PagesMiddleware {
    * @param {import('../services/content/content-store.js').ContentStore} [contentStore] - checks and holds the page's slots;
    *   pages are stored in its repository. Without it, pages are kept in a repository of their own.
    * @param {LocalePolicy} [localePolicy] - the locales pages of this site may have
+   * @param {Object} [pageTreeCache] - the page tree menus are computed from; invalidated after every page write
    */
-  constructor(logger, contentStore = null, localePolicy = new LocalePolicy()) {
+  constructor(logger, contentStore = null, localePolicy = new LocalePolicy(), pageTreeCache = null) {
     this.router = Router();
     this.logger = logger;
     this.contentStore = contentStore;
     this.repository = contentStore ? contentStore.repository : new MemoryRepository();
     this.writeLock = contentStore ? contentStore.writeLock : new WriteLock();
     this.localePolicy = localePolicy;
+    this.pageTreeCache = pageTreeCache;
     this.setupRoutes();
   }
 
@@ -367,16 +369,24 @@ class PagesMiddleware {
   }
 
   /**
-   * Stores a page document together with its item tree.
-   */
-  /**
    * Stores a page with its slots and records its publication.
    * @returns {Promise<string>} the fingerprint of the published page
    */
   async storePage(page, slotsPlan) {
     const publication = publicationOf(page);
-    await this.repository.replacePage(page, this.contentStore ? slotsPlan || null : null, publication);
+    try {
+      await this.repository.replacePage(page, this.contentStore ? slotsPlan || null : null, publication);
+    } finally {
+      this.pagesChanged();
+    }
     return publication.fingerprint;
+  }
+
+  /** Marks the page tree of menus outdated; called after every write of a page, also a failed one. */
+  pagesChanged() {
+    if (this.pageTreeCache) {
+      this.pageTreeCache.invalidate();
+    }
   }
 
   /**
@@ -560,7 +570,11 @@ class PagesMiddleware {
       });
     }
 
-    await this.repository.removePage(id);
+    try {
+      await this.repository.removePage(id);
+    } finally {
+      this.pagesChanged();
+    }
 
     this.logger.info(`Deleted page with ID: ${id}`);
     res.status(204).send();

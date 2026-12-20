@@ -13,6 +13,7 @@ import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } 
 import storageConfig from './config/storage.js';
 import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
 import { WriteLock } from './services/storage/write-lock.js';
+import { MemoryPageTreeCache } from './services/templates/page-tree-cache.js';
 import { ContentStore } from './services/content/content-store.js';
 import { SqliteRepository } from './services/storage/sqlite-repository.js';
 import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
@@ -86,6 +87,9 @@ try {
 
 // Writes stay serialised across template sets
 const writeLock = new WriteLock();
+// One page tree for the menus, kept across set activations: a write completing through the
+// middleware of a replaced set still invalidates it
+const pageTreeCache = new MemoryPageTreeCache(repository);
 
 /**
  * Builds everything that depends on a template set: types, content store, middleware, renderer
@@ -94,7 +98,7 @@ const writeLock = new WriteLock();
 function buildActive(prepared) {
   const { set, types } = prepared;
   const contentStore = new ContentStore(types, repository, { writeLock });
-  const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
+  const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy, pageTreeCache);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
   const sharedData = new SharedData(repository, set.manifest.shared, localePolicy);
   // The templates of the lists and error pages lie below templates/<language>/
@@ -114,7 +118,7 @@ function buildActive(prepared) {
     contentStore,
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData),
       new BatchMiddleware(logger, pagesMiddleware, itemsMiddleware)),
-    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData)
+    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData, pageTreeCache)
   };
 }
 
@@ -191,6 +195,7 @@ if (config.testing.reset) {
         } catch (error) {
           logger.error(`Failed to clear the content database: ${error.message}`, error);
         }
+        pageTreeCache.invalidate();
         active = buildActive(active.prepared);
       }
     });

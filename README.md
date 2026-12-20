@@ -405,6 +405,15 @@ npm run test:functional:coverage
 
 Coverage reports are available in `.build/reports/coverage/`.
 
+### Benchmarks
+
+`bench/` holds scripts that measure what a request costs for sites of growing size; they write their databases to `data/bench/` and remove them afterwards:
+
+- `ddev exec -s node node --expose-gc bench/menus.mjs [pages ...]`: reading, building, computing and rendering the menus, with and without the page tree cache, and the memory of the tree.
+- `ddev exec -s node node bench/sync.mjs [pages]`: page requests to a server of its own on port 8090, on their own and while pages are being published.
+
+The page tree that menus are computed from is kept between requests and rebuilt on the first request after a page is published or removed. Results are recorded in the OpenSpec change `cache-page-tree`.
+
 ## CI/CD with GitHub Actions
 
 This project includes GitHub Actions workflows for continuous integration:
