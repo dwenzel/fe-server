@@ -2,9 +2,9 @@ name: Matrix Testing
 
 on:
   push:
-    branches: [ main, develop, feature/* ]
+    branches: [ main, 'support/**', 'feature/**' ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, 'support/**' ]
 
 permissions:
   contents: read    # Required for checkout
