@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
-import { templateConfigFor, setLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
+import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
 import storageConfig from './config/storage.js';
 import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
 import { WriteLock } from './services/storage/write-lock.js';
@@ -51,7 +51,7 @@ const apiVersion = config.api.version;
 // Choose the template set: the configured one, or the default set if that is not valid
 let startSet;
 try {
-  startSet = selectStartSet(setLocation, DEFAULT_SET_LOCATION, logger);
+  startSet = selectStartSet(setLocation, DEFAULT_SET_LOCATION, logger, bundleLocation);
 } catch (error) {
   logger.error(`No template set to start with: ${error.message}`);
   process.exit(1);
@@ -92,7 +92,11 @@ function buildActive(prepared) {
   const contentStore = new ContentStore(types, repository, { writeLock });
   const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
-  const templateRenderer = new TemplateRenderer(templateConfigFor(set.location, set.manifest.language), logger);
+  // The templates of the engines (engine parameter, lists, error pages) lie below templates/<engine>/
+  // of the set, or of the bundle it is assembled with
+  const engineRoot = [set.location, set.bundle].filter(Boolean)
+    .find(directory => fs.existsSync(path.join(directory, 'templates', set.manifest.language))) || set.location;
+  const templateRenderer = new TemplateRenderer(templateConfigFor(engineRoot, set.manifest.language), logger);
   // Pages and items rendered by type; Handlebars sets only, others render as before
   const documents = set.manifest.language === 'handlebars' ? new DocumentRenderer(prepared) : null;
   const selectionResolver = new SelectionResolver(types, contentStore, pagesMiddleware);
@@ -141,7 +145,7 @@ reportCompatibility(active).catch(error => logger.error(`Compatibility report fa
 
 /** Reads, validates and activates the configured set; the active set stays if it is not valid. */
 async function activateConfiguredSet() {
-  const prepared = prepareTemplateSet({ location: setLocation });
+  const prepared = prepareTemplateSet({ location: setLocation, bundle: bundleLocation });
   if (!prepared.set) {
     logger.warn(`Template set ${setLocation} not activated: ${prepared.problems.join('; ')}`);
     return { problems: prepared.problems };

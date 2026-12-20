@@ -306,6 +306,19 @@ describe('Template sets', () => {
       expect(log.error).not.toHaveBeenCalled();
     });
 
+    test('starts with a set assembled from its description and a bundle', () => {
+      const location = path.join(root, 'description');
+      const bundle = path.join(root, 'bundle');
+      writeTree(location, { [MANIFEST_FILE]: manifest, 'types/page-default.json': { name: 'default', kind: 'page', template: '@page' }, 'templates/shell.hbs': '' });
+      writeTree(bundle, { 'templates/pages/page.hbs': '<main></main>', 'static/css/main.css': '' });
+
+      const prepared = selectStartSet(location, defaultLocation, logger(), bundle);
+
+      expect(prepared.set.manifest.name).toBe('example');
+      expect([...prepared.handles.keys()].sort()).toEqual(['@page', '@shell']);
+      expect(prepared.set.staticDirectories).toEqual([path.join(bundle, 'static')]);
+    });
+
     test('falls back to the default set and logs the problems of the configured one', () => {
       const log = logger();
       const location = path.join(root, 'broken');

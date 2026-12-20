@@ -14,6 +14,9 @@ export const DEFAULT_SET_LOCATION = path.join(__dirname, '../../templates');
 /** Location of the template set; a project configures its own set here. */
 export const setLocation = path.resolve(process.env.TEMPLATE_SET || DEFAULT_SET_LOCATION);
 
+/** Optional frontend bundle the set is assembled with: its templates/ and static/ directories. */
+export const bundleLocation = process.env.TEMPLATE_BUNDLE ? path.resolve(process.env.TEMPLATE_BUNDLE) : undefined;
+
 /**
  * Renderer configuration for a template set at a location.
  * @param {string} location - directory of the set

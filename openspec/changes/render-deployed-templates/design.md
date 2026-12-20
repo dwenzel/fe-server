@@ -26,7 +26,7 @@ Templates of this kind use, beyond core Handlebars: a `render` helper, partials 
 
 Templates are the files below `templates/` with an extension of the set's language, at any depth; static files are below `static/`. Every manifest entry is required; the lists may be empty.
 
-A set can be assembled from two directories: the frontend's build output (templates and static files) and a set description (manifest, types, shell). Both may contain `templates/` and `static/`, so a project copies its bundle into that layout. This lets a project use an existing bundle as it is built today and keep the description beside it. In the long run the frontend's pipeline packages a complete set.
+A set can be assembled from two directories: the frontend's build output (templates and static files) and a set description (manifest, types, shell). Both may contain `templates/` and `static/`, so a project copies its bundle into that layout. `TEMPLATE_SET` names the set or its description, `TEMPLATE_BUNDLE` the bundle. This lets a project use an existing bundle as it is built today and keep the description beside it. In the long run the frontend's pipeline packages a complete set.
 
 Alternative considered: generate the description from the pattern library's fixtures. Rejected as the starting point because the fixtures are not reliable as a contract; see `define-content-model/design.md`.
 

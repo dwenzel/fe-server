@@ -86,7 +86,8 @@ Environment variables:
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | Address the server listens on |
 | `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the authenticated API |
 | `CONTENT_DATABASE` | `data/content.sqlite` | SQLite database file holding the content of this target; `:memory:` keeps content only while the process runs |
-| `TEMPLATE_SET` | `templates` | Directory of the template set: manifest `template-set.json`, type definitions in `types/`, templates in `templates/`. The default set defines pages only; `examples/example-set` holds the demo types and is the set the functional tests run with |
+| `TEMPLATE_SET` | `templates` | Directory of the template set, see [Template sets](#template-sets). The default set defines pages only; `examples/example-set` is the set the functional tests run with |
+| `TEMPLATE_BUNDLE` | none | Directory of a frontend bundle the set is assembled with: its `templates/` and `static/` are added to those of `TEMPLATE_SET` |
 | `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
@@ -148,18 +149,81 @@ The server supports hierarchical slug-based routing for pages, allowing pages to
 - `/about/team` - Second-level page with slug "team" under the "about" page
 - `/products/product-x` - Second-level page under the "products" section
 
-### Template Rendering
+## Template sets
 
-The server provides flexible template rendering with support for multiple template engines:
+A template set is what a frontend deploys to a server: templates, the type definitions of the content they render, static files and a manifest. The server renders with exactly one active set. It ships a minimal default set in `templates/` (the page type `default` with the slot `main`, no item types); `examples/example-set/` shows every feature and is the set the functional tests run with.
 
-- **Handlebars** - Default template engine
-- **Pug** - Alternative template engine
-- **Mustache** - Alternative template engine
+### Layout
 
-Content can be rendered with a specific engine by adding the `engine` query parameter:
-- `?engine=handlebars`
-- `?engine=pug`
-- `?engine=mustache`
+```
+my-set/
+  template-set.json     manifest
+  types/                one JSON file per type definition
+  templates/            templates in the set's language, at any depth
+  static/               files served under the public path
+```
+
+The manifest:
+
+```json
+{
+  "name": "my-site",
+  "version": "1.4.0",
+  "language": "handlebars",
+  "publicPath": "/assets",
+  "styles": ["css/main.css"],
+  "scripts": ["js/main.js"],
+  "shell": "@document",
+  "shared": []
+}
+```
+
+A type definition names the template that renders its content and binds each slot to a key of the template's context, either as one string of markup or as a list with one entry per child:
+
+```json
+{
+  "name": "two-columns",
+  "kind": "item",
+  "slots": {
+    "left": { "key": "columnLeft", "as": "list", "entryKey": "renderedContent" },
+    "right": { "key": "columnRight", "as": "markup" }
+  },
+  "template": "@two-columns"
+}
+```
+
+### Handlebars templates
+
+- Every template is addressed by its handle: `@` and its file name without extension, wherever it lies (`templates/molecules/teaser/teaser.hbs` is `@teaser`). A suffix such as `@teaser--wide` is ignored.
+- `{{> @teaser}}` includes a template; `{{render "@teaser" context merge=true}}` renders one with a context. Without a context, `render` uses the value under the handle in the page data, or an empty context; fixture data is never used.
+- `{{#extend "@base"}}{{#content "main"}}...{{/content}}{{/extend}}` fills the blocks a layout defines with `{{#block "main"}}default{{/block}}`.
+- The context of a page or item template is its data, with the bound slots and, in place of a selection, the list of picked entries (id, type, data; for pages also metadata and path).
+- The shell receives `body`, `title`, `metadata`, `locale`, `styles` and `scripts` (those of the set under the public path, then the page's assets).
+- Helpers come from the server only; a set cannot add any. Files other than templates, such as fixture scripts of a pattern library, are not loaded.
+
+Requests that name an engine (`?engine=handlebars`, `pug` or `mustache`) are rendered as before, with the generic templates under `templates/<engine>/` of the set. The lists of pages and items and the error pages also use those templates.
+
+### Activation
+
+The server validates the configured set when it starts and falls back to the default set if it is not valid, logging every problem. A new version is activated without a restart:
+
+```
+curl -X POST -H 'X-Api-Key: <key>' http://localhost:8080/api/v1/backend/template-set/activate
+```
+
+The answer names the set and lists stored pages and items that are not valid against its type definitions; an invalid set is answered with 422 and every problem, and the active set stays. `GET /api/v1/version` reports the active set.
+
+### Running a released server with your own set
+
+The set lives in the project, not in the server. Install the server unchanged, as a dependency or as the Docker image, and point it at the set:
+
+```
+TEMPLATE_SET=/srv/my-site/set node node_modules/frontend-server/src/index.js
+
+docker run -p 8080:8080 -v /srv/my-site/set:/set:ro -e TEMPLATE_SET=/set frontend-server
+```
+
+If the frontend's build output should stay as it is, keep the manifest, types and shell in a description directory and add the build output with `TEMPLATE_BUNDLE`.
 
 ## Testing
 

@@ -28,8 +28,8 @@
 ## 4. Example set and use by a project
 
 - [x] 4.1 Extend the example set under `examples/` with templates in nested directories, a base layout, a text item type, a two-column container type using both kinds of slot binding, and a list type with a selection, with neutral names and content; verify with a functional test that publishes a page using all of them and checks the markup
-- [ ] 4.2 Make the set location configurable by environment variable and describe in the README how a project runs a released server with its own set; verify by starting the server with the example set copied to a directory outside the repository
+- [x] 4.2 Make the set location configurable by environment variable and describe in the README how a project runs a released server with its own set; verify by starting the server with the example set copied to a directory outside the repository
 
 ## 5. Integration
 
-- [ ] 5.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass
+- [x] 5.1 Run `npm run lint`, `npm run test:unit` and the functional tests against a running server; verify that all pass (in the DDEV node service the npm scripts cannot run their `node_modules/.bin` links, board #601; the same tools were run by path: ESLint, Jest with `TEST_TYPE=unit` and `TEST_TYPE=functional`)

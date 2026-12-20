@@ -302,11 +302,12 @@ export function prepareTemplateSet(options) {
  * @param {string} location - the configured set location
  * @param {string} defaultLocation - the default set shipped with the server
  * @param {Object} logger
+ * @param {string} [bundle] - the configured bundle the set is assembled with
  * @returns {Object} the prepared set
  * @throws {Error} if neither set is valid
  */
-export function selectStartSet(location, defaultLocation, logger) {
-  const prepared = prepareTemplateSet({ location });
+export function selectStartSet(location, defaultLocation, logger, bundle) {
+  const prepared = prepareTemplateSet({ location, bundle });
   if (prepared.set) {
     return prepared;
   }
