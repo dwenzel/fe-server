@@ -4,7 +4,7 @@ This document describes the architecture for the template rendering system in th
 
 ## Overview
 
-The template rendering system provides a flexible and extensible way to render content using different template engines (Handlebars, Pug, Mustache, etc.). It allows for content to be rendered with the most appropriate template engine based on configuration, content type, or client requirements.
+The template rendering system provides a flexible and extensible way to render content using different template engines (Handlebars, Pug, Mustache, etc.). A template set declares one template language in its manifest, and everything the set renders uses that language.
 
 ## Key Components
 
@@ -12,7 +12,7 @@ The template rendering system provides a flexible and extensible way to render c
 
 The core service that provides a unified interface for template rendering. It:
 - Manages multiple template engines through adapters
-- Selects the appropriate engine based on configuration or request
+- Renders with the language of the active template set
 - Handles template loading, compilation, and rendering
 - Provides error handling and logging for the rendering process
 
@@ -61,17 +61,14 @@ Request → Content Retrieval → Template Selection → Engine Selection → Da
 ## Template Selection Logic
 
 Templates are selected based on several factors:
-1. Content type (page, item, type of content)
-2. Explicit template configuration in content
-3. Client preference (via Accept headers or query parameters)
-4. Fallback to default templates
+1. In a Handlebars set, the template named by the type definition of the page or item
+2. In a set of another language, and for the lists of pages and items and the error pages, the generic templates under `templates/<language>/` of the set
+
+A template named by the content itself is ignored.
 
 ## Engine Selection Logic
 
-The engine to use for rendering is determined by:
-1. Explicit engine specification in the request
-2. Template extension
-3. Default engine configuration
+The engine is the language declared in the manifest of the active template set (`language` in `template-set.json`). Neither the request nor the content can choose another one.
 
 ## Directory Structure
 

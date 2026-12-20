@@ -13,8 +13,8 @@ import { determineResponseFormat } from '../utils/content-negotiation.js';
  * @param {Object} templateRenderer - Template renderer instance
  * @param {Object} [delivery] - ContentDelivery; resolves the item tree and selections of delivered content
  * @param {Object} [typeRegistry] - Type registry; tells which item types are delivered as data
- * @param {Object} [documents] - renders pages and items with the templates their types name; used
- *   unless the request names an engine
+ * @param {Object} [documents] - renders pages and items with the templates their types name; present
+ *   for a Handlebars set
  * @returns {Router} Configured Express router
  */
 export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null) {
@@ -51,8 +51,16 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     res.status(500).type('html').send(html);
   };
 
-  // An engine named in the request renders with that engine's templates as before
-  const byType = req => Boolean(documents) && !req.query.engine;
+  // Pages and items of a Handlebars set render by type (documents). A set in another language
+  // renders them with the generic templates of its language and the page tree for navigation.
+  const renderWithEngine = async (page, req) => {
+    const parentPage = page.parent && !page.isRoot ? await pagesMiddleware.repository.getPage(page.parent) : null;
+    return templateRenderer.renderPage({ ...page, currentYear: new Date().getFullYear() }, {
+      req,
+      parentPage,
+      pagesMiddleware: await pageTreeSource()
+    });
+  };
 
   // Create slug resolver middleware
   const slugResolver = createSlugResolver(pagesMiddleware);
@@ -91,25 +99,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        // Add current date for template
-        const currentYear = new Date().getFullYear();
-
-        // Get parent page if this is a child page
-        let parentPage = null;
-        if (page.parent && !page.isRoot) {
-          parentPage = await pagesMiddleware.repository.getPage(page.parent);
-        }
-
-        // Render with the appropriate template
-        const html = byType(req) ? documents.page(page) : templateRenderer.renderPage({
-          ...page,
-          currentYear
-        }, {
-          engine: req.query.engine,
-          req,
-          parentPage,
-          pagesMiddleware: await pageTreeSource() // the page tree for navigation
-        });
+        const html = documents ? documents.page(page) : await renderWithEngine(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {
@@ -143,8 +133,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
         // Render with the appropriate template
         const html = templateRenderer.renderContent(templateData, 'page', {
-          template: templateRenderer.config.listTemplates.page,
-          engine: req.query.engine
+          template: templateRenderer.config.listTemplates.page
         });
 
         res.status(200).type('html').send(html);
@@ -188,17 +177,10 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        // Add current date for template
-        const currentYear = new Date().getFullYear();
-
-        // Render with the appropriate template
-        const html = byType(req) ? documents.item(item) : templateRenderer.renderItem({
+        const html = documents ? documents.item(item) : templateRenderer.renderItem({
           ...item,
-          currentYear
-        }, {
-          engine: req.query.engine,
-          req
-        });
+          currentYear: new Date().getFullYear()
+        }, { req });
 
         res.status(200).type('html').send(html);
       } catch (error) {
@@ -232,8 +214,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
         // Render with the appropriate template
         const html = templateRenderer.renderContent(templateData, 'item', {
-          template: templateRenderer.config.listTemplates.item,
-          engine: req.query.engine
+          template: templateRenderer.config.listTemplates.item
         });
 
         res.status(200).type('html').send(html);
@@ -286,25 +267,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        // Add current date for template
-        const currentYear = new Date().getFullYear();
-
-        // Get parent page if this is a child page
-        let parentPage = null;
-        if (page.parent && !page.isRoot) {
-          parentPage = await pagesMiddleware.repository.getPage(page.parent);
-        }
-
-        // Render with the appropriate template
-        const html = byType(req) ? documents.page(page) : templateRenderer.renderPage({
-          ...page,
-          currentYear
-        }, {
-          engine: req.query.engine,
-          req,
-          parentPage,
-          pagesMiddleware: await pageTreeSource() // the page tree for navigation
-        });
+        const html = documents ? documents.page(page) : await renderWithEngine(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {

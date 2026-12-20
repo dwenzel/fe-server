@@ -125,11 +125,15 @@ The system SHALL render with the data that was published and the shared data. It
 ## MODIFIED Requirements
 
 ### Requirement: Bundled templates in several template languages
-The system SHALL ship a default template set in its own source tree, with templates in Handlebars, Pug and Mustache, and SHALL render with it when no other set is active. The default set SHALL define the page type `default` with the slot `main` and no item types.
+The system SHALL render with templates in Handlebars, Pug or Mustache, in the one language the active set declares in its manifest. The system SHALL ship a default template set in Handlebars in its own source tree and SHALL render with it when no other set is active. The default set SHALL define the page type `default` with the slot `main` and no item types.
 
 #### Scenario: Default language
-- **WHEN** a page is rendered and nothing selects another language
+- **WHEN** a page is rendered
 - **THEN** the system uses the templates in the language the active set's manifest declares, which is Handlebars for the default set
+
+#### Scenario: Language named in the request
+- **WHEN** a client requests a page with the query parameter `engine=pug` and the active set is a Handlebars set
+- **THEN** the system renders the page with the Handlebars templates of the set, as without the parameter
 
 #### Scenario: No set configured
 - **WHEN** the server starts without a configured template set
@@ -140,7 +144,26 @@ The system SHALL ship a default template set in its own source tree, with templa
 - **WHEN** a client writes an item
 - **THEN** the system rejects it because its type is not defined
 
+### Requirement: Data available to page templates
+For a set in Pug or Mustache, the system SHALL pass the stored page document to the page template and SHALL add a `meta` object from the page metadata, the request path, query and parameters, the parent page of a non-root page, and the page tree from the root. A page of a Handlebars set is rendered by type and receives its data as "Template selection by type" and "Document shell" describe.
+
+#### Scenario: Meta object
+- **WHEN** a page is rendered with a Pug or Mustache set
+- **THEN** the template receives `meta` with title, description and keywords from the page metadata
+
+#### Scenario: Title fallback
+- **WHEN** a page without a metadata title is rendered with a Pug or Mustache set
+- **THEN** the template receives the page name as `meta.title`
+
+#### Scenario: Navigation data
+- **WHEN** a page is rendered with a Pug or Mustache set
+- **THEN** the template receives the page tree from the root page down, with child pages nested and the current page marked
+
 ## REMOVED Requirements
+
+### Requirement: Template language selection
+**Reason**: The language comes from the active set. The `engine` query parameter and the `preferredEngine` property of content served to demonstrate the adapters in the prototype; they would select templates the set does not have.
+**Migration**: Deliver a set in the wanted language and declare it in the set's manifest.
 
 ### Requirement: Template selection
 **Reason**: Replaced by "Template selection by type". A content source naming a template would tie it to the frontend's file names.

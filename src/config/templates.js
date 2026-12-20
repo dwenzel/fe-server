@@ -27,6 +27,8 @@ export function templateConfigFor(location, language = 'handlebars') {
   return {
     ...baseConfig,
     defaultEngine: language,
+    // A set renders in the one language its manifest declares
+    enabledEngines: [language],
     templatePaths: {
       handlebars: path.join(templateDir, 'handlebars'),
       pug: path.join(templateDir, 'pug'),
@@ -36,12 +38,7 @@ export function templateConfigFor(location, language = 'handlebars') {
 }
 
 const baseConfig = {
-  // Default template engine to use when not specified
   defaultEngine: 'handlebars',
-
-  // Enabled template engines
-  enabledEngines: ['handlebars', 'pug', 'mustache'],
-
 
   // Engine-specific options
   engineOptions: {
