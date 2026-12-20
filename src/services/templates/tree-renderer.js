@@ -6,6 +6,10 @@
  * rendered children: as one string of markup, or as a list with one entry per child. Items of a
  * type delivered as data produce no markup. The data of the page is the root data that `render`
  * falls back to.
+ *
+ * A selection in the data is replaced by the list of what it picked: one entry per item or page
+ * with its id, type and data, for a page also its metadata and path. The template of the holder
+ * renders the entries.
  */
 export class TreeRenderer {
   /**
@@ -50,6 +54,13 @@ export class TreeRenderer {
   contextOf(type, node, root, options) {
     const data = node.data && typeof node.data === 'object' && !Array.isArray(node.data) ? node.data : {};
     const context = { ...data };
+    const selected = node.selected && typeof node.selected === 'object' ? node.selected : {};
+    for (const property of type.selections || []) {
+      if (property in context) {
+        const entries = selected[property] && Array.isArray(selected[property].entries) ? selected[property].entries : [];
+        context[property] = entries.map(entryOf);
+      }
+    }
     // Children render with the page data as root; for a node rendered on its own, its context is the root
     const childRoot = root || context;
     const slots = node.slots && typeof node.slots === 'object' ? node.slots : {};
@@ -67,4 +78,14 @@ export class TreeRenderer {
     }
     return context;
   }
+}
+
+/** An entry of a selection as a template sees it. */
+function entryOf(picked) {
+  const entry = { id: picked.id, type: picked.type, data: picked.data === undefined ? {} : picked.data };
+  if (picked.path !== undefined) {
+    entry.metadata = picked.metadata === undefined ? {} : picked.metadata;
+    entry.path = picked.path;
+  }
+  return entry;
 }
