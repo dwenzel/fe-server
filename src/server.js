@@ -101,10 +101,24 @@ function buildActive(prepared) {
   return {
     prepared,
     manifest: set.manifest,
+    staticRouter: createStaticRouter(set),
     contentStore,
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest),
     pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents)
   };
+}
+
+/**
+ * Serves the static files of a set under its public path. Below that path no page is resolved:
+ * a file the set does not contain answers with 404.
+ */
+function createStaticRouter(set) {
+  const router = express.Router();
+  const publicPath = set.manifest.publicPath.replace(/\/+$/, '');
+  router.use(publicPath,
+    ...set.staticDirectories.map(directory => express.static(directory, { index: false, redirect: false, dotfiles: 'ignore', fallthrough: true })),
+    (req, res) => res.status(404).type('text').send('Not found'));
+  return router;
 }
 
 // The active set. A request is handed to the routers of the set active when it arrives, and
@@ -139,6 +153,7 @@ async function activateConfiguredSet() {
 
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
+app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
 app.use('/', (req, res, next) => active.pagesRouter(req, res, next));
 

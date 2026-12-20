@@ -23,7 +23,7 @@
 
 ## 3. Static files
 
-- [ ] 3.1 Serve the static files of the active set under its public path, ahead of page resolution; verify with functional tests for an existing and a missing file
+- [x] 3.1 Serve the static files of the active set under its public path, ahead of page resolution; verify with functional tests for an existing and a missing file
 
 ## 4. Example set and use by a project
 
