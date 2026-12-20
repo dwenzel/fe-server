@@ -1,6 +1,7 @@
 {{!-- Demo item types: shows the values they may hold --}}
 <div class="item">
   {{#if headline}}<h2>{{headline}}</h2>{{/if}}
+  {{#if image}}<img src="{{image.src}}" alt="{{image.alt}}"{{#if image.width}} width="{{image.width}}"{{/if}}{{#if image.height}} height="{{image.height}}"{{/if}}>{{/if}}
   {{#if date}}<p class="date">{{date}}</p>{{/if}}
   {{#if text}}<p>{{text}}</p>{{/if}}
   {{#if author}}<p class="author">{{author}}</p>{{/if}}

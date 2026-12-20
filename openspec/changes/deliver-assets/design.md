@@ -19,12 +19,14 @@ See `proposal.md`. A typical TYPO3 integration produces each size per image with
 ## Decisions
 
 ### Two kinds of reference, external first
-With external addresses, the source publishes image data in the shape the templates expect, with addresses of the files the CMS has already produced. Nothing in the server has to exist for that. The cost is that the CMS host stays in the delivery path for files and that sizes stay defined in the CMS.
+With external addresses, the source publishes image data in the shape the templates expect, with addresses of the files the CMS has already produced. Nothing in the server has to exist for that. Sizes stay defined in the CMS.
 
-Managed assets, with variants defined by the frontend and produced by the server, are the decided direction and are built afterwards.
+The address need not point at the CMS host. A dedicated asset server can deliver the files, for example from a read-only copy or mount of the CMS's file storage, or a content delivery network can serve them; then the CMS host is not in the delivery path. The server treats the address as data either way. Addresses are published absolute; a path relative to the site works only where the same host serves the files, e.g. behind a reverse proxy.
+
+Both kinds of reference are justified, not just the second as the goal: external addresses fit projects whose files are already delivered well elsewhere. The first step is built now (decided 2026-12-20); managed assets follow later.
 
 ### The source uploads originals; the target produces variants
-Alternative A, the source produces and uploads every variant: keeps the sizes in the CMS, which is the coupling the project wants to remove, and a changed breakpoint would require republishing all images.
+Alternative A, the source produces and uploads every variant: keeps the sizes in the CMS, which is the coupling the project wants to remove, and a changed breakpoint would require republishing all images. It stays open as a variant of managed assets, to be weighed when they are taken up: the source could send pre-rendered variants for the sizes the set defines, so that the target needs no image processing.
 
 Alternative B, the target fetches originals from the source when needed: contradicts the principle that a publishing action carries everything and that the target does not call back.
 
@@ -44,6 +46,8 @@ Producing all variants at upload would delay publishing and produce sizes nobody
 - [Image processing adds a dependency with native code] → The library is chosen when this change is taken up, with the supported Node versions and the container image in mind.
 
 ## Open Questions
+
+- For managed assets: whether the target produces the variants from originals or the source sends pre-rendered variants for the sizes the set defines (see Alternative A).
 
 - Which image formats the variants are delivered in, and whether the format is negotiated per request.
 - The retention period and whether removal runs on a schedule or on publication.
