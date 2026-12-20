@@ -16,9 +16,10 @@ The prototype renders with demo templates from its own source tree. The concept 
 - The server serves the static files of the active set.
 - **BREAKING** The template is selected by the type definition. A content document can no longer name its own template.
 - **BREAKING** A page or item that fails to render answers with status 500. Today it answers with status 200 and an error page.
-- The server ships a minimal default set, active when no other set is configured: the page type `default` with the slot `main`, and templates for a page, the lists of pages and items, the error page and the document shell, in Handlebars, Pug and Mustache. It defines no item types. The `engine` query parameter keeps working as today.
+- The server ships a minimal default set in Handlebars, active when no other set is configured: the page type `default` with the slot `main`, and templates for a page, the lists of pages and items, the error page and the document shell. It defines no item types.
+- **BREAKING** The `engine` query parameter and the `preferredEngine` property of content are removed. They served to demonstrate the adapters in the prototype. The language the active set declares in its manifest is the engine for everything the set renders.
 - **BREAKING** The demo types and templates (news, event, project, dynamic, list, collection, widget) leave the server's defaults. They become part of an example set under `examples/`, which serves as a demonstration and as the set the functional tests run with.
-- Handles, rendering one template from another, layout inheritance and slot bindings are provided for Handlebars. The Pug and Mustache adapters stay as they are.
+- Handles, rendering one template from another, layout inheritance and slot bindings are provided for Handlebars. The Pug and Mustache adapters stay as they are: a set in one of those languages renders pages and items with the generic templates of its language.
 - A project runs a released server with its own set by configuration alone.
 
 ## Capabilities

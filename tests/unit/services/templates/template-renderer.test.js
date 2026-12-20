@@ -119,36 +119,8 @@ describe('TemplateRenderer', () => {
   });
 
   describe('determineEngine', () => {
-    test('should use engine from options if specified', () => {
-      const content = {};
-      const templateName = 'template';
-      const options = { engine: 'pug' };
-      const result = templateRenderer.determineEngine(content, templateName, options);
-      expect(result).toBe('pug');
-    });
-
-    test('should use preferred engine from content if specified', () => {
-      const content = { preferredEngine: 'mustache' };
-      const result = templateRenderer.determineEngine(content, 'template');
-      expect(result).toBe('mustache');
-    });
-
-    test('should use engine from content type mapping if available', () => {
-      const content = { type: 'dynamic' };
-      const result = templateRenderer.determineEngine(content, 'template');
-      expect(result).toBe('handlebars');
-    });
-
-    test('should determine engine from template name extension', () => {
-      const content = {};
-      const result = templateRenderer.determineEngine(content, 'template.pug');
-      expect(result).toBe('pug');
-    });
-
-    test('should fallback to default engine if no other criteria matches', () => {
-      const content = {};
-      const result = templateRenderer.determineEngine(content, 'template');
-      expect(result).toBe('handlebars');
+    test('uses the language of the set whatever the request, content or template name say', () => {
+      expect(templateRenderer.determineEngine()).toBe('handlebars');
     });
   });
 
@@ -169,12 +141,13 @@ describe('TemplateRenderer', () => {
       expect(pugAdapter.render).not.toHaveBeenCalled();
     });
 
-    test('should render item content with the engine requested', () => {
-      const content = { name: 'Test Item', type: 'list' };
+    test('ignores an engine named in the options and in the content', () => {
+      const content = { name: 'Test Item', type: 'list', preferredEngine: 'mustache' };
       const result = templateRenderer.renderContent(content, 'item', { engine: 'pug' });
 
-      expect(pugAdapter.render).toHaveBeenCalled();
-      expect(result).toBe('<div>Pug rendered content</div>');
+      expect(pugAdapter.render).not.toHaveBeenCalled();
+      expect(mustacheAdapter.render).not.toHaveBeenCalled();
+      expect(result).toBe('<div>Handlebars rendered content</div>');
     });
 
     test('should transform data for templates', () => {

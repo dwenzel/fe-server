@@ -201,7 +201,7 @@ A type definition names the template that renders its content and binds each slo
 - The shell receives `body`, `title`, `metadata`, `locale`, `styles` and `scripts` (those of the set under the public path, then the page's assets).
 - Helpers come from the server only; a set cannot add any. Files other than templates, such as fixture scripts of a pattern library, are not loaded.
 
-Requests that name an engine (`?engine=handlebars`, `pug` or `mustache`) are rendered as before, with the generic templates under `templates/<engine>/` of the set. The lists of pages and items and the error pages also use those templates.
+The set's `language` decides the template engine for everything the set renders; a request cannot choose another one. The lists of pages and items and the error pages are rendered with the generic templates under `templates/<language>/` of the set (`pages/page-list`, `items/item-list`, `errors/error`, layout `layouts/main`). Pages and items of a set in Pug or Mustache are rendered with `pages/page` and `items/item` there, since types, handles and slot bindings exist for Handlebars only.
 
 ### Activation
 

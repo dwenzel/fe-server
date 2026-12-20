@@ -92,7 +92,7 @@ function buildActive(prepared) {
   const contentStore = new ContentStore(types, repository, { writeLock });
   const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
-  // The templates of the engines (engine parameter, lists, error pages) lie below templates/<engine>/
+  // The templates of the lists and error pages lie below templates/<language>/
   // of the set, or of the bundle it is assembled with
   const engineRoot = [set.location, set.bundle].filter(Boolean)
     .find(directory => fs.existsSync(path.join(directory, 'templates', set.manifest.language))) || set.location;

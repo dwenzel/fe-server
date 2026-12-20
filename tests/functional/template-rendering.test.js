@@ -48,7 +48,7 @@ describe('Template Rendering', () => {
     );
   });
 
-  // Tests for HTML rendering with different engines
+  // Tests for HTML rendering
   describe('HTML Rendering', () => {
     test('GET /api/v1/pages with format=html - Should return HTML', async () => {
       const response = await retryRequest(API_URL, '/api/v1/pages?format=html', 'GET', 
@@ -121,75 +121,6 @@ describe('Template Rendering', () => {
       expect(response.type).toMatch(/html/);
       // Accept any HTML response 
       expect(response.text).toMatch(/</i);
-    });
-  });
-
-  // The demo templates read data and walk the item tree
-  describe('Item tree', () => {
-    const category = `tree-${uuidv4()}`;
-    const news = { id: uuidv4(), type: 'news', data: { category, text: 'Picked news' } };
-    const page = {
-      id: uuidv4(),
-      slug: `tree-${uuidv4()}`,
-      data: { description: 'Page with an item tree' },
-      slots: {
-        main: [
-          {
-            id: uuidv4(),
-            type: 'list',
-            data: { layout: 'stack' },
-            slots: {
-              entries: [
-                { id: uuidv4(), type: 'dynamic', data: { text: 'First nested text' } },
-                { id: uuidv4(), type: 'dynamic', data: { text: 'Second nested text' } }
-              ]
-            }
-          },
-          {
-            id: uuidv4(),
-            type: 'collection',
-            data: { headline: 'Latest news', selection: { pick: 'items', type: 'news', filter: [{ property: 'category', equals: category }] } }
-          }
-        ]
-      }
-    };
-    const backend = (method, path) => request(API_URL)[method](`/api/v1/backend${path}`).set('X-Api-Key', API_KEY);
-
-    beforeAll(async () => {
-      expect((await backend('post', '/items').send(news)).status).toBe(201);
-      expect((await backend('post', '/pages').send(page)).status).toBe(201);
-    });
-
-    afterAll(async () => {
-      await backend('delete', `/pages/${page.id}`);
-      await backend('delete', `/items/${news.id}`);
-    });
-
-    test.each(['handlebars', 'pug', 'mustache'])('%s renders the data, the nested items in order and the picked items', async (engine) => {
-      const response = await request(API_URL).get(`/api/v1/pages/${page.id}?format=html&engine=${engine}`).set('Accept', 'text/html');
-
-      expect(response.status).toBe(200);
-      const html = response.text;
-      expect(html).toContain('Page with an item tree');
-      expect(html).toContain('slot-entries');
-      expect(html.indexOf('First nested text')).toBeGreaterThan(-1);
-      expect(html.indexOf('Second nested text')).toBeGreaterThan(html.indexOf('First nested text'));
-      expect(html).toContain('Latest news');
-      expect(html).toMatch(/1 match\(es\)/);
-      expect(html).toContain('Picked news');
-      expect(html).not.toContain('No items found on this page.');
-    });
-
-    // Item types mapped to templates in src/config/templates.js (news, dynamic, ...) have no such
-    // template yet; a collection is rendered with items/item
-    test.each(['handlebars', 'pug', 'mustache'])('%s renders an item by id with its data and the picked items', async (engine) => {
-      const collection = page.slots.main[1];
-      const response = await request(API_URL).get(`/api/v1/items/${collection.id}?format=html&engine=${engine}`).set('Accept', 'text/html');
-
-      expect(response.status).toBe(200);
-      expect(response.text).toContain('Latest news');
-      expect(response.text).toContain(category);
-      expect(response.text).toContain('Picked news');
     });
   });
 
@@ -289,55 +220,12 @@ describe('Template Rendering', () => {
       }
     });
 
-    test('an engine named in the request renders with that engine\'s templates as before', async () => {
-      const response = await request(API_URL).get(`/api/v1/pages/${page.id}?engine=handlebars`).set('Accept', 'text/html');
+    test('an engine named in the request has no effect: the set decides the language', async () => {
+      const response = await request(API_URL).get(`/api/v1/pages/${page.id}?engine=pug`).set('Accept', 'text/html');
 
       expect(response.status).toBe(200);
-      expect(response.text).toMatch(/Frontend Server/i);
-      expect(response.text).not.toContain('<main class="page">');
-    });
-  });
-
-  // Tests for specific template engines
-  describe('Template Engines', () => {
-    // Test Handlebars
-    test('Should render with Handlebars engine when specified', async () => {
-      const response = await retryRequest(
-        API_URL, 
-        `/api/v1/pages/${aboutId}?format=html&engine=handlebars`, 
-        'GET',
-        { 'Accept': 'text/html' }
-      );
-      
-      expect(response.status).toBe(200);
-      // Look for the specific footer text for each engine
-      expect(response.text).toMatch(/Frontend Server/i);
-    });
-
-    // Test Pug
-    test('Should render with Pug engine when specified', async () => {
-      const response = await retryRequest(
-        API_URL, 
-        `/api/v1/pages/${aboutId}?format=html&engine=pug`, 
-        'GET',
-        { 'Accept': 'text/html' }
-      );
-      
-      expect(response.status).toBe(200);
-      expect(response.text).toMatch(/Frontend Server/i);
-    });
-
-    // Test Mustache
-    test('Should render with Mustache engine when specified', async () => {
-      const response = await retryRequest(
-        API_URL, 
-        `/api/v1/pages/${aboutId}?format=html&engine=mustache`, 
-        'GET',
-        { 'Accept': 'text/html' }
-      );
-      
-      expect(response.status).toBe(200);
-      expect(response.text).toMatch(/Frontend Server/i);
+      expect(response.text).toContain('<main class="page">');
+      expect(response.text).toContain('<h2>Latest by type</h2>');
     });
   });
 

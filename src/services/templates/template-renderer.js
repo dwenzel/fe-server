@@ -124,40 +124,11 @@ class TemplateRenderer {
   }
 
   /**
-   * Determine which engine to use based on content, template, and request
-   * @param {Object} content - Content to render
-   * @param {string} templateName - Template name
-   * @param {Object} options - Rendering options
+   * The engine to render with: always the language of the template set, never one chosen by the
+   * request or the content
    * @returns {string} - Engine name
    */
-  determineEngine(content, templateName, options = {}) {
-    // If engine is explicitly specified in options, use that
-    if (options.engine && this.engines[options.engine]) {
-      return options.engine;
-    }
-
-    // If content has a specific engine preference, use that
-    if (content.preferredEngine && this.engines[content.preferredEngine]) {
-      return content.preferredEngine;
-    }
-
-    // Check template extension
-    const extensions = {
-      '.hbs': 'handlebars',
-      '.handlebars': 'handlebars',
-      '.pug': 'pug',
-      '.jade': 'pug',
-      '.mustache': 'mustache',
-      '.mu': 'mustache'
-    };
-
-    for (const [ext, engine] of Object.entries(extensions)) {
-      if (templateName.endsWith(ext) && this.engines[engine]) {
-        return engine;
-      }
-    }
-
-    // Fall back to default engine
+  determineEngine() {
     return this.config.defaultEngine;
   }
 
@@ -225,7 +196,7 @@ class TemplateRenderer {
                            this.determineTemplate(content, contentType);
 
       // Determine which engine to use
-      const engineName = this.determineEngine(content, templateName, options);
+      const engineName = this.determineEngine();
       const engine = this.engines[engineName];
 
       if (!engine) {
@@ -341,10 +312,9 @@ class TemplateRenderer {
    * Render an error page
    * @param {Object} error - Error object or message
    * @param {number} statusCode - HTTP status code
-   * @param {Object} options - Rendering options
    * @returns {string} - Rendered error page
    */
-  renderError(error, statusCode = 500, options = {}) {
+  renderError(error, statusCode = 500) {
     const errorMessage = error instanceof Error ? error.message : error;
     const errorStack = error instanceof Error ? error.stack : null;
 
@@ -352,7 +322,7 @@ class TemplateRenderer {
     const templateName = this.config.defaultTemplates.error[statusCode] ||
                           this.config.defaultTemplates.error.default;
 
-    const engineName = options.engine || this.config.defaultEngine;
+    const engineName = this.config.defaultEngine;
     const engine = this.engines[engineName];
 
     if (!engine) {
