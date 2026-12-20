@@ -21,6 +21,8 @@ import { ContentDelivery } from './services/content/delivery.js';
 import PagesMiddleware from './middleware/pages.js';
 import ItemsMiddleware from './middleware/items.js';
 import { SharedMiddleware } from './middleware/shared.js';
+import { BatchMiddleware } from './middleware/batch.js';
+import { createErrorHandler } from './middleware/errors.js';
 import { SharedData } from './services/content/shared-data.js';
 import TemplateRenderer from './services/templates/template-renderer.js';
 import { DocumentRenderer } from './services/templates/document-renderer.js';
@@ -45,7 +47,7 @@ const HOST = config.server.host;
 
 // Apply global middleware
 app.use(cors());
-app.use(bodyParser.json());
+app.use(bodyParser.json({ limit: config.server.bodyLimit }));
 
 // Get API version from config
 const apiVersion = config.api.version;
@@ -110,7 +112,8 @@ function buildActive(prepared) {
     manifest: set.manifest,
     staticRouter: createStaticRouter(set),
     contentStore,
-    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData)),
+    apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData),
+      new BatchMiddleware(logger, pagesMiddleware, itemsMiddleware)),
     pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData)
   };
 }
@@ -196,11 +199,8 @@ if (config.testing.reset) {
   }
 }
 
-// Error handling middleware
-app.use((err, req, res) => {
-  logger.error(`Unhandled error: ${err.stack}`);
-  res.status(500).json({ error: 'Internal server error' });
-});
+// Error handling: client errors before a route (such as 413) keep their status, others are 500
+app.use(createErrorHandler(logger));
 
 // Start server
 const server = app.listen(PORT, HOST, () => {

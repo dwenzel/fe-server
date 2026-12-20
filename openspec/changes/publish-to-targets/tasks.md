@@ -15,8 +15,8 @@
 
 ## 3. Batches
 
-- [ ] 3.1 Add the batch endpoint for pages, independent items and removals with dependency ordering and a per-entry result; verify with functional tests for parent and child in either order, a page referring to an item of the same batch, one failing entry, and a child of a rejected parent
-- [ ] 3.2 Make the request body limit configurable; verify with a functional test that a body above the limit is answered with status 413
+- [x] 3.1 Add the batch endpoint for pages, independent items and removals with dependency ordering and a per-entry result; verify with functional tests for parent and child in either order, a page referring to an item of the same batch, one failing entry, and a child of a rejected parent
+- [x] 3.2 Make the request body limit configurable; verify with a functional test that a body above the limit is answered with status 413
 
 ## 4. Shared data
 

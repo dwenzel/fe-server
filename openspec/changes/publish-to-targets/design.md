@@ -30,6 +30,11 @@ A nightly synchronisation of several thousand pages should not fail because one 
 
 Alternative considered: all-or-nothing batches. Useful for a coordinated launch, but it can be added later as an option without changing the default.
 
+- A batch is `POST /api/v1/backend/batch` with `{ "entries": [...] }`; an entry is `{ "action": "publish" | "remove", "page" | "item": document or id }`. Each entry runs through the same validation and handler as its single request and holds the write lock only for itself. The answer lists every entry in the order sent with `created`, `replaced`, `removed` or `rejected`, and for a rejected one the status, error and violations the single request would have answered.
+- Order within a batch: published items, each after the items it refers to; published pages, each after its parent; removed pages, deepest first by the stored tree; removed items. The child of a page rejected in the same batch is rejected with that reason.
+- What sends a batch does not matter to the server: an initial or full synchronisation, a scheduled run, a command, a page with its subtree, republishing the pages a template set change made incompatible, unpublishing a branch, or publications and removals at their start and end times. A source that splits a publication into several batches sends parent pages in the same or an earlier batch; the server orders entries only within one batch.
+- The request body limit is configurable (`BODY_LIMIT`, default 10 MB); a larger body is answered with 413 before anything is applied.
+
 ### Shared data is a named document, optionally per locale
 Navigation, footer and labels appear on every page. Publishing them with each page would mean republishing the site for one menu change. The names are declared by the template set's manifest, so the frontend decides which shared documents exist.
 

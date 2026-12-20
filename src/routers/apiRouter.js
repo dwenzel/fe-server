@@ -15,9 +15,10 @@ import { createQueryRouter } from './queryRouter.js';
  * @param {Object} [selectionResolver] - Resolves selections; without it, no query endpoints are mounted
  * @param {Object} [templateSet] - manifest of the active template set, reported on the version endpoint
  * @param {Object} [sharedMiddleware] - shared data endpoints; without it, none are mounted
+ * @param {Object} [batchMiddleware] - the batch endpoint; without it, none is mounted
  * @returns {Router} Configured Express router
  */
-export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver, templateSet, sharedMiddleware) {
+export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, selectionResolver, templateSet, sharedMiddleware, batchMiddleware) {
   const apiRouter = Router();
   const apiVersion = config.api.version;
   
@@ -53,6 +54,9 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, 
   apiRouter.use('/backend/items', itemsMiddleware.getRouter());
   if (sharedMiddleware) {
     apiRouter.use('/backend/shared', sharedMiddleware.getRouter());
+  }
+  if (batchMiddleware) {
+    apiRouter.use('/backend/batch', batchMiddleware.getRouter());
   }
   
   // Error handling middleware: Express recognises it by its four parameters,
