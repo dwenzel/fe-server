@@ -4,7 +4,7 @@
 [![Matrix Testing](https://github.com/dwenzel/fe-server/actions/workflows/test-matrix.yml/badge.svg)](https://github.com/dwenzel/fe-server/actions/workflows/test-matrix.yml)
 [![Docker Testing](https://github.com/dwenzel/fe-server/actions/workflows/docker-test.yml/badge.svg)](https://github.com/dwenzel/fe-server/actions/workflows/docker-test.yml)
 [![Coverage](https://img.shields.io/badge/coverage-70%25-yellowgreen.svg)](https://github.com/dwenzel/fe-server/actions/workflows/test.yml)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D%2020.0.0-brightgreen.svg)](https://nodejs.org)
+[![Node.js Version](https://img.shields.io/badge/node-%5E22.13%20%7C%7C%20%3E%3D24-brightgreen.svg)](https://nodejs.org)
 [![License](https://img.shields.io/badge/license-Unlicense-blue.svg)](LICENSE)
 
 An Express.js-based Frontend Server API to manage pages and items, with support for hierarchical routing and multiple template engines.
@@ -24,6 +24,8 @@ The API provides endpoints to manage pages and items with the following operatio
 - Docker for containerization
 
 ## Getting Started
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branching model, commit messages and releases.
 
 ### Prerequisites
 

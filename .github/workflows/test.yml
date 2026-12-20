@@ -2,9 +2,9 @@ name: Test
 
 on:
   push:
-    branches: [ main, develop, feature/* ]
+    branches: [ main, 'support/**' ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, 'support/**' ]
 
 # Add global permissions
 permissions:
