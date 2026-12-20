@@ -16,9 +16,10 @@ import { buildMenus, MenuTree } from '../services/templates/menus.js';
  * @param {Object} [typeRegistry] - Type registry; tells which item types are delivered as data
  * @param {Object} [documents] - renders pages and items with the templates their types name; present
  *   for a Handlebars set
+ * @param {Object} [sharedData] - SharedData; the published shared documents for the locale of a page
  * @returns {Router} Configured Express router
  */
-export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null) {
+export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null) {
   const pagesRouter = Router();
 
   const deliverPage = async id => {
@@ -52,14 +53,16 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     res.status(500).type('html').send(html);
   };
 
-  // The menus the set declares, derived from the page tree for the page being rendered (none for
-  // an item rendered by id); the tree is read only if the set declares menus
-  const menusFor = async currentId => {
+  // The shared data of a render: the published documents for the locale of the page, and the
+  // menus the set declares, derived from the page tree for that page. An item rendered by id has
+  // neither a current page nor a locale. The tree is read only if the set declares menus.
+  const sharedFor = async page => {
+    const shared = sharedData ? await sharedData.forLocale(page ? page.locale : null) : {};
     const declarations = documents.menuDeclarations;
-    if (!Object.keys(declarations).length) {
-      return {};
+    if (Object.keys(declarations).length) {
+      Object.assign(shared, buildMenus(declarations, new MenuTree(await pagesMiddleware.listPages()), page ? page.id : null));
     }
-    return buildMenus(declarations, new MenuTree(await pagesMiddleware.listPages()), currentId);
+    return shared;
   };
 
   // Pages and items of a Handlebars set render by type (documents). A set in another language
@@ -110,7 +113,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.page(page, { menus: await menusFor(page.id) }) : await renderWithEngine(page, req);
+        const html = documents ? documents.page(page, { shared: await sharedFor(page) }) : await renderWithEngine(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {
@@ -188,7 +191,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.item(item, { menus: await menusFor(null) }) : templateRenderer.renderItem({
+        const html = documents ? documents.item(item, { shared: await sharedFor(null) }) : templateRenderer.renderItem({
           ...item,
           currentYear: new Date().getFullYear()
         }, { req });
@@ -278,7 +281,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.page(page, { menus: await menusFor(page.id) }) : await renderWithEngine(page, req);
+        const html = documents ? documents.page(page, { shared: await sharedFor(page) }) : await renderWithEngine(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {

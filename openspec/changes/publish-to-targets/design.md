@@ -33,6 +33,13 @@ Alternative considered: all-or-nothing batches. Useful for a coordinated launch,
 ### Shared data is a named document, optionally per locale
 Navigation, footer and labels appear on every page. Publishing them with each page would mean republishing the site for one menu change. The names are declared by the template set's manifest, so the frontend decides which shared documents exist.
 
+- A shared document is a JSON object, published with `PUT /api/v1/backend/shared/{name}`, read with `GET` and removed with `DELETE` on the same path; `GET /api/v1/backend/shared` lists what is stored as name and locale. The query parameter `locale` addresses the document of one locale; without it, the document applies to every locale.
+- A document can only be published under a name the active set lists in `shared`, so that a typing error in the source does not go unnoticed. Reading and removing work for every stored name, also after another set was activated.
+- A locale is checked and stored in its canonical spelling, as for pages.
+- A page receives, for each name, the document of its effective locale, else the document without locale, else an empty object. An item rendered by its id has no locale and receives the documents without locale.
+- Menus are shared data as well. A manifest that uses one name for a menu and for shared data is rejected.
+- Documents are not merged: a page gets the whole document of its locale or the whole document without locale. Interface labels may later come from two sides, those of the frontend's own components from the template set and the others from the source, which would need a merge of a set's defaults, the document without locale and the document of the locale. That is left to a later change; nothing in the stored form prevents it.
+
 ### Target name as a guard
 The key already separates instances. The name guards against a source whose configuration pairs the address of one target with the content meant for another.
 

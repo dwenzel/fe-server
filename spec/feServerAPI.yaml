@@ -169,6 +169,107 @@ paths:
           description: Item not found
         '409':
           description: The item is embedded in a page or item and can only be written or removed with it
+  /api/v1/backend/shared:
+    get:
+      summary: List the stored shared documents
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Every stored document by name and, if it has one, locale
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                    locale:
+                      type: string
+        '401':
+          description: Unauthorized
+  /api/v1/backend/shared/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        description: A name the active template set lists in `shared`, such as `lang`
+        schema:
+          type: string
+      - name: locale
+        in: query
+        required: false
+        description: >-
+          The locale the document is for, stored in canonical spelling. Without it, the document applies
+          to every locale that has no document of its own.
+        schema:
+          type: string
+          example: de-DE
+    put:
+      summary: Publish or replace a shared document
+      description: >-
+        A shared document is available to the templates of every page under its name, without publishing
+        the pages again. A page receives the document of its effective locale, else the document without
+        locale, else an empty object.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: The document itself, any JSON object
+      responses:
+        '200':
+          description: The document was replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDocumentIdentity'
+        '201':
+          description: The document was published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDocumentIdentity'
+        '400':
+          description: The name is not listed by the active template set, the locale is invalid, or the body is not a JSON object
+        '401':
+          description: Unauthorized
+    get:
+      summary: Read a shared document
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The document
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid locale
+        '401':
+          description: Unauthorized
+        '404':
+          description: No document is stored under this name and locale
+    delete:
+      summary: Remove a shared document
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '204':
+          description: The document was removed
+        '400':
+          description: Invalid locale
+        '401':
+          description: Unauthorized
+        '404':
+          description: No document is stored under this name and locale
   /api/v1/version:
     get:
       summary: Versions of the API and of the active template set
@@ -807,6 +908,15 @@ components:
           type: array
           items:
             type: string
+    SharedDocumentIdentity:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        locale:
+          type: string
+          description: Present for a document of one locale
     PageNavigation:
       type: object
       additionalProperties: false

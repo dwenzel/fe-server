@@ -10,7 +10,9 @@
     "js/example.js"
   ],
   "shell": "@document",
-  "shared": [],
+  "shared": [
+    "labels"
+  ],
   "menus": {
     "mainMenu": {
       "kind": "tree",

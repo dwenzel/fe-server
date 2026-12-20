@@ -202,6 +202,39 @@ export function describeRepository(name, create, destroy = async () => {}) {
       });
     });
 
+    describe('shared documents', () => {
+      test('stores documents per name and locale, the one without locale apart', async () => {
+        expect(await repository.putShared('labels', null, { more: 'more' })).toBe(true);
+        expect(await repository.putShared('labels', 'de-DE', { more: 'mehr' })).toBe(true);
+        expect(await repository.putShared('footer', null, { links: [] })).toBe(true);
+
+        expect(await repository.getShared('labels', null)).toEqual({ more: 'more' });
+        expect(await repository.getShared('labels', 'de-DE')).toEqual({ more: 'mehr' });
+        expect(await repository.getShared('labels', 'en-US')).toBeNull();
+        expect(await repository.getShared('missing', null)).toBeNull();
+        expect(await repository.listShared()).toEqual([{ name: 'footer' }, { name: 'labels' }, { name: 'labels', locale: 'de-DE' }]);
+      });
+
+      test('replaces a document, and removes one without touching the others', async () => {
+        await repository.putShared('labels', null, { more: 'more' });
+        await repository.putShared('labels', 'de-DE', { more: 'mehr' });
+
+        expect(await repository.putShared('labels', 'de-DE', { more: 'weiter' })).toBe(false);
+        expect(await repository.getShared('labels', 'de-DE')).toEqual({ more: 'weiter' });
+        expect(await repository.removeShared('labels', 'de-DE')).toBe(true);
+        expect(await repository.removeShared('labels', 'de-DE')).toBe(false);
+        expect(await repository.getShared('labels', null)).toEqual({ more: 'more' });
+      });
+
+      test('a document read cannot change the stored one', async () => {
+        await repository.putShared('labels', null, { nested: { more: 'more' } });
+
+        (await repository.getShared('labels', null)).nested.more = 'changed';
+
+        expect(await repository.getShared('labels', null)).toEqual({ nested: { more: 'more' } });
+      });
+    });
+
     describe('selections', () => {
       const news = async (data, type = 'news') => putItem(item(type, data));
       const ids = result => result.entries.map(entry => entry.id);
@@ -351,8 +384,11 @@ export function describeRepository(name, create, destroy = async () => {}) {
       await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
       await putItem(item('news'));
 
+      await repository.putShared('labels', null, { more: 'more' });
+
       await repository.clear();
 
+      expect(await repository.listShared()).toEqual([]);
       expect(await repository.listPages()).toEqual([]);
       expect(await repository.listItems()).toEqual([]);
       expect(await repository.slotsOf('page', page.id)).toEqual({});

@@ -33,7 +33,12 @@ describe('DocumentRenderer', () => {
     }
     const prepared = prepareTemplateSet({ location: root });
     expect(prepared.problems).toEqual([]);
-    documents = new DocumentRenderer(prepared, { sharedData: () => ({ lang: { more: 'more' } }) });
+    documents = new DocumentRenderer(prepared);
+    // Unless a test passes its own, every render gets the shared document lang
+    const shared = { lang: { more: 'more' } };
+    const [page, item] = [documents.page.bind(documents), documents.item.bind(documents)];
+    documents.page = (content, options = { shared }) => page(content, options);
+    documents.item = (content, options = { shared }) => item(content, options);
   });
 
   afterAll(() => {
@@ -54,7 +59,7 @@ describe('DocumentRenderer', () => {
       + '<script src="/assets/js/main.js"></script><script src="https://cdn.example.org/extra.js"></script></html>');
   });
 
-  test('the menus of a page reach the shell and every template as shared data', () => {
+  test('the shared data of a render, menus included, reaches the shell and every template', () => {
     const location = fs.mkdtempSync(path.join(os.tmpdir(), 'document-renderer-menus-'));
     const menuFiles = {
       ...files,
@@ -71,9 +76,9 @@ describe('DocumentRenderer', () => {
       const menus = { crumbs: [{ title: 'Home' }, { title: 'Here' }], main: [{ title: 'First' }] };
 
       expect(withMenus.menuDeclarations).toEqual({ crumbs: { kind: 'breadcrumb' }, main: { kind: 'tree' } });
-      expect(withMenus.page({ id: 'p', name: 'Home', slots: { main: [text('one')] } }, { menus }))
+      expect(withMenus.page({ id: 'p', name: 'Home', slots: { main: [text('one')] } }, { shared: menus }))
         .toBe('<nav>Home/Here/</nav><main><p>one First</p></main>');
-      expect(withMenus.item(text('two'), { menus: { crumbs: [], main: [{ title: 'First' }] } })).toBe('<nav></nav><p>two First</p>');
+      expect(withMenus.item(text('two'), { shared: { crumbs: [], main: [{ title: 'First' }] } })).toBe('<nav></nav><p>two First</p>');
       expect(documents.menuDeclarations).toEqual({});
     } finally {
       fs.rmSync(location, { recursive: true, force: true });

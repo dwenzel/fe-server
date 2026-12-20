@@ -32,12 +32,14 @@ describe('SqliteRepository', () => {
     const page = { id: 'p1', isRoot: true, slug: '' };
     const item = { id: 'i1', type: 'text', data: { text: 'kept' } };
     await first.replacePage(page, { slots: { main: [{ item: item.id }] }, embedded: [{ item, slots: {}, holder: { kind: 'page', id: page.id } }] });
+    await first.putShared('labels', 'de-DE', { more: 'mehr' });
     first.close();
 
     const second = new SqliteRepository({ location });
     expect(await second.rootPage()).toEqual(page);
     expect(await second.getItem(item.id)).toEqual(item);
     expect(await second.slotsOf('page', page.id)).toEqual({ main: [{ item: item.id }] });
+    expect(await second.getShared('labels', 'de-DE')).toEqual({ more: 'mehr' });
     second.close();
   });
 
