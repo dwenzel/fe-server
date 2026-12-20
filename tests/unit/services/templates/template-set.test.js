@@ -5,7 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference } from '../../../../src/services/templates/template-set.js';
+import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference, validateTemplateSet } from '../../../../src/services/templates/template-set.js';
 
 const manifest = {
   name: 'example',
@@ -174,6 +174,81 @@ describe('Template sets', () => {
       expect(handleOfReference('@text--wide')).toBe('@text');
       expect(handleOfReference('@text--wide--dark')).toBe('@text');
       expect(handleOfReference('@text')).toBe('@text');
+    });
+  });
+
+  describe('validation', () => {
+    const validSet = {
+      [MANIFEST_FILE]: manifest,
+      'types/page-default.json': { name: 'default', kind: 'page', slots: { main: {} }, template: '@page' },
+      'types/item-text.json': { name: 'text', kind: 'item', template: '@text--plain' },
+      'types/item-teaser.json': { name: 'teaser', kind: 'item', base: 'text' },
+      'types/item-widget.json': { name: 'widget', kind: 'item', delivery: 'data' },
+      'templates/shell.hbs': '<html>{{{body}}}</html>',
+      'templates/pages/page.hbs': '<main>{{{mainContent}}}</main>',
+      'templates/items/text.hbs': '<p>{{text}}</p>'
+    };
+    const validate = (files) => {
+      const location = path.join(root, 'set');
+      writeTree(location, files);
+      return validateTemplateSet(loadTemplateSet({ location }).set);
+    };
+
+    test('accepts a valid set; a derived type inherits the template, a data type needs none', () => {
+      const { problems, types, handles, sources } = validate(validSet);
+
+      expect(problems).toEqual([]);
+      expect(types.get('item', 'teaser').template).toBe('@text--plain');
+      expect([...handles.keys()].sort()).toEqual(['@page', '@shell', '@text']);
+      expect(sources.size).toBe(3);
+    });
+
+    test('names the type and the missing template', () => {
+      const { problems } = validate({ ...validSet, 'types/item-quote.json': { name: 'quote', kind: 'item', template: '@quote' } });
+
+      expect(problems).toEqual(['item type quote names the template @quote, which is not in the set']);
+    });
+
+    test('names a type delivered by template that names no template', () => {
+      const { problems } = validate({ ...validSet, 'types/item-quote.json': { name: 'quote', kind: 'item' } });
+
+      expect(problems).toEqual(['item type quote names no template']);
+    });
+
+    test('names both files of a duplicate handle', () => {
+      const { problems } = validate({ ...validSet, 'templates/other/text.hbs': '<p>other</p>' });
+
+      expect(problems).toEqual([`handle @text is used by ${path.join('templates', 'items', 'text.hbs')} and ${path.join('templates', 'other', 'text.hbs')}`]);
+    });
+
+    test('reports a template with a syntax error and the error', () => {
+      const { problems } = validate({ ...validSet, 'templates/items/broken.hbs': '<p>{{#if open}}</p>' });
+
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(new RegExp(`^template ${path.join('templates', 'items', 'broken.hbs').replace(/[\\/.]/g, '\\$&')} does not compile: `));
+    });
+
+    test('reports invalid type definitions and a missing shell', () => {
+      const files = { ...validSet, 'types/item-bad.json': { name: 'Bad', kind: 'item' } };
+      delete files['templates/shell.hbs'];
+
+      const { problems } = validate(files);
+
+      expect(problems).toEqual([
+        'type definition Bad (item-bad.json): name must consist of lower case letters, digits and hyphens',
+        'the shell template @shell is not in the set'
+      ]);
+    });
+
+    test('reports every problem of a set together', () => {
+      const { problems } = validate({
+        ...validSet,
+        'types/item-quote.json': { name: 'quote', kind: 'item', template: '@quote' },
+        'templates/other/text.hbs': '',
+        'templates/items/broken.hbs': '{{/if}}'
+      });
+
+      expect(problems.map(problem => problem.split(' ')[0])).toEqual(['handle', 'item', 'template']);
     });
   });
 });

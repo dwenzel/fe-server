@@ -4,7 +4,7 @@
 
 - [x] 1.1 Define the manifest format and load a set from a configured directory, optionally assembled from a bundle directory and a description directory; verify with unit tests for a complete set and for each missing manifest entry
 - [x] 1.2 Index templates by handle and reject duplicate handles; verify with unit tests including a template in a nested directory
-- [ ] 1.3 Validate a set (types, templates named by types, compilation) and report all problems together; verify with unit tests for each failure in the delta spec
+- [x] 1.3 Validate a set (types, templates named by types, compilation) and report all problems together; verify with unit tests for each failure in the delta spec
 - [ ] 1.4 Activate at start with fallback to the default set, and on an authenticated request with atomic swap; document the endpoint in `spec/feServerAPI.yaml`; verify with functional tests for successful and failed activation
 - [ ] 1.5 Report name and version of the active set on the version endpoint; verify with a functional test
 - [ ] 1.6 Produce the compatibility report on activation; verify with a unit test using a set whose schema gained a required property

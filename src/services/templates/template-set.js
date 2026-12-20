@@ -12,6 +12,10 @@
  */
 import fs from 'fs';
 import path from 'path';
+import Handlebars from 'handlebars';
+import Mustache from 'mustache';
+import pug from 'pug';
+import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
 
 export const MANIFEST_FILE = 'template-set.json';
 
@@ -199,4 +203,75 @@ export function indexTemplates(templates) {
     handles.set(handle, { ...template, handle });
   }
   return { handles, problems };
+}
+
+/** Compiles a template source in a language; throws if it does not compile. */
+const COMPILERS = {
+  handlebars: (source) => Handlebars.precompile(source),
+  pug: (source, file) => pug.compile(source, { filename: file }),
+  mustache: (source) => Mustache.parse(source)
+};
+
+/**
+ * Validates a loaded set: its type definitions form a valid set, the shell and every template a
+ * type delivered by template names exist, handles are unique, and every template compiles.
+ * Every problem found is reported.
+ *
+ * @param {Object} set - as returned by loadTemplateSet
+ * @returns {{ types: TypeRegistry|null, handles: Map<string, Object>, sources: Map<string, string>, problems: Array<string> }}
+ */
+export function validateTemplateSet(set) {
+  const problems = [];
+
+  let types = null;
+  try {
+    types = TypeRegistry.fromDirectory(set.typesDirectory);
+  } catch (error) {
+    if (!(error instanceof TypeDefinitionError)) {
+      throw error;
+    }
+    problems.push(...error.problems.map(problem => `type definition ${problem.definition}: ${problem.message}`));
+  }
+
+  const index = indexTemplates(set.templates);
+  problems.push(...index.problems);
+  const { handles } = index;
+
+  if (!handles.has(handleOfReference(set.manifest.shell))) {
+    problems.push(`the shell template ${set.manifest.shell} is not in the set`);
+  }
+
+  if (types) {
+    for (const summary of types.list()) {
+      const type = types.get(summary.kind, summary.name);
+      if (type.delivery !== 'template') {
+        continue;
+      }
+      if (!type.template) {
+        problems.push(`${type.kind} type ${type.name} names no template`);
+      } else if (!handles.has(handleOfReference(type.template))) {
+        problems.push(`${type.kind} type ${type.name} names the template ${type.template}, which is not in the set`);
+      }
+    }
+  }
+
+  const sources = new Map();
+  const compile = COMPILERS[set.manifest.language];
+  for (const template of set.templates) {
+    let source;
+    try {
+      source = fs.readFileSync(template.file, 'utf8');
+    } catch (error) {
+      problems.push(`template ${template.relative} cannot be read: ${error.message}`);
+      continue;
+    }
+    try {
+      compile(source, template.file);
+      sources.set(template.file, source);
+    } catch (error) {
+      problems.push(`template ${template.relative} does not compile: ${error.message.split('\n')[0]}`);
+    }
+  }
+
+  return { types, handles, sources, problems };
 }
