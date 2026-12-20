@@ -1,0 +1,126 @@
+/**
+ * The shared repository tests, run against SQLite in memory and in a file,
+ * and tests of what only the SQLite repository does.
+ */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { describe, test, expect, afterAll } from '@jest/globals';
+import { SqliteRepository, dataPath } from '../../../../src/services/storage/sqlite-repository.js';
+import { describeRepository } from './repository-contract.js';
+
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'fe-server-sqlite-'));
+let count = 0;
+const fileLocation = () => path.join(directory, `content-${++count}.sqlite`);
+
+afterAll(() => {
+  fs.rmSync(directory, { recursive: true, force: true });
+});
+
+describeRepository('SqliteRepository in memory', () => new SqliteRepository(), repository => repository.close());
+
+describeRepository(
+  'SqliteRepository in a file',
+  () => new SqliteRepository({ location: fileLocation() }),
+  repository => repository.close()
+);
+
+describe('SqliteRepository', () => {
+  test('keeps the content when the database file is opened again', async () => {
+    const location = fileLocation();
+    const first = new SqliteRepository({ location });
+    const page = { id: 'p1', isRoot: true, slug: '' };
+    const item = { id: 'i1', type: 'text', data: { text: 'kept' } };
+    await first.replacePage(page, { slots: { main: [{ item: item.id }] }, embedded: [{ item, slots: {}, holder: { kind: 'page', id: page.id } }] });
+    first.close();
+
+    const second = new SqliteRepository({ location });
+    expect(await second.rootPage()).toEqual(page);
+    expect(await second.getItem(item.id)).toEqual(item);
+    expect(await second.slotsOf('page', page.id)).toEqual({ main: [{ item: item.id }] });
+    second.close();
+  });
+
+  test('leaves the stored content unchanged when a write fails', async () => {
+    const repository = new SqliteRepository();
+    const page = { id: 'p1', name: 'before' };
+    const item = { id: 'i1', type: 'text' };
+    await repository.replacePage(page, { slots: { main: [{ item: item.id }] }, embedded: [{ item, slots: {}, holder: { kind: 'page', id: page.id } }] });
+
+    // The same embedded item twice violates the primary key
+    const twice = { slots: { main: [{ item: 'i2' }, { item: 'i2' }] }, embedded: [
+      { item: { id: 'i2', type: 'text' }, slots: {}, holder: { kind: 'page', id: page.id } },
+      { item: { id: 'i2', type: 'text' }, slots: {}, holder: { kind: 'page', id: page.id } }
+    ] };
+    await expect(repository.replacePage({ ...page, name: 'after' }, twice)).rejects.toThrow();
+
+    expect(await repository.getPage(page.id)).toEqual(page);
+    expect(await repository.getItem(item.id)).toEqual(item);
+    expect(await repository.getItem('i2')).toBeNull();
+    expect(await repository.slotsOf('page', page.id)).toEqual({ main: [{ item: item.id }] });
+    repository.close();
+  });
+
+  test('a read during a write returns the state before it, and the state after it once committed', async () => {
+    const location = fileLocation();
+    const writer = new SqliteRepository({ location });
+    const reader = new SqliteRepository({ location });
+    await writer.replacePage({ id: 'p1', name: 'before' }, null);
+
+    writer.db.exec('BEGIN IMMEDIATE');
+    writer.db.prepare("UPDATE pages SET doc = json_set(doc, '$.name', 'after') WHERE id = 'p1'").run();
+    expect((await reader.getPage('p1')).name).toBe('before');
+    writer.db.exec('COMMIT');
+    expect((await reader.getPage('p1')).name).toBe('after');
+
+    writer.close();
+    reader.close();
+  });
+
+  test('a transaction interrupted before commit leaves the state before it', async () => {
+    const location = fileLocation();
+    const first = new SqliteRepository({ location });
+    await first.replacePage({ id: 'p1', name: 'before' }, null);
+    first.db.exec('BEGIN IMMEDIATE');
+    first.db.prepare("UPDATE pages SET doc = json_set(doc, '$.name', 'after') WHERE id = 'p1'").run();
+    first.db.prepare("INSERT INTO items (id, type, doc) VALUES ('i1', 'text', '{}')").run();
+    // closing without commit, as when the process stops
+    first.close();
+
+    const second = new SqliteRepository({ location });
+    expect((await second.getPage('p1')).name).toBe('before');
+    expect(await second.getItem('i1')).toBeNull();
+    second.close();
+  });
+
+  test('creates an index on type and a plain property when a selection first uses it, and answers from it', async () => {
+    const repository = new SqliteRepository();
+    await repository.replaceIndependentItem({ item: { id: 'i1', type: 'news', data: { date: '2026-01-01' } }, slots: {}, embedded: [] });
+    const selection = { pick: 'items', type: 'news', filter: [{ property: 'date', from: '2026-01-01' }], order: [{ property: 'date', direction: 'desc' }], limit: 10 };
+
+    expect((await repository.selectItems(selection, ['news'], { date: 'string' })).total).toBe(1);
+
+    const indexes = repository.db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name LIKE 'items_by_%'").all();
+    expect(indexes).toHaveLength(1);
+    expect(indexes[0].sql).toContain('json_extract(doc, \'$.data."date"\')');
+    const expression = "json_extract(doc, '$.data.\"date\"')";
+    const plan = repository.db.prepare(`EXPLAIN QUERY PLAN SELECT doc FROM items WHERE holder_kind IS NULL AND type IN (?)
+      AND ${expression} >= ? ORDER BY ${expression} DESC NULLS LAST, id ASC LIMIT 10`).all('news', '2026-01-01');
+    expect(plan.map(row => row.detail).join(' ')).toContain(indexes[0].name);
+    repository.close();
+  });
+
+  test('creates no index for a property without a plain kind', async () => {
+    const repository = new SqliteRepository();
+    await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'tags' }] }, ['news']);
+
+    expect(repository.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name LIKE 'items_by_%'").get().n).toBe(0);
+    repository.close();
+  });
+
+  test('quotes the keys of a data path', () => {
+    expect(dataPath('date')).toBe('$.data."date"');
+    expect(dataPath('author.name')).toBe('$.data."author"."name"');
+    expect(dataPath('odd"key')).toBe('$.data."odd\\"key"');
+  });
+});

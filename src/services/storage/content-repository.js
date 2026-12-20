@@ -84,17 +84,20 @@ export class ContentRepository {
    * Picks independent items.
    * @param {Object} selection - a valid selection of items
    * @param {Array<string>} types - the selected type and the types derived from it
+   * @param {Object<string, string>} [plainKinds] - for some filtered or ordered properties, the kind of
+   *   plain value (string, number, boolean) that every picked type declares; a hint that must not change the result
    * @returns {Promise<{ total: number, entries: Array<Object> }>} item records
    */
-  async selectItems(selection, types) { throw notImplemented('selectItems', selection, types); }
+  async selectItems(selection, types, plainKinds) { throw notImplemented('selectItems', selection, types, plainKinds); }
 
   /**
    * Picks pages; `selection.below` limits them to the pages below a page.
    * @param {Object} selection - a valid selection of pages
    * @param {Array<string>} types - the selected type and the types derived from it; a page without type is of type default
+   * @param {Object<string, string>} [plainKinds] - as for selectItems
    * @returns {Promise<{ total: number, entries: Array<Object> }>} page documents
    */
-  async selectPages(selection, types) { throw notImplemented('selectPages', selection, types); }
+  async selectPages(selection, types, plainKinds) { throw notImplemented('selectPages', selection, types, plainKinds); }
 
   /* Housekeeping ------------------------------------------------------------------------------ */
 

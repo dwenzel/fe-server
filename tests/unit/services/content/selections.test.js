@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { describe, test, beforeEach, jest, expect } from '@jest/globals';
 import { TypeRegistry } from '../../../../src/services/types/type-registry.js';
 import { ContentStore } from '../../../../src/services/content/content-store.js';
-import { SelectionResolver, compareValues, applySelection } from '../../../../src/services/content/selections.js';
+import { SelectionResolver, compareValues, applySelection, plainKindOf } from '../../../../src/services/content/selections.js';
 import PagesMiddleware from '../../../../src/middleware/pages.js';
 
 const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -294,6 +294,37 @@ describe('Selections', () => {
       expect(ids(applySelection({ filter: [{ property: 'rank', equals: '12' }] }, candidates))).toEqual(['2']);
       expect(ids(applySelection({ filter: [{ property: 'top', equals: 'true' }] }, candidates))).toEqual(['1']);
       expect(ids(applySelection({ filter: [{ property: 'rank', from: '4' }] }, candidates))).toEqual(['2']);
+    });
+  });
+
+  describe('kinds of plain value', () => {
+    test('are read from the schemas of a type, nested properties included', async () => {
+      const schemas = [
+        { properties: { date: { type: 'string' }, rank: { type: 'integer' }, top: { type: 'boolean' }, author: { type: 'object', properties: { name: { type: 'string' } } } } },
+        { properties: { score: { type: 'number' }, tags: { type: 'array' }, any: {}, either: { type: ['string', 'null'] } } }
+      ];
+
+      expect(['date', 'rank', 'top', 'author.name', 'score'].map(property => plainKindOf(schemas, property)))
+        .toEqual(['string', 'number', 'boolean', 'string', 'number']);
+      expect(['tags', 'any', 'either', 'author', 'missing', 'date.x'].map(property => plainKindOf(schemas, property)))
+        .toEqual([null, null, null, null, null, null]);
+    });
+
+    test('are null where two schemas of a type declare different kinds', async () => {
+      expect(plainKindOf([{ properties: { rank: { type: 'integer' } } }, { properties: { rank: { type: 'string' } } }], 'rank')).toBeNull();
+    });
+
+    test('are passed to the repository for the properties that every picked type declares the same', async () => {
+      const selectItems = jest.spyOn(store.repository, 'selectItems');
+      const selectPages = jest.spyOn(store.repository, 'selectPages');
+
+      await resolver.resolve({ pick: 'items', type: 'news', filter: [{ property: 'category', equals: 'x' }, { property: 'tags', equals: 'y' }], order: [{ property: 'rank' }] });
+      await resolver.resolve({ pick: 'items', type: 'text', order: [{ property: 'date' }] });
+      await resolver.resolve({ pick: 'pages', type: 'article', order: [{ property: 'date' }] });
+      await resolver.resolve({ pick: 'pages', type: 'default', order: [{ property: 'date' }] });
+
+      expect(selectItems.mock.calls.map(call => call[2])).toEqual([{ category: 'string', rank: 'number' }, {}]);
+      expect(selectPages.mock.calls.map(call => call[2])).toEqual([{ date: 'string' }, {}]);
     });
   });
 });

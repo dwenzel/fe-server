@@ -65,6 +65,35 @@ export const SELECTION_SCHEMA = {
 
 const KIND_OF_PICK = { items: 'item', pages: 'page' };
 
+const PLAIN_KIND = { string: 'string', number: 'number', integer: 'number', boolean: 'boolean' };
+
+/**
+ * The kind of plain value that a data property holds in content of a type, as the schemas of the
+ * type declare it: string, number or boolean. Null if a schema declares something else, or none
+ * declares the property, so that it may hold any value.
+ * @param {Array<Object>} schemas - the schemas of a type and its ancestors
+ * @param {string} property - a data property, nested ones separated by dots
+ * @returns {'string'|'number'|'boolean'|null}
+ */
+export function plainKindOf(schemas, property) {
+  let kind = null;
+  for (const schema of schemas) {
+    let declared = schema;
+    for (const key of property.split('.')) {
+      declared = declared && declared.properties ? declared.properties[key] : undefined;
+    }
+    if (declared === undefined) {
+      continue;
+    }
+    const plain = declared && typeof declared.type === 'string' ? PLAIN_KIND[declared.type] : undefined;
+    if (!plain || (kind && kind !== plain)) {
+      return null;
+    }
+    kind = plain;
+  }
+  return kind;
+}
+
 /**
  * The names of the top-level data properties that a type declares as selections.
  * @param {Array<Object>} schemas - the schemas of a type and its ancestors
@@ -265,8 +294,28 @@ export class SelectionResolver {
       .filter(typeName => this.typeRegistry.isA(kind, typeName, name));
   }
 
+  /**
+   * The kinds of plain value of the properties a selection filters and orders by, for each property
+   * that every picked type declares as the same kind. A repository may use them to compare values
+   * directly, with an index; the result is the same as without them.
+   * @returns {Object<string, 'string'|'number'|'boolean'>}
+   */
+  plainKindsOf(kind, types, selection) {
+    const properties = new Set([...(selection.filter || []), ...(selection.order || [])].map(entry => entry.property));
+    const kinds = {};
+    for (const property of properties) {
+      const found = new Set(types.map(name => plainKindOf(this.typeRegistry.get(kind, name).schemas, property)));
+      const [only] = found;
+      if (found.size === 1 && only) {
+        kinds[property] = only;
+      }
+    }
+    return kinds;
+  }
+
   async resolveItems(selection) {
-    const result = await this.contentStore.repository.selectItems(selection, this.typesOf('item', selection.type));
+    const types = this.typesOf('item', selection.type);
+    const result = await this.contentStore.repository.selectItems(selection, types, this.plainKindsOf('item', types, selection));
     return {
       total: result.total,
       entries: await Promise.all(result.entries.map(async item => ({
@@ -277,7 +326,8 @@ export class SelectionResolver {
   }
 
   async resolvePages(selection) {
-    const result = await this.contentStore.repository.selectPages(selection, this.typesOf('page', selection.type));
+    const types = this.typesOf('page', selection.type);
+    const result = await this.contentStore.repository.selectPages(selection, types, this.plainKindsOf('page', types, selection));
     return {
       total: result.total,
       entries: await Promise.all(result.entries.map(async page => ({
