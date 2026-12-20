@@ -3,7 +3,8 @@
  *
  * The item tree is rendered from the leaves upward. The template of a page or item gets its data;
  * the type definition binds each slot to a key of that data, under which the template finds the
- * rendered children: as one string of markup, or as a list with one entry per child. Items of a
+ * rendered children: as one string of markup, or as a list with one entry per child, which can also
+ * hold values of the child named by the binding (entryData). Items of a
  * type delivered as data produce no markup. The data of the page is the root data that `render`
  * falls back to.
  *
@@ -66,18 +67,39 @@ export class TreeRenderer {
     const slots = node.slots && typeof node.slots === 'object' ? node.slots : {};
     for (const [name, binding] of Object.entries(type.slots || {})) {
       const children = (Array.isArray(slots[name]) ? slots[name] : [])
-        .map(child => this.renderNode('item', child, childRoot, options))
-        .filter(markup => markup !== '');
+        .map(child => ({ child, markup: this.renderNode('item', child, childRoot, options) }))
+        .filter(({ markup }) => markup !== '');
       const key = binding.key || name;
       if (binding.as === 'list') {
         const entryKey = binding.entryKey || 'markup';
-        context[key] = children.map(markup => ({ [entryKey]: this.renderer.safe(markup) }));
+        context[key] = children.map(({ child, markup }) => ({
+          ...valuesOf(child, binding.entryData),
+          [entryKey]: this.renderer.safe(markup)
+        }));
       } else {
-        context[key] = this.renderer.safe(children.join(''));
+        context[key] = this.renderer.safe(children.map(({ markup }) => markup).join(''));
       }
     }
     return context;
   }
+}
+
+/**
+ * The values a list binding names for the entry of a child: entry key -> path (id, type, data.a.b).
+ * A value the child lacks is left out.
+ */
+function valuesOf(child, entryData) {
+  const values = {};
+  for (const [key, path] of Object.entries(entryData || {})) {
+    let value = child;
+    for (const segment of path.split('.')) {
+      value = value !== null && typeof value === 'object' && Object.hasOwn(value, segment) ? value[segment] : undefined;
+    }
+    if (value !== undefined) {
+      values[key] = value;
+    }
+  }
+  return values;
 }
 
 /** An entry of a selection as a template sees it. */

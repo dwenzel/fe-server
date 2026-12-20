@@ -178,14 +178,14 @@ The manifest:
 }
 ```
 
-A type definition names the template that renders its content and binds each slot to a key of the template's context, either as one string of markup or as a list with one entry per child:
+A type definition names the template that renders its content and binds each slot to a key of the template's context, either as one string of markup or as a list with one entry per child. An entry holds the child's markup under `entryKey` (default `markup`); `entryData` adds values of the child under further keys, each named by a path: `id`, `type`, or `data` followed by property names. A value the child lacks is left out:
 
 ```json
 {
   "name": "two-columns",
   "kind": "item",
   "slots": {
-    "left": { "key": "columnLeft", "as": "list", "entryKey": "renderedContent" },
+    "left": { "key": "columnLeft", "as": "list", "entryKey": "renderedContent", "entryData": { "label": "data.headline" } },
     "right": { "key": "columnRight", "as": "markup" }
   },
   "template": "@two-columns"
