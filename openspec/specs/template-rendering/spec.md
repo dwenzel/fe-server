@@ -327,3 +327,60 @@ The menus of a request SHALL reflect every publication, republication and remova
 #### Scenario: Items and shared data
 - **WHEN** an independent item or a shared document is published between two requests
 - **THEN** the menus of the second request are computed without reading the stored pages
+
+### Requirement: Protected email links
+When the active set switches on email protection, the system SHALL deliver every link to a `mailto:` address in a rendered HTML document with `href="#"`, the attribute `data-mailto-token` holding the `mailto:` address encrypted by the shift, and `data-mailto-vector` holding the shift. Other attributes of the link and documents of sets without email protection SHALL stay unchanged.
+
+#### Scenario: Contact box
+- **GIVEN** a set with email protection, shift 1 and `(at)` for `@`
+- **WHEN** a page with a link `<a href="mailto:dev@example.org" class="c-link">dev@example.org</a>` is rendered
+- **THEN** the document holds `<a href="#" class="c-link" data-mailto-token="nbjmup+efwAfybnqmf/psh" data-mailto-vector="1">dev(at)example.org</a>`
+
+#### Scenario: Link in rich text
+- **GIVEN** a set with email protection
+- **WHEN** an item whose rich text contains a `mailto:` link with the text "write to us" is rendered
+- **THEN** the link is protected and its text stays "write to us"
+
+#### Scenario: Data stays plain
+- **WHEN** the same page is requested as JSON
+- **THEN** the address is delivered as published
+
+#### Scenario: Set without protection
+- **WHEN** a page with a `mailto:` link is rendered with a set that does not switch on email protection
+- **THEN** the link is delivered as the template rendered it
+
+### Requirement: Visible text of protected links
+Where the visible text of a protected link is the address itself, the system SHALL show it with the replacements the manifest states for `@` and the last dot. Any other text SHALL stay as rendered.
+
+#### Scenario: Address as text
+- **GIVEN** a set with email protection, `(at)` for `@` and ` (dot) ` for the last dot
+- **WHEN** a link whose text is `info@example.org` is protected
+- **THEN** the link shows `info(at)example (dot) org`
+
+### Requirement: Encryption of protected addresses
+The system SHALL encrypt a protected `mailto:` address by moving each character within the ranges `+` to `:`, `@` to `Z` and `a` to `z` forward by the shift, wrapping within its range, and leaving other characters unchanged, so that moving them back by the shift restores the address.
+
+#### Scenario: Wrapping at the end of a range
+- **WHEN** the address `mailto:zz@example.org` is protected with shift 1
+- **THEN** the token is `nbjmup+aaAfybnqmf/psh`
+
+### Requirement: Leaving out values in templates
+The system SHALL offer Handlebars templates a helper that gives an object without the properties it names, and one that gives an object with only the properties it names. The names SHALL be given as further arguments, as lists, or both. The object passed in SHALL stay unchanged. A value that is not an object SHALL give an empty object.
+
+#### Scenario: Contact without email and phone
+- **GIVEN** a list item whose data holds `hide` with `contactEmail` and `contactPhone`, and entries that each hold a name, a picture, an email address and a phone number
+- **WHEN** its template renders each entry with the contact template, passing the entry without the properties named in `hide`
+- **THEN** each contact shows name and picture, and no email address or phone number
+
+#### Scenario: Same contact in another list
+- **GIVEN** the same contact listed by a second list item with an empty `hide`
+- **WHEN** the page with both lists is rendered
+- **THEN** the second list shows the contact with all its parts
+
+#### Scenario: Only named properties
+- **WHEN** a template passes an object with only `title` and `firstName` picked
+- **THEN** the receiving template sees those two properties and no others
+
+#### Scenario: Not an object
+- **WHEN** a template leaves out properties of a missing value
+- **THEN** it passes an empty object and the page is delivered
