@@ -15,11 +15,11 @@ How selections work today:
 ## Goals / Non-Goals
 
 **Goals:**
-- A teaser list as in dena can be expressed with one selection and rendered with the dena patterns, without code in the set.
+- A typical teaser list can be expressed with one selection and rendered with the project's patterns, without code in the set.
 - `total` stays correct under the new rules, so templates can show counts and paging.
 
 **Non-Goals:**
-- Several starting points per selection (`below` stays a single page), and limiting to direct children. Only 1 of 189 dena lists uses a starting point.
+- Several starting points per selection (`below` stays a single page), and limiting to direct children. In the lists examined, starting points are rare.
 - Range formatting by locale conventions (Intl `formatRange`): templates compose ranges, as the user decided.
 - Helpers for Pug sets.
 - Category trees: a category filter matches the values sent; the publisher decides which categories a page carries.
@@ -73,8 +73,8 @@ Usage: `{{formatDate value pattern}}`, with `locale=` as an optional hash argume
 - A date-time with offset or `Z` is converted to the configured time zone: `TIME_ZONE`, default `UTC`, validated at start with Intl.
 - Anything else renders as an empty string.
 
-- Alternative: a library (date-fns, Luxon). Rejected: their token sets differ from ICU in detail (`D`, `Y`, Luxon's own letters), each locale must be imported separately, and the subset dena needs is small.
-- Alternative: named formats only (Intl `dateStyle`). Rejected by the user: dena uses many different formats for the same date.
+- Alternative: a library (date-fns, Luxon). Rejected: their token sets differ from ICU in detail (`D`, `Y`, Luxon's own letters), each locale must be imported separately, and the subset needed is small.
+- Alternative: named formats only (Intl `dateStyle`). Rejected by the user: projects use many different formats for the same date.
 
 ### 5. `sameDate a b unit`
 
@@ -97,7 +97,7 @@ Without a suffix the current behaviour stays.
 
 ## Measurement
 
-`bench/selections.mjs`, SQLite, a site with two language branches. The selection is a dena teaser list: pages of the types article and event in two categories, newest first, six entries. In ms per selection:
+`bench/selections.mjs`, SQLite, a site with two language branches. The selection is a typical teaser list: pages of the types article and event in two categories, newest first, six entries. In ms per selection:
 
 | Pages | plain (no holder) | holder (excluded, locale) | holder, below a section | total counted |
 |---|---|---|---|---|
@@ -116,4 +116,4 @@ The user decided to finish this change with correct results as they are, and to 
 
 - On open, the SQLite repository adds the generated column and its index if they are missing. Rollback leaves an unused virtual column, which is harmless.
 - Template sets need no change unless they relied on the holding page being picked.
-- The fe-server-dena set gets its list type and patterns in a separate change there.
+- Template sets get their list types and patterns in changes of their own.

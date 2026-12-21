@@ -39,4 +39,4 @@
 
 ## Workflow follow-up
 
-- After the merge: in fe-server-dena, the teaser list type, the page types per kind and the date patterns in `lang` (board #651). In fortlet-dena-mapping and the publisher, the page data (raw dates, categories) and the list mapping.
+- After the merge: in a project's set, the teaser list type, the page types per kind and the date patterns in `lang`. In the publisher, the page data (raw dates, categories) and the list mapping.

@@ -67,7 +67,7 @@ describe('protectEmailLinks', () => {
     expect(result).toMatch(/>a\(at\)b\.de<\/a>$/);
   });
 
-  test('copes with the stray quote of the dena contact box', () => {
+  test('copes with a stray quote in a contact template', () => {
     expect(protectEmailLinks('<a href="mailto:ada@example.org"\n   class="c-link"\n   ">\n ada@example.org\n</a>', options))
       .toBe('<a href="#" class="c-link" data-mailto-token="nbjmup+bebAfybnqmf/psh" data-mailto-vector="1">\n ada(at)example.org\n</a>');
   });

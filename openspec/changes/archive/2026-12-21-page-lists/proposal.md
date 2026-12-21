@@ -2,7 +2,7 @@
 
 ## Why
 
-Lists of pages, such as teaser lists of the latest articles, events and publications, are the first case where the server computes content at delivery time. It is also the case the comparison with TYPO3 is about. The dena project keeps such content as pages of several kinds, and its dynamic teaser lists:
+Lists of pages, such as teaser lists of the latest articles, events and publications, are the first case where the server computes content at delivery time. It is also the case the comparison with TYPO3 is about. Projects often keep such content as pages of several kinds, and their dynamic teaser lists:
 
 - pick several kinds at once;
 - never show the page they sit on;
@@ -24,7 +24,7 @@ Today a page selection names one type, picks the page holding it like any other,
 
 **Template helpers** (Handlebars)
 - `formatDate`: formats a date or date-time value with an ICU/Unicode pattern given per call, such as `dd.MM.yyyy`, `EEEE` or `d. MMMM yyyy, HH:mm`. Month and day names come out in the locale of the page, or in a locale given to the helper.
-  - Sets can keep named patterns per locale in their shared language document, as dena's `dateFormat`, `timeFormat` and so on.
+  - Sets can keep named patterns per locale in their shared language document, such as `dateFormat`, `timeFormat` and so on.
   - The data keeps the raw ISO values, so apps and template logic can use them.
 - `sameDate`: tells whether two dates share the year, the month or the day. Templates compose ranges such as `12.–14. März 2027` from it and `formatDate`.
 - `truncate` gets an optional suffix. With a suffix it cuts at the last word boundary before the length and appends the suffix. Without one it behaves as today.
@@ -52,6 +52,6 @@ None.
 - **API:** additive, except the holding page being left out of page selections.
 - **Clients:**
   - Template sets can format dates and use type lists.
-  - Publishers send raw dates (ISO 8601) and, for dena, pages of several page types.
+  - Publishers send raw dates (ISO 8601) and, where the source has them, pages of several page types.
 - **Documentation:** README sections on selections and helpers; OpenAPI for the query parameters.
 - **Not affected:** item selections other than accepting several types. Pug sets do not get the helpers in this change.

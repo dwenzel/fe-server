@@ -7,7 +7,7 @@
 ## 2. Protection of email links
 
 - [x] 2.1 Add the module that encrypts an address with the shift and rewrites `mailto:` start tags and their link text in an HTML string, skipping comments, `<script>` and `<style>`. Verify with unit tests:
-  - the fixture of dena's contact box (`nbjmup+lfjAa.v.h/psh`, vector 1);
+  - a fixture of a contact template (`nbjmup+lfjAa.v.h/psh`, vector 1);
   - single, double and unquoted `href`, and an entity in the address;
   - a `?subject=` query;
   - text that is not the address;
@@ -26,4 +26,4 @@
 
 ## Workflow follow-up
 
-- In fe-server-dena: switch on `emailProtection` (shift 1, `(at)`, `.`), add a decryption script to the set's scripts, and declare `contactEmail` as plain data in the contact type.
+- In a project's set: switch on `emailProtection` (shift 1, `(at)`, `.`), add a decryption script to the set's scripts, and declare `contactEmail` as plain data in the contact type.

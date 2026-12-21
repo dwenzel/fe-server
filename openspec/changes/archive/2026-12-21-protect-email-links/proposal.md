@@ -2,7 +2,7 @@
 
 ## Why
 
-Publishers send email addresses as plain data, the way the source holds them. Pages that show these addresses as `mailto:` links hand them to address harvesters. dena protects them today through TYPO3:
+Publishers send email addresses as plain data, the way the source holds them. Pages that show these addresses as `mailto:` links hand them to address harvesters. Sites built with TYPO3 commonly protect them:
 - every `mailto:` link, in contact boxes and in rich text, is rendered with an encrypted token;
 - a small script reverses the encryption on click.
 
@@ -34,6 +34,6 @@ None.
   - `src/services/templates/template-set.js`: the manifest entry and its check;
   - a new module that rewrites `mailto:` links in an HTML string;
   - `DocumentRenderer`: applies it to page and item documents of a set that switched it on.
-- **Template sets:** opt-in, so no change for existing sets. fe-server-dena switches it on and adds a decryption script.
-- **Publishers:** send email addresses plain. For dena's contact boxes that is `contactEmail { url: "mailto:…", label: "…" }`.
+- **Template sets:** opt-in, so no change for existing sets. A set switches it on and adds a decryption script.
+- **Publishers:** send email addresses plain. For a contact box that is, for example, `contactEmail { url: "mailto:…", label: "…" }`.
 - **Documentation:** a README section.
