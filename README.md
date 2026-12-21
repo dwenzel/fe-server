@@ -284,6 +284,28 @@ An absolute address keeps a page correct whichever host serves it. A path relati
 
 Files managed by the server itself (originals uploaded by the source, with image variants defined by the template set) are planned in the OpenSpec change `deliver-assets`.
 
+### Email addresses
+
+Sources publish email addresses as they are, for example `"email": "ada@example.org"`. To keep them away from address harvesters, a set can switch on protection in its manifest:
+
+```json
+"emailProtection": { "shift": 1, "at": "(at)", "lastDot": "." }
+```
+
+All keys are optional:
+- `shift` is an integer from 1 to 9, default 1;
+- `at` and `lastDot` replace `@` and the last dot where a link shows the address itself.
+
+The server then delivers every `mailto:` link in the documents it renders with the set, including links in rich text, as:
+
+```html
+<a href="#" data-mailto-token="nbjmup+bebAfybnqmf/psh" data-mailto-vector="1">ada(at)example.org</a>
+```
+
+The token is the `mailto:` address with each character in the ranges `+` to `:`, `@` to `Z` and `a` to `z` moved forward by the shift, wrapping within its range.
+- **Decryption script:** the set brings it among its `scripts`. It moves the characters back on a click. The example set's `js/example.js` has one, and TYPO3's frontend script reads the same attributes.
+- **Plain data:** the JSON delivery and the public query keep the plain addresses.
+
 ### Shared data
 
 Data that every page needs, such as interface labels, is published once as a shared document and is available in every template under its name. The manifest lists the names in `shared`; a document under another name is refused.

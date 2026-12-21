@@ -18,7 +18,9 @@ const files = {
   'types/item-data.json': { name: 'feed', kind: 'item', delivery: 'data' },
   'templates/shell.hbs': '<html{{#if locale}} lang="{{locale}}"{{/if}}><title>{{title}}</title>{{#each styles}}<link href="{{this}}">{{/each}}{{body}}{{#each scripts}}<script src="{{this}}"></script>{{/each}}</html>',
   'templates/page.hbs': '<main>{{main}}</main>',
-  'templates/items/text.hbs': '<p>{{text}} {{lang.more}}</p>'
+  'templates/items/text.hbs': '<p>{{text}} {{lang.more}}</p>',
+  'types/item-mail.json': { name: 'mail', kind: 'item', template: '@mail' },
+  'templates/items/mail.hbs': '<a href="mailto:{{address}}" class="c-link">{{address}}</a>'
 };
 
 describe('DocumentRenderer', () => {
@@ -95,5 +97,27 @@ describe('DocumentRenderer', () => {
     const html = documents.item({ ...text('alone'), name: 'Alone' });
 
     expect(html).toMatch(/^<html><title>Alone<\/title>.*<p>alone more<\/p>/);
+  });
+
+  describe('email protection', () => {
+    const mail = { id: 'm', type: 'mail', data: { address: 'dev@example.org' } };
+    const protectedLink = '<a href="#" class="c-link" data-mailto-token="nbjmup+efwAfybnqmf/psh" data-mailto-vector="1">dev(at)example.org</a>';
+    let protecting;
+
+    beforeAll(() => {
+      const prepared = prepareTemplateSet({ location: root });
+      prepared.set.manifest = { ...prepared.set.manifest, emailProtection: { at: '(at)' } };
+      protecting = new DocumentRenderer(prepared);
+    });
+
+    test('a set that switches it on delivers the links of a page and of an item protected', () => {
+      const shared = { lang: { more: 'more' } };
+      expect(protecting.page({ id: 'p', name: 'Contact', slots: { main: [mail] } }, { shared })).toContain(protectedLink);
+      expect(protecting.item(mail, { shared })).toContain(protectedLink);
+    });
+
+    test('a set without it delivers the links as rendered', () => {
+      expect(documents.item(mail)).toContain('<a href="mailto:dev@example.org" class="c-link">dev@example.org</a>');
+    });
   });
 });

@@ -13,6 +13,10 @@
   "shared": [
     "labels"
   ],
+  "emailProtection": {
+    "shift": 1,
+    "at": "(at)"
+  },
   "menus": {
     "mainMenu": {
       "kind": "tree",

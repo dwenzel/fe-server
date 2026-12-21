@@ -5,6 +5,7 @@
   {{#if date}}<p class="date">{{date}}</p>{{/if}}
   {{#if text}}<p>{{text}}</p>{{/if}}
   {{#if author}}<p class="author">{{author}}</p>{{/if}}
+  {{#if email}}<p class="email"><a href="mailto:{{email}}">{{email}}</a></p>{{/if}}
   {{#if location}}<p class="location">{{location}}</p>{{/if}}
   {{#if client}}<p class="client">{{client}} {{year}}</p>{{/if}}
   {{#if selection}}<ul class="picked">{{#each selection}}<li>{{render "@demo-teaser" data}}</li>{{/each}}</ul>{{/if}}

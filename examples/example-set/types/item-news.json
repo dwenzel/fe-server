@@ -11,6 +11,11 @@
       "author": {
         "type": "string"
       },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Address of the author; the set delivers the link protected (emailProtection in the manifest)"
+      },
       "text": {
         "type": "string"
       },
