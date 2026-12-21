@@ -5,9 +5,13 @@
  * shell template of the set, which receives it as `body` together with the title, the metadata,
  * the effective locale, and the styles and scripts: those of the set first, under its public path,
  * then those the page lists in its assets.
+ *
+ * When the manifest switches on `emailProtection`, the `mailto:` links of the finished document are
+ * delivered encrypted (see email-protection.js).
  */
 import { HandlebarsSetRenderer } from './handlebars-set-renderer.js';
 import { TreeRenderer } from './tree-renderer.js';
+import { protectEmailLinks } from './email-protection.js';
 
 export class DocumentRenderer {
   /**
@@ -70,6 +74,7 @@ export class DocumentRenderer {
     if (locale !== undefined) {
       context.locale = locale;
     }
-    return this.templates.render(this.manifest.shell, context, { shared });
+    const html = this.templates.render(this.manifest.shell, context, { shared });
+    return this.manifest.emailProtection ? protectEmailLinks(html, this.manifest.emailProtection) : html;
   }
 }

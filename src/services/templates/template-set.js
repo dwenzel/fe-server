@@ -67,6 +67,9 @@ export function checkManifest(manifest) {
       }
     }
   }
+  if (manifest.emailProtection !== undefined) {
+    problems.push(...checkEmailProtection(manifest.emailProtection));
+  }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
       problems.push(`manifest entry "${entry}" is missing`);
@@ -75,6 +78,33 @@ export function checkManifest(manifest) {
     const result = check(manifest[entry]);
     if (result !== true) {
       problems.push(`manifest entry "${entry}" ${result}`);
+    }
+  }
+  return problems;
+}
+
+/** Keys of the manifest entry `emailProtection`. */
+const EMAIL_PROTECTION_KEYS = ['shift', 'at', 'lastDot'];
+
+/**
+ * Checks the optional manifest entry `emailProtection`: { shift?: 1..9, at?: string, lastDot?: string }.
+ * @returns {Array<string>} problems
+ */
+export function checkEmailProtection(entry) {
+  const prefix = 'manifest entry "emailProtection"';
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    return [`${prefix} must be an object`];
+  }
+  const problems = [];
+  for (const key of Object.keys(entry).filter(key => !EMAIL_PROTECTION_KEYS.includes(key))) {
+    problems.push(`${prefix} has the unknown key "${key}"; known are ${EMAIL_PROTECTION_KEYS.join(', ')}`);
+  }
+  if (entry.shift !== undefined && !(Number.isInteger(entry.shift) && entry.shift >= 1 && entry.shift <= 9)) {
+    problems.push(`${prefix}: shift must be an integer from 1 to 9`);
+  }
+  for (const key of ['at', 'lastDot']) {
+    if (entry[key] !== undefined && typeof entry[key] !== 'string') {
+      problems.push(`${prefix}: ${key} must be text`);
     }
   }
   return problems;
