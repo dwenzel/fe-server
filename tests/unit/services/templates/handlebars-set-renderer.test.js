@@ -143,4 +143,17 @@ describe('HandlebarsSetRenderer', () => {
       expect(output).toBe('Own|Mine|Read more');
     });
   });
+
+  describe('@locale', () => {
+    test('a nested partial and a loop see the locale of the render; without one it is empty', () => {
+      const templates = renderer({
+        '@page': '<p>{{@locale}}</p>{{#each entries}}{{render "@entry" this}}{{/each}}',
+        '@entry': '<i>{{name}} {{@locale}}</i>{{> @deep}}',
+        '@deep': '<b>{{@locale}}</b>'
+      });
+
+      expect(templates.render('@page', { entries: [{ name: 'a' }] }, { locale: 'de-DE' })).toBe('<p>de-DE</p><i>a de-DE</i><b>de-DE</b>');
+      expect(templates.render('@page', { entries: [{ name: 'a' }] })).toBe('<p></p><i>a </i><b></b>');
+    });
+  });
 });

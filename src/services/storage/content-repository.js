@@ -96,13 +96,17 @@ export class ContentRepository {
   async selectItems(selection, types, plainKinds) { throw notImplemented('selectItems', selection, types, plainKinds); }
 
   /**
-   * Picks pages; `selection.below` limits them to the pages below a page.
+   * Picks pages; `selection.below` limits them to the pages below a page. Both options act before
+   * the total, the limit and the offset are computed.
    * @param {Object} selection - a valid selection of pages
-   * @param {Array<string>} types - the selected type and the types derived from it; a page without type is of type default
+   * @param {Array<string>} types - the selected types and the types derived from them; a page without type is of type default
    * @param {Object<string, string>} [plainKinds] - as for selectItems
+   * @param {Object} [options]
+   * @param {string} [options.exclude] - id of a page not to pick (the page holding the selection)
+   * @param {string} [options.locale] - pick only pages with this effective locale (own or inherited)
    * @returns {Promise<{ total: number, entries: Array<Object> }>} page documents
    */
-  async selectPages(selection, types, plainKinds) { throw notImplemented('selectPages', selection, types, plainKinds); }
+  async selectPages(selection, types, plainKinds, options) { throw notImplemented('selectPages', selection, types, plainKinds, options); }
 
   /* Shared documents -------------------------------------------------------------------------- */
 

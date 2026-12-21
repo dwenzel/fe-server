@@ -35,7 +35,7 @@ export class DocumentRenderer {
    * @param {Object} [options.shared] - the shared data of the render by name: published documents and menus
    */
   page(page, { shared = {} } = {}) {
-    const body = this.tree.renderPage(page, { shared });
+    const body = this.tree.renderPage(page, { shared, locale: page.locale });
     return this.shell(body, {
       title: (page.metadata && page.metadata.title) || page.name || '',
       metadata: page.metadata || {},
@@ -74,7 +74,7 @@ export class DocumentRenderer {
     if (locale !== undefined) {
       context.locale = locale;
     }
-    const html = this.templates.render(this.manifest.shell, context, { shared });
+    const html = this.templates.render(this.manifest.shell, context, { shared, locale });
     return this.manifest.emailProtection ? protectEmailLinks(html, this.manifest.emailProtection) : html;
   }
 }

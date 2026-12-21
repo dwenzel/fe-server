@@ -142,7 +142,56 @@ describe('Public query of pages', () => {
     ]);
   });
 
-  test('answers an undefined page type with 404', async () => {
+  test('returns pages of several types in one ordering', async () => {
+    const response = await query(`/pages?type=list,default&below=${section.id}&order=-description`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(4);
+    expect(response.body.entries.map(entry => entry.id)).toEqual([pages[3].id, pages[1].id, pages[2].id, pages[0].id]);
+  });
+
+  test('answers an undefined page type with 404, alone or in a list', async () => {
     expect((await query('/pages?type=news')).status).toBe(404);
+    expect((await query('/pages?type=list,news')).status).toBe(404);
+  });
+});
+
+describe('Public query of pages by locale', () => {
+  const section = { id: uuidv4(), slug: `languages-${uuidv4()}` };
+  const de = { id: uuidv4(), parent: section.id, slug: 'de', locale: 'de-DE' };
+  const en = { id: uuidv4(), parent: section.id, slug: 'en', locale: 'en-US' };
+  const page = (parent, slug, type, date) => ({ id: uuidv4(), parent: parent.id, slug, type, data: { description: date } });
+  const deList = page(de, 'liste', 'list', '2026-01-01');
+  const enList = page(en, 'list', 'list', '2026-02-01');
+  const enPlain = page(en, 'plain', 'default', '2026-03-01');
+  const all = [section, de, en, deList, enList, enPlain];
+
+  beforeAll(async () => {
+    for (const entry of all) {
+      expect((await backend.post('/pages', entry)).status).toBe(201);
+    }
+  });
+
+  afterAll(async () => {
+    for (const entry of [...all].reverse()) {
+      await backend.delete(`/pages/${entry.id}`);
+    }
+  });
+
+  test('returns the pages of several types whose effective locale is the given one', async () => {
+    const response = await query(`/pages?type=list,default&below=${section.id}&locale=en-us&order=-description`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(3);
+    expect(response.body.entries.map(entry => entry.id)).toEqual([enPlain.id, enList.id, en.id]);
+    expect((await query(`/pages?type=list&below=${section.id}&locale=de-DE`)).body.entries.map(entry => entry.id)).toEqual([deList.id]);
+  });
+
+  test('answers a malformed locale with 400, and a locale for items as unknown parameter', async () => {
+    const malformed = await query('/pages?type=list&locale=en_US');
+    expect(malformed.status).toBe(400);
+    expect(validate.error(malformed.body)).toBe(true);
+    expect(malformed.body.violations.map(v => v.location)).toEqual(['locale']);
+    expect((await query('/items?type=news&locale=en-US')).status).toBe(400);
   });
 });

@@ -6,6 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { describe, test, expect, afterAll } from '@jest/globals';
+import { DatabaseSync } from 'node:sqlite';
 import { SqliteRepository, dataPath } from '../../../../src/services/storage/sqlite-repository.js';
 import { describeRepository } from './repository-contract.js';
 
@@ -41,6 +42,29 @@ describe('SqliteRepository', () => {
     expect(await second.slotsOf('page', page.id)).toEqual({ main: [{ item: item.id }] });
     expect(await second.getShared('labels', 'de-DE')).toEqual({ more: 'mehr' });
     second.close();
+  });
+
+  test('adds the locale column to a database created without it, and selects by locale', async () => {
+    const location = fileLocation();
+    const old = new DatabaseSync(location);
+    old.exec(`CREATE TABLE pages (id TEXT PRIMARY KEY, parent TEXT, slug TEXT, is_root INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL, doc TEXT NOT NULL) STRICT`);
+    const insert = old.prepare('INSERT INTO pages (id, parent, slug, is_root, type, doc) VALUES (?, ?, ?, ?, ?, ?)');
+    const root = { id: 'root', isRoot: true, slug: '', locale: 'de-DE' };
+    const article = { id: 'a1', parent: 'root', slug: 'a1', type: 'article' };
+    insert.run(root.id, null, '', 1, 'default', JSON.stringify(root));
+    insert.run(article.id, 'root', 'a1', 0, 'article', JSON.stringify(article));
+    old.close();
+
+    const repository = new SqliteRepository({ location });
+    const columns = repository.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
+    expect(columns).toContain('locale');
+    expect((await repository.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale: 'de-DE' })).entries).toEqual([article]);
+    repository.close();
+
+    // Opened again, the column is kept and not added twice
+    const again = new SqliteRepository({ location });
+    expect((await again.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale: 'en-US' })).total).toBe(0);
+    again.close();
   });
 
   test('leaves the stored content unchanged when a write fails', async () => {

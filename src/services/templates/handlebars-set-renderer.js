@@ -130,9 +130,10 @@ export class HandlebarsSetRenderer {
    * @param {Object} [options]
    * @param {Object} [options.root] - the data of the page being rendered, as @root
    * @param {Object} [options.shared] - shared data by name, available in every template
+   * @param {string} [options.locale] - effective locale of the page being rendered, as @locale
    * @returns {string}
    */
-  render(reference, context = {}, { root, shared } = {}) {
+  render(reference, context = {}, { root, shared, locale } = {}) {
     const handle = handleOfReference(reference);
     this.template(handle);
     if (!this.entries.has(handle)) {
@@ -144,6 +145,9 @@ export class HandlebarsSetRenderer {
     }
     if (shared !== undefined) {
       data.shared = shared;
+    }
+    if (locale !== undefined) {
+      data.locale = locale;
     }
     return this.entries.get(handle)(context, { data });
   }

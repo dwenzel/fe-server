@@ -132,4 +132,33 @@ describe('Content delivery', () => {
   test('returns null for an item that is not stored', async () => {
     expect(await delivery.item(uuidv4())).toBeNull();
   });
+
+  describe('holding page of selections', () => {
+    test('a selection in the page and one in a nested item receive the page and its effective locale; an item by id none', async () => {
+      const spy = jest.spyOn(delivery.selectionResolver, 'resolve');
+      const list = await addItem('list', { entries: { pick: 'items', type: 'news' } });
+      const root = await addPage({ id: uuidv4(), name: 'Start', slug: '', isRoot: true, locale: 'de-DE' });
+      const page = await addPage({
+        id: uuidv4(), parent: root.id, slug: 'section', type: 'section',
+        data: { teaser: { pick: 'pages', type: 'default' } },
+        slots: { main: [{ id: uuidv4(), type: 'columns', slots: { left: [{ ref: list.id }] } }] }
+      });
+
+      await deliver(page);
+      const holder = { id: page.id, locale: 'de-DE' };
+      expect(spy.mock.calls.map(call => call[1])).toEqual([holder, holder]);
+
+      spy.mockClear();
+      await delivery.item(list.id);
+      expect(spy.mock.calls.map(call => call[1])).toEqual([undefined]);
+    });
+
+    test('a page without effective locale is a holder without locale', async () => {
+      const spy = jest.spyOn(delivery.selectionResolver, 'resolve');
+      const page = await addPage({ id: uuidv4(), name: 'Start', slug: '', isRoot: true, type: 'section', data: { teaser: { pick: 'pages', type: 'default' } } });
+
+      await deliver(page);
+      expect(spy.mock.calls.map(call => call[1])).toEqual([{ id: page.id }]);
+    });
+  });
 });

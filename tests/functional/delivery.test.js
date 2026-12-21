@@ -126,6 +126,42 @@ describe('Delivery of the item tree', () => {
     expect(after.selected.selection.entries.map(item => item.id)).toEqual([newer.id]);
   });
 
+  describe('selections of pages delivered in a page', () => {
+    const select = (section) => ({ pick: 'pages', type: 'list', below: section.id, order: [{ property: 'description', direction: 'desc' }], limit: 3 });
+
+    test('the page containing the selection is not picked, and the total does not count it', async () => {
+      const section = await createPage({ id: uuidv4(), slug: `holder-${uuidv4()}` });
+      const article = (slug, date, slots) => createPage({ id: uuidv4(), parent: section.id, slug, type: 'list', data: { description: date }, ...(slots ? { slots } : {}) });
+      const older = await article('older', '2026-01-01');
+      const old = await article('old', '2026-02-01');
+      const recent = await article('recent', '2026-03-01');
+      const holder = await article('holder', '2026-04-01', { main: [{ id: uuidv4(), type: 'collection', data: { selection: select(section) } }] });
+
+      const delivered = (await deliver(`/pages/${holder.id}`)).body;
+      expectDocumented(validate.page, delivered);
+      const selected = delivered.slots.main[0].selected.selection;
+      expect(selected.total).toBe(3);
+      expect(selected.entries.map(page => page.id)).toEqual([recent.id, old.id, older.id]);
+    });
+
+    test('only pages of the same effective locale are picked; an item on its own picks without restriction', async () => {
+      const section = await createPage({ id: uuidv4(), slug: `languages-${uuidv4()}` });
+      const de = await createPage({ id: uuidv4(), parent: section.id, slug: 'de', locale: 'de-DE' });
+      const en = await createPage({ id: uuidv4(), parent: section.id, slug: 'en', locale: 'en-US' });
+      const article = (parent, slug, date) => createPage({ id: uuidv4(), parent: parent.id, slug, type: 'list', data: { description: date } });
+      const german = await article(de, 'artikel', '2026-01-01');
+      const english = await article(en, 'article', '2026-02-01');
+      const list = await createItem({ id: uuidv4(), type: 'collection', data: { selection: select(section) } });
+      const holder = await createPage({ id: uuidv4(), parent: de.id, slug: 'start', slots: { main: [{ ref: list.id }] } });
+
+      const inPage = (await deliver(`/pages/${holder.id}`)).body.slots.main[0].selected.selection;
+      expect(inPage.entries.map(page => page.id)).toEqual([german.id]);
+
+      const alone = (await deliver(`/items/${list.id}`)).body.selected.selection;
+      expect(alone.entries.map(page => page.id)).toEqual([english.id, german.id]);
+    });
+  });
+
   test('an item of delivery mode data is delivered as JSON by id, also when HTML is asked for', async () => {
     const widget = await createItem({ id: uuidv4(), type: 'widget', data: { component: 'map', settings: { zoom: 12 } } });
 

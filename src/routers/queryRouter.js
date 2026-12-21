@@ -10,10 +10,13 @@
  *   from.<property>=v, to.<property>=v   inclusive range
  *   order=-date,title          ascending, or descending with a leading minus
  *   limit, offset              limit defaults to DEFAULT_LIMIT and is at most MAX_LIMIT
+ *   type=article,event         several types
+ *   locale=de-DE               pages only: pages with this effective locale
  */
 import { Router } from 'express';
 import { checkSelection, SELECTION_SCHEMA_ID } from '../services/content/selections.js';
 import { toViolations } from '../services/types/type-registry.js';
+import { canonicalLocale } from '../services/content/locales.js';
 
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
@@ -45,14 +48,15 @@ function parseCount(value, name, violations, { fallback, max }) {
  */
 export function selectionFromQuery(pick, query) {
   const violations = [];
-  const selection = { pick, type: query.type };
+  const names = typeof query.type === 'string' ? [...new Set(query.type.split(',').map(name => name.trim()).filter(Boolean))] : [];
+  const selection = { pick, type: names.length > 1 ? names : names[0] };
   const ranges = new Map();
   const filter = [];
 
   for (const [key, value] of Object.entries(query)) {
     const match = /^(eq|in|from|to)\.(.+)$/.exec(key);
     if (!match) {
-      if (!['type', 'order', 'limit', 'offset', 'below'].includes(key)) {
+      if (!['type', 'order', 'limit', 'offset', 'below'].includes(key) && !(key === 'locale' && pick === 'pages')) {
         violations.push({ location: key, message: `unknown parameter "${key}"` });
       }
       continue;
@@ -98,11 +102,13 @@ export function createQueryRouter(resolver, typeRegistry) {
 
   const query = (pick) => async (req, res) => {
     const kind = KIND_OF_PICK[pick];
-    if (typeof req.query.type !== 'string' || req.query.type === '') {
+    const names = typeof req.query.type === 'string' ? req.query.type.split(',').map(name => name.trim()).filter(Boolean) : [];
+    if (!names.length) {
       return res.status(400).json({ error: 'Invalid query', violations: [{ location: 'type', message: 'type is required' }] });
     }
-    if (!typeRegistry.has(kind, req.query.type)) {
-      return res.status(404).json({ error: `undefined ${kind} type "${req.query.type}"` });
+    const undefinedName = names.find(name => !typeRegistry.has(kind, name));
+    if (undefinedName !== undefined) {
+      return res.status(404).json({ error: `undefined ${kind} type "${undefinedName}"` });
     }
 
     const { selection, violations } = selectionFromQuery(pick, req.query);
@@ -113,11 +119,18 @@ export function createQueryRouter(resolver, typeRegistry) {
         violations.push(...checkSelection(selection, typeRegistry, '').map(v => ({ location: v.location.replace(/^\//, ''), message: v.message })));
       }
     }
+    let locale;
+    if (pick === 'pages' && req.query.locale !== undefined) {
+      locale = canonicalLocale(req.query.locale);
+      if (locale === null) {
+        violations.push({ location: 'locale', message: 'locale must be a language with an optional script and region, e.g. de-DE' });
+      }
+    }
     if (violations.length) {
       return res.status(400).json({ error: 'Invalid query', violations });
     }
 
-    const result = await resolver.resolve(selection);
+    const result = await resolver.resolve(selection, locale === undefined ? undefined : { locale });
     res.status(200).json({ total: result.total, offset: selection.offset, limit: selection.limit, entries: result.entries });
   };
 

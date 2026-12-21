@@ -27,7 +27,7 @@ export class TreeRenderer {
   /**
    * The markup of a page, without the document shell.
    * @param {Object} page - a delivered page
-   * @param {Object} [options] - { shared }
+   * @param {Object} [options] - { shared, locale }
    */
   renderPage(page, options = {}) {
     return this.renderNode('page', page, null, options);
@@ -36,7 +36,7 @@ export class TreeRenderer {
   /**
    * The markup of an item; empty for an item delivered as data.
    * @param {Object} item - a delivered item
-   * @param {Object} [options] - { shared }
+   * @param {Object} [options] - { shared, locale }
    */
   renderItem(item, options = {}) {
     return this.renderNode('item', item, null, options);
@@ -48,7 +48,7 @@ export class TreeRenderer {
       return '';
     }
     const context = this.contextOf(type, node, root, options);
-    return this.renderer.render(type.template, context, { root: root || context, shared: options.shared });
+    return this.renderer.render(type.template, context, { root: root || context, shared: options.shared, locale: options.locale });
   }
 
   /**

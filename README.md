@@ -91,6 +91,7 @@ Environment variables:
 | `TEMPLATE_SET` | `templates` | Directory of the template set, see [Template sets](#template-sets). The default set defines pages only; `examples/example-set` is the set the functional tests run with |
 | `TEMPLATE_BUNDLE` | none | Directory of a frontend bundle the set is assembled with: its `templates/` and `static/` are added to those of `TEMPLATE_SET` |
 | `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
+| `TIME_ZONE` | `UTC` | IANA time zone, such as `Europe/Berlin`, in which templates show date-times; an unknown name stops the server at start |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
 
@@ -306,6 +307,29 @@ The token is the `mailto:` address with each character in the ranges `+` to `:`,
 - **Decryption script:** the set brings it among its `scripts`. It moves the characters back on a click. The example set's `js/example.js` has one, and TYPO3's frontend script reads the same attributes.
 - **Plain data:** the JSON delivery and the public query keep the plain addresses.
 
+### Selections
+
+A type can declare a data property as a selection (`{ "$ref": "selection" }`). The content then holds a query, and the server delivers what it picks next to the data, under `selected.<property>` as `{ total, entries }`:
+
+```json
+"entries": {
+  "pick": "pages",
+  "type": ["article", "event"],
+  "filter": [{ "property": "categories", "in": ["<category id>"] }],
+  "order": [{ "property": "sortDate", "direction": "desc" }],
+  "limit": 6,
+  "below": "<page id>"
+}
+```
+
+- `type` is one type or a list of types; each includes the types derived from it.
+- A filter compares with `equals`, `in` or a range (`from`, `to`). A filter on a list property holds if one of its values matches.
+- `below` (pages only) limits the pages to those below a page, at any depth.
+- **A selection of pages in a page** never picks that page, and picks only pages with the page's effective locale (its own, or that of its nearest ancestor). A page without locale does not restrict. Both rules apply before `total`, `limit` and `offset`.
+- **An item delivered on its own**, by its id, picks without either rule.
+
+The public query offers the same without authentication: `GET /api/v1/query/pages?type=article,event&in.categories=<id>&order=-sortDate&limit=6&locale=de-DE`. `locale` restricts pages to that effective locale; a malformed locale is answered with 400, an undefined type with 404. See the [OpenAPI specification](./spec/feServerAPI.yaml).
+
 ### Helpers
 
 Handlebars templates can use these helpers of the server, besides the built-in ones of Handlebars (`if`, `each`, `with`, `lookup`, …):
@@ -315,9 +339,19 @@ Handlebars templates can use these helpers of the server, besides the built-in o
 | `uppercase`, `lowercase` | `{{uppercase name}}` | the text in upper or lower case |
 | `eq`, `lt`, `gt` | `{{#if (eq layout "wide")}}` | a comparison, for use in `if` |
 | `truncate` | `{{truncate text 40}}` | the first 40 characters |
+| `truncate` with suffix | `{{truncate text 200 "…"}}` | a longer text cut at the last word boundary within 200 characters, followed by the suffix; a text that fits stays unchanged |
+| `formatDate` | `{{formatDate date "EEEE, d. MMMM yyyy"}}` | the date with an ICU pattern, names in the page's locale: `Freitag, 12. März 2027` |
+| `sameDate` | `{{#if (sameDate from to "month")}}` | whether two dates share the `year`, `month` or `day` (default) |
 | `json` | `{{json data}}` | the value as JSON, for debugging |
 | `omit` | `(omit this "picture")` | the object without the named properties |
 | `pick` | `(pick this "title" "name")` | the object with only the named properties |
+
+`formatDate` and `sameDate`:
+- **Values:** a date `YYYY-MM-DD` is that calendar day; a date-time with `Z` or an offset is shown in `TIME_ZONE`; anything else renders as nothing (`sameDate` answers false). The data keeps the values as published.
+- **Locale:** names of months and weekdays are given in the effective locale of the page (`@locale` in every template), or in `locale="en-US"` passed to the helper; without both in English.
+- **Pattern letters:** `y`, `yy` (two digits), `yyyy`; `M`, `MM`, `MMM`, `MMMM` (and `L` likewise); `d`, `dd`; `E` to `EEE` (short weekday), `EEEE`; `H`, `HH`, `h`, `hh`, `a`; `m`, `mm`; `s`, `ss`. Text in single quotes is literal, `''` is a quote. Other letters are shown as they are and logged once.
+- **Patterns per language** can live in a shared document: `{{formatDate date lang.dateFormat}}`.
+- **Ranges** are composed: `{{#if (sameDate from to "month")}}{{formatDate from "d."}}–{{formatDate to "d. MMMM yyyy"}}{{else}}…{{/if}}` gives `12.–14. März 2027`.
 
 `omit` and `pick` take names as further arguments, as lists, or both. They let one shared item be shown differently in different places. A contact list whose data holds `hide: ["contactEmail", "contactPhone"]` shows its contacts without those parts:
 
@@ -452,6 +486,7 @@ Coverage reports are available in `.build/reports/coverage/`.
 
 - `ddev exec -s node node --expose-gc bench/menus.mjs [pages ...]`: reading, building, computing and rendering the menus, with and without the page tree cache, and the memory of the tree.
 - `ddev exec -s node node bench/sync.mjs [pages]`: page requests to a server of its own on port 8090, on their own and while pages are being published.
+- `ddev exec -s node node bench/selections.mjs [pages ...]`: one page selection like a teaser list (two types, a category filter, newest six), without and with holding page and locale. Results are recorded in the OpenSpec change `page-lists`.
 
 The page tree that menus are computed from is kept between requests and rebuilt on the first request after a page is published or removed. Results are recorded in the OpenSpec change `cache-page-tree`.
 

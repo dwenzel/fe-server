@@ -95,8 +95,21 @@ export class SqliteRepository extends ContentRepository {
       this.db.exec('PRAGMA synchronous = NORMAL');
     }
     this.db.exec(SCHEMA);
+    this.addLocaleColumn();
     this.statements = new Map();
     this.indexes = new Set();
+  }
+
+  /**
+   * The locale of a page as a virtual generated column with an index, for selections by locale.
+   * Added on open when missing, so databases created before need no migration of their data.
+   */
+  addLocaleColumn() {
+    const columns = this.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
+    if (!columns.includes('locale')) {
+      this.db.exec("ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL");
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS pages_locale ON pages (locale) WHERE locale IS NOT NULL');
   }
 
   /** A prepared statement, prepared once. */
@@ -269,9 +282,23 @@ export class SqliteRepository extends ContentRepository {
     return this.select('items', selection, ['holder_kind IS NULL', `type IN (${types.map(() => '?').join(', ') || 'NULL'})`], types, plainKinds);
   }
 
-  async selectPages(selection, types, plainKinds = {}) {
+  async selectPages(selection, types, plainKinds = {}, { exclude, locale } = {}) {
     const where = [`type IN (${types.map(() => '?').join(', ') || 'NULL'})`];
     const params = [...types];
+    if (exclude !== undefined) {
+      where.push('id <> ?');
+      params.push(exclude);
+    }
+    if (locale !== undefined) {
+      // The pages whose effective locale is the wanted one: those that have it, and below them
+      // the pages without a locale of their own
+      where.push(`id IN (
+        WITH RECURSIVE branch(id) AS (
+          SELECT id FROM pages WHERE locale = ?
+          UNION SELECT pages.id FROM pages JOIN branch ON pages.parent = branch.id WHERE pages.locale IS NULL
+        ) SELECT id FROM branch)`);
+      params.push(locale);
+    }
     if (selection.below !== undefined) {
       where.push(`id IN (
         WITH RECURSIVE below(id) AS (
