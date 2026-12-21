@@ -342,12 +342,14 @@ Handlebars templates can use these helpers of the server, besides the built-in o
 | `truncate` with suffix | `{{truncate text 200 "…"}}` | a longer text cut at the last word boundary within 200 characters, followed by the suffix; a text that fits stays unchanged |
 | `formatDate` | `{{formatDate date "EEEE, d. MMMM yyyy"}}` | the date with an ICU pattern, names in the page's locale: `Freitag, 12. März 2027` |
 | `sameDate` | `{{#if (sameDate from to "month")}}` | whether two dates share the `year`, `month` or `day` (default) |
+| `daysBetween` | `{{#if (gt (daysBetween start end) 1)}}` | the number of calendar days from the first date to the second, negative if it lies before; no value if either is not a date |
 | `json` | `{{json data}}` | the value as JSON, for debugging |
 | `omit` | `(omit this "picture")` | the object without the named properties |
 | `pick` | `(pick this "title" "name")` | the object with only the named properties |
+| `object` | `(object headline=title kicker=(object type=docType))` | a new object of the named arguments; `{}` without any |
 
-`formatDate` and `sameDate`:
-- **Values:** a date `YYYY-MM-DD` is that calendar day; a date-time with `Z` or an offset is shown in `TIME_ZONE`; anything else renders as nothing (`sameDate` answers false). The data keeps the values as published.
+`formatDate`, `sameDate` and `daysBetween`:
+- **Values:** a date `YYYY-MM-DD` is that calendar day; a date-time with `Z` or an offset is shown in `TIME_ZONE`, and `sameDate` and `daysBetween` compare it there; anything else renders as nothing (`sameDate` answers false, `daysBetween` gives no value). The data keeps the values as published.
 - **Locale:** names of months and weekdays are given in the effective locale of the page (`@locale` in every template), or in `locale="en-US"` passed to the helper; without both in English.
 - **Pattern letters:** `y`, `yy` (two digits), `yyyy`; `M`, `MM`, `MMM`, `MMMM` (and `L` likewise); `d`, `dd`; `E` to `EEE` (short weekday), `EEEE`; `H`, `HH`, `h`, `hh`, `a`; `m`, `mm`; `s`, `ss`. Text in single quotes is literal, `''` is a quote. Other letters are shown as they are and logged once.
 - **Patterns per language** can live in a shared document: `{{formatDate date lang.dateFormat}}`.
@@ -357,6 +359,15 @@ Handlebars templates can use these helpers of the server, besides the built-in o
 
 ```handlebars
 {{#each contacts}}<li>{{render '@contact-card' (omit this ../hide)}}</li>{{/each}}
+```
+
+`object` builds the nested values a frontend template expects from raw data, so a set can use the template as it is. A teaser with a kicker and an event date:
+
+```handlebars
+{{render '@teaser' (object
+  headline=teaser.headline
+  kicker=(object docType=teaser.docType publicationDate=(formatDate teaser.publicationDate "dd.MM.yy"))
+  end=(object date=(formatDate teaser.event.endDate "dd.MM.yy") moreThanTwoDays=(gt (daysBetween teaser.event.startDate teaser.event.endDate) 1)))}}
 ```
 
 ### Shared data

@@ -1,14 +1,15 @@
 /**
- * Date helpers for Handlebars templates: formatDate and sameDate.
+ * Date helpers for Handlebars templates: formatDate, sameDate and daysBetween.
  *
  *   {{formatDate date "EEEE, d. MMMM yyyy"}}          names in the locale of the page (@locale)
  *   {{formatDate date lang.dateFormat locale="en-US"}}
  *   {{#if (sameDate from to "month")}}...{{/if}}
+ *   {{#if (gt (daysBetween start end) 1)}}...{{/if}}
  *
  * Values:
  * - `YYYY-MM-DD` is a calendar day, shown as that day wherever the server runs;
  * - a date-time with `Z` or an offset is shown in the configured time zone (TIME_ZONE);
- * - anything else gives an empty string (formatDate) or false (sameDate).
+ * - anything else gives an empty string (formatDate), false (sameDate) or no value (daysBetween).
  *
  * Patterns are ICU/Unicode date patterns, of which this subset is supported:
  *   y yy yyyy   year; yy gives the last two digits
@@ -238,8 +239,25 @@ export function createDateHelpers({ timeZone = 'UTC', logger } = {}) {
     return UNITS.slice(0, depth + 1).every(key => first[key] === second[key]);
   };
 
+  const DAY = 24 * 60 * 60 * 1000;
+
+  /**
+   * The number of calendar days from one date or date-time to another, as seen in the configured
+   * time zone; negative when the second lies before the first, undefined if either is not a date.
+   */
+  const daysBetween = (a, b) => {
+    const first = fieldsOf(a);
+    const second = fieldsOf(b);
+    if (!first || !second) {
+      return undefined;
+    }
+    const day = fields => Date.UTC(fields.year, fields.month - 1, fields.day);
+    return Math.round((day(second) - day(first)) / DAY);
+  };
+
   return {
     formatDate: format,
-    sameDate: same
+    sameDate: same,
+    daysBetween
   };
 }

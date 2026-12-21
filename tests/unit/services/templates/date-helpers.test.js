@@ -1,5 +1,5 @@
 /**
- * Unit tests: formatDate, sameDate and truncate for templates
+ * Unit tests: formatDate, sameDate, daysBetween and truncate for templates
  */
 import { describe, test, expect, jest } from '@jest/globals';
 import { createDateHelpers, tokenize } from '../../../../src/services/templates/date-helpers.js';
@@ -117,6 +117,46 @@ describe('sameDate', () => {
     expect(sameDate('soon', '2027-03-13', 'day', options)).toBe(false);
     expect(sameDate('2027-03-13', undefined, 'day', options)).toBe(false);
     expect(sameDate('2027-03-13', '2027-03-13', 'week', options)).toBe(false);
+  });
+});
+
+describe('daysBetween', () => {
+  const { daysBetween } = createDateHelpers({ timeZone: 'Europe/Berlin' });
+  const options = call();
+
+  test('counts calendar days, negative when the second date lies before the first', () => {
+    expect(daysBetween('2027-03-12', '2027-03-14', options)).toBe(2);
+    expect(daysBetween('2027-03-12', '2027-03-12', options)).toBe(0);
+    expect(daysBetween('2027-03-14', '2027-03-12', options)).toBe(-2);
+  });
+
+  test('across a year boundary and a change of daylight saving time', () => {
+    expect(daysBetween('2027-12-30', '2028-01-02', options)).toBe(3);
+    expect(daysBetween('2027-03-27', '2027-03-29', options)).toBe(2);
+  });
+
+  test('date-times near midnight count in the configured time zone', () => {
+    // 00:30 and 01:30 on 13 March in Berlin; 23:30 on the 12th and 00:30 on the 13th in UTC
+    expect(daysBetween('2027-03-12T23:30:00Z', '2027-03-13T00:30:00Z', options)).toBe(0);
+    expect(createDateHelpers().daysBetween('2027-03-12T23:30:00Z', '2027-03-13T00:30:00Z', options)).toBe(1);
+    expect(daysBetween('2027-03-12', '2027-03-13T23:30:00Z', options)).toBe(2);
+  });
+
+  test('gives no value when either is not a date', () => {
+    expect(daysBetween('2027-03-12', undefined, options)).toBeUndefined();
+    expect(daysBetween('soon', '2027-03-12', options)).toBeUndefined();
+    expect(daysBetween('2027-02-30', '2027-03-12', options)).toBeUndefined();
+  });
+
+  test('in a template, a missing end renders nothing and the condition is false', () => {
+    const templates = new HandlebarsSetRenderer(new Map([[
+      '@event',
+      '[{{daysBetween start end}}]{{#if (gt (daysBetween start end) 1)}} more than two days{{/if}}'
+    ]]));
+
+    expect(templates.render('@event', { start: '2027-03-12', end: '2027-03-14' })).toBe('[2] more than two days');
+    expect(templates.render('@event', { start: '2027-03-12', end: '2027-03-13' })).toBe('[1]');
+    expect(templates.render('@event', { start: '2027-03-12' })).toBe('[]');
   });
 });
 
