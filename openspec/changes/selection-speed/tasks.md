@@ -4,10 +4,10 @@ All commands run in the DDEV node container, from the worktree (`/app/.worktrees
 
 ## 1. Shared repository tests for the guarantees
 
-- [ ] 1.1 Add repository contract cases for the effective locale after tree changes: a page moved to another branch, a branch locale set, changed and removed, a page stored before its parent, an ancestor removed, and a cycle of parents. Verify they pass on the memory and the SQLite repository with the current code.
-- [ ] 1.2 Add contract cases for filters on list properties after writes: an entry whose categories change, a removed entry, an embedded item with matching values (not picked), values of mixed kinds and objects. Verify they pass on both repositories with the current code.
-- [ ] 1.3 Add contract cases for orderings over several types with limit and offset, ascending and descending, missing values and equal values (tie by id), with and without plain kinds. Verify they pass on both repositories with the current code.
-- [ ] 1.4 Extend `bench/selections.mjs` to report the time to write the site, and record the figures before the change in design.md. Verify the bench runs at 1,000, 5,000 and 20,000 pages.
+- [x] 1.1 Add repository contract cases for the effective locale after tree changes: a page moved to another branch, a branch locale set, changed and removed, a page stored before its parent, an ancestor removed, and a cycle of parents. Verify they pass on the memory and the SQLite repository with the current code.
+- [x] 1.2 Add contract cases for filters on list properties after writes: an entry whose categories change, a removed entry, an embedded item with matching values (not picked), values of mixed kinds and objects. Verify they pass on both repositories with the current code.
+- [x] 1.3 Add contract cases for orderings over several types with limit and offset, ascending and descending, missing values and equal values (tie by id), with and without plain kinds. Verify they pass on both repositories with the current code.
+- [x] 1.4 Extend `bench/selections.mjs` to report the time to write the site, and record the figures before the change in design.md. Verify the bench runs at 1,000, 5,000 and 20,000 pages.
 
 ## 2. Stored effective locale
 

@@ -107,4 +107,12 @@ On open, the repository adds what is missing: the column `effective_locale`, its
 
 ## Measurement after the change
 
-To be filled in at implementation: the bench at 1,000, 5,000 and 20,000 pages, and the time to write the 20,000 pages, before and after.
+The bench now also reports the time to write the site, one page per write (one transaction each). Before the change, run again with that column on 2026-12-21, in ms:
+
+| Pages | plain | holder | branch | write (all pages) |
+|---|---|---|---|---|
+| 1,000 | 37.8 | 74.2 | 50.6 | 1,590 |
+| 5,000 | 187.7 | 352.9 | 283.1 | 7,336 |
+| 20,000 | 737.5 | 1,047.0 | 743.4 | 28,308 |
+
+After the change: to be filled in by task 5.1.
