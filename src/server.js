@@ -9,6 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
+import { timeZoneFrom } from './config/time.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
 import storageConfig from './config/storage.js';
 import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
@@ -69,6 +70,14 @@ try {
   logger.info(localePolicy.allowed.length ? `Locales of this site: ${localePolicy.allowed.join(', ')}` : 'No locales configured; every well-formed locale is accepted');
 } catch (error) {
   logger.error(`LOCALES: ${error instanceof LocaleConfigurationError ? error.message : error}`);
+  process.exit(1);
+}
+
+// The time zone date-times are shown in (TIME_ZONE=Europe/Berlin); default UTC
+try {
+  logger.info(`Time zone: ${timeZoneFrom(process.env.TIME_ZONE)}`);
+} catch (error) {
+  logger.error(`TIME_ZONE: ${error.message}`);
   process.exit(1);
 }
 

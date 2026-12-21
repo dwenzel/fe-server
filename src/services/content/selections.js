@@ -4,7 +4,7 @@
  * A selection:
  *   {
  *     "pick": "items" | "pages",
- *     "type": "news",                       // includes the types derived from it
+ *     "type": "news",                       // or ["news", "event"]; each includes the types derived from it
  *     "filter": [                           // every filter must hold
  *       { "property": "category", "equals": "sport" },
  *       { "property": "category", "in": ["sport", "culture"] },
@@ -29,7 +29,12 @@ export const SELECTION_SCHEMA = {
   additionalProperties: false,
   properties: {
     pick: { enum: ['items', 'pages'] },
-    type: { type: 'string', minLength: 1 },
+    type: {
+      oneOf: [
+        { type: 'string', minLength: 1 },
+        { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', minLength: 1 } }
+      ]
+    },
     filter: {
       type: 'array',
       items: {
@@ -64,6 +69,11 @@ export const SELECTION_SCHEMA = {
 };
 
 const KIND_OF_PICK = { items: 'item', pages: 'page' };
+
+/** The type names of a selection: its type, or its list of types. */
+export function typeNamesOf(selection) {
+  return Array.isArray(selection.type) ? selection.type : [selection.type];
+}
 
 const PLAIN_KIND = { string: 'string', number: 'number', integer: 'number', boolean: 'boolean' };
 
@@ -124,9 +134,12 @@ export function selectionProperties(schemas) {
 export function checkSelection(selection, typeRegistry, location) {
   const violations = [];
   const kind = KIND_OF_PICK[selection.pick];
-  if (!typeRegistry.has(kind, selection.type)) {
-    violations.push({ location: `${location}/type`, message: `undefined ${kind} type "${selection.type}"` });
-  }
+  const listed = Array.isArray(selection.type);
+  typeNamesOf(selection).forEach((name, index) => {
+    if (!typeRegistry.has(kind, name)) {
+      violations.push({ location: listed ? `${location}/type/${index}` : `${location}/type`, message: `undefined ${kind} type "${name}"` });
+    }
+  });
   (selection.filter || []).forEach((filter, index) => {
     const ways = ['equals', 'in'].filter(way => filter[way] !== undefined);
     if (filter.from !== undefined || filter.to !== undefined) {
@@ -281,17 +294,21 @@ export class SelectionResolver {
 
   /**
    * @param {Object} selection - a valid selection
+   * @param {{ id?: string, locale?: string }} [holder] - the page the selection is delivered in: a
+   *   selection of pages does not pick it, and keeps to its locale if it has one. The public query
+   *   passes only a locale.
    * @returns {Promise<{ total: number, entries: Array }>}
    */
-  async resolve(selection) {
-    return selection.pick === 'pages' ? this.resolvePages(selection) : this.resolveItems(selection);
+  async resolve(selection, holder) {
+    return selection.pick === 'pages' ? this.resolvePages(selection, holder) : this.resolveItems(selection);
   }
 
-  /** The selected type and every type derived from it. */
-  typesOf(kind, name) {
+  /** The selected types and every type derived from one of them. */
+  typesOf(kind, names) {
+    const wanted = Array.isArray(names) ? names : [names];
     return this.typeRegistry.list(kind)
       .map(type => type.name)
-      .filter(typeName => this.typeRegistry.isA(kind, typeName, name));
+      .filter(typeName => wanted.some(name => this.typeRegistry.isA(kind, typeName, name)));
   }
 
   /**
@@ -325,9 +342,16 @@ export class SelectionResolver {
     };
   }
 
-  async resolvePages(selection) {
+  async resolvePages(selection, holder) {
     const types = this.typesOf('page', selection.type);
-    const result = await this.contentStore.repository.selectPages(selection, types, this.plainKindsOf('page', types, selection));
+    const options = {};
+    if (holder && holder.id !== undefined) {
+      options.exclude = holder.id;
+    }
+    if (holder && holder.locale !== undefined) {
+      options.locale = holder.locale;
+    }
+    const result = await this.contentStore.repository.selectPages(selection, types, this.plainKindsOf('page', types, selection), options);
     return {
       total: result.total,
       entries: await Promise.all(result.entries.map(async page => ({

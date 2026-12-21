@@ -1,2 +1,2 @@
-{{!-- Teaser of a picked text --}}
-<article class="teaser">{{> @headline--small text=headline level=3}}{{#if text}}<p>{{truncate text 40}}</p>{{/if}}</article>
+{{!-- Teaser of a picked text: the date formatted in the locale of the page, the text shortened at a word --}}
+<article class="teaser">{{> @headline--small text=headline level=3}}{{#if date}}<time datetime="{{date}}">{{formatDate date "d MMMM yyyy"}}</time>{{/if}}{{#if text}}<p>{{truncate text 40 " …"}}</p>{{/if}}</article>

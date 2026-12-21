@@ -12,6 +12,11 @@
       },
       "category": {
         "type": "string"
+      },
+      "date": {
+        "type": "string",
+        "format": "date",
+        "description": "Shown in teasers with formatDate; stored as published"
       }
     }
   },

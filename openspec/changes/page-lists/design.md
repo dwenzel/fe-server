@@ -95,6 +95,23 @@ Without a suffix the current behaviour stays.
 - **[Pattern subset]** A pattern letter outside the subset renders literally. → Documented, logged; the subset can grow without a contract change.
 - **[Time zone per server]** All date-times of a server are shown in one zone. → Fits one site per server; a per-site setting can follow.
 
+## Measurement
+
+`bench/selections.mjs`, SQLite, a site with two language branches. The selection is a dena teaser list: pages of the types article and event in two categories, newest first, six entries. In ms per selection:
+
+| Pages | plain (no holder) | holder (excluded, locale) | holder, below a section | total counted |
+|---|---|---|---|---|
+| 1,000 | 37.8 | 74.9 | 50.4 | 88 |
+| 5,000 | 190.1 | 355.9 | 296.0 | 389 |
+| 20,000 | 758.1 | 1,088.8 | 793.2 | 1,111 |
+
+The target of task 4.2 is missed: at 20,000 pages one list costs more than the nine menus on a warm cache (201.5 ms). Breakdown at 20,000 pages:
+- **List filter:** the filter on a list property (`categories`) reads the JSON of every candidate with `json_each`, about 300 ms. This was the case before this change.
+- **Several types:** ordering over two types cannot use the index on (type, property), about 185 ms. One type orders through the index in 0.1 ms; ordering per type and merging was measured at 0.3 ms.
+- **Locale:** the recursive query reads the virtual `locale` column, which parses the JSON of each page in the branch, about 240 ms on its own. Within the full query it costs more.
+
+The user decided to finish this change with correct results as they are, and to address the speed in a separate change: ordering per type, a stored column for the page's own locale, and an index table for the values of list properties. On the test server's 1,715 pages a list costs about 40 to 100 ms.
+
 ## Migration Plan
 
 - On open, the SQLite repository adds the generated column and its index if they are missing. Rollback leaves an unused virtual column, which is harmless.

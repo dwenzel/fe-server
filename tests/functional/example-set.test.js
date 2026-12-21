@@ -14,7 +14,7 @@ describe('Example set', () => {
   const backend = (method, route) => request(API_URL)[method](`/api/v1/backend${route}`).set('X-Api-Key', API_KEY);
   const category = `example-${uuidv4()}`;
   const picked = [
-    { id: uuidv4(), type: 'text', data: { headline: 'First picked', text: 'A text that is long enough to be cut in the teaser', category } },
+    { id: uuidv4(), type: 'text', data: { headline: 'First picked', date: '2027-03-12', text: 'A text that is long enough to be cut in the teaser', category } },
     { id: uuidv4(), type: 'text', data: { headline: 'Second picked', category } }
   ];
   const text = (headline, body) => ({ id: uuidv4(), type: 'text', data: { headline, text: body } });
@@ -86,9 +86,22 @@ describe('Example set', () => {
 
   test('a selection is rendered by the template of its holder, with render and a variant suffix', () => {
     expect(html).toContain('<section class="teaser-list"><h2 class="headline">Related</h2>'
-      + '<article class="teaser"><h3 class="headline">First picked</h3><p>A text that is long enough to be cut in </p></article>'
+      + '<article class="teaser"><h3 class="headline">First picked</h3><time datetime="2027-03-12">12 March 2027</time><p>A text that is long enough to be cut in …</p></article>'
       + '<article class="teaser"><h3 class="headline">Second picked</h3></article></section>');
     expect(html).toContain('<section class="teaser-list"><h2 class="headline">Nothing related</h2><p class="teaser-list-empty">Nothing to show.</p></section>');
+  });
+
+  test('dates are formatted in the locale of the page, the data keeps the published value', async () => {
+    const german = { ...page, id: uuidv4(), slug: `beispiel-${uuidv4()}`, locale: 'de-DE', slots: { main: [page.slots.main[2]].map(entry => ({ ...entry, id: uuidv4() })) } };
+    expect((await backend('post', '/pages').send(german)).status).toBe(201);
+    try {
+      const response = await request(API_URL).get(`/api/v1/pages/${german.id}`).set('Accept', 'text/html');
+      expect(response.text).toContain('<time datetime="2027-03-12">12 März 2027</time>');
+      const data = await request(API_URL).get(`/api/v1/items/${picked[0].id}`).set('Accept', 'application/json');
+      expect(data.body.data.date).toBe('2027-03-12');
+    } finally {
+      await backend('delete', `/pages/${german.id}`);
+    }
   });
 
   test('the shell loads the styles and scripts of the set', () => {

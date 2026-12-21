@@ -2,6 +2,15 @@
  * Helpers the server offers to Handlebars templates. A template set cannot add helpers, since
  * that would mean running code from a deployment artefact.
  */
+import { createDateHelpers } from './date-helpers.js';
+import { configuredTimeZone } from '../../config/time.js';
+
+/** Warnings of the helpers go to the server log; loaded only when one is written. */
+const helperLogger = {
+  warn: (message) => {
+    import('../logger.js').then(module => module.default.warn(message)).catch(() => {});
+  }
+};
 
 /** Whether a value is an object with properties, not a list. */
 function isObject(value) {
@@ -16,6 +25,31 @@ function namesOf(args) {
   return new Set(args.slice(0, -1).flat(Infinity).filter(name => typeof name === 'string'));
 }
 
+/**
+ * A text shortened to a length: {{truncate text 40}} cuts at exactly 40 characters. With a suffix,
+ * {{truncate text 200 "..."}} cuts a longer text at the last whitespace within 200 characters
+ * (or at 200 if there is none), trims it and appends the suffix; a text that fits stays unchanged.
+ */
+function truncate(text, length, ...args) {
+  if (typeof text !== 'string') {
+    return '';
+  }
+  const suffix = args.length > 1 && typeof args[0] === 'string' ? args[0] : undefined;
+  if (text.length <= length) {
+    return text;
+  }
+  if (suffix === undefined) {
+    return text.substring(0, length);
+  }
+  // A whitespace right after the length still ends a word that fits
+  let boundary = Math.min(length, text.length - 1);
+  while (boundary > 0 && !/\s/.test(text[boundary])) {
+    boundary -= 1;
+  }
+  const cut = boundary > 0 ? text.substring(0, boundary) : text.substring(0, length);
+  return cut.trimEnd() + suffix;
+}
+
 export const HANDLEBARS_HELPERS = {
   uppercase: (str) => (typeof str === 'string' ? str.toUpperCase() : ''),
   lowercase: (str) => (typeof str === 'string' ? str.toLowerCase() : ''),
@@ -23,7 +57,8 @@ export const HANDLEBARS_HELPERS = {
   lt: (a, b) => a < b,
   gt: (a, b) => a > b,
   eq: (a, b) => a === b,
-  truncate: (str, len) => (typeof str === 'string' ? (str.length > len ? str.substring(0, len) : str) : ''),
+  truncate,
+  ...createDateHelpers({ timeZone: configuredTimeZone(), logger: helperLogger }),
   /** The object without the named properties: {{render '@box' (omit this "phone")}} */
   omit: (value, ...args) => {
     if (!isObject(value)) {

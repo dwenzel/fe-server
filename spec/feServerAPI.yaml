@@ -569,7 +569,10 @@ paths:
           required: true
           schema:
             type: string
-          description: Name of the type; the types derived from it are included.
+            example: article,event
+          description: >-
+            Name of the type, or several names separated by commas; the types derived from each
+            are included. Any undefined name is answered with 404.
         - name: eq.<property>
           in: query
           schema:
@@ -634,7 +637,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ValidationError'
         '404':
-          description: The type has no item type definition
+          description: A type has no item type definition
   /api/v1/query/pages:
     get:
       summary: Query the pages of a page type
@@ -648,7 +651,10 @@ paths:
           required: true
           schema:
             type: string
-          description: Name of the type; the types derived from it are included.
+            example: article,event
+          description: >-
+            Name of the type, or several names separated by commas; the types derived from each
+            are included. Any undefined name is answered with 404.
         - name: eq.<property>
           in: query
           schema:
@@ -698,6 +704,15 @@ paths:
             type: string
             format: uuid
           description: Only pages below this page, at any depth.
+        - name: locale
+          in: query
+          schema:
+            type: string
+            example: de-DE
+          description: >-
+            Only pages with this effective locale, their own or inherited from the nearest
+            ancestor that has one. Spelling is not case-sensitive. A malformed locale is answered
+            with 400.
       responses:
         '200':
           description: The matching pages in the requested order

@@ -89,6 +89,18 @@ describe('Selections', () => {
       expect(result.violations).toEqual([{ location: '/data/entries/type', message: 'undefined page type "news"' }]);
     });
 
+    test('a list of types names each undefined type; an empty list is a violation', async () => {
+      const listed = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: ['news', 'blog', 'text'] } } });
+      expect(listed.violations).toEqual([{ location: '/data/entries/type/1', message: 'undefined item type "blog"' }]);
+
+      const empty = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: [] } } });
+      expect(empty.violations.length).toBeGreaterThan(0);
+      expect(empty.violations.every(v => v.location.startsWith('/data/entries/type'))).toBe(true);
+
+      const twice = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: ['news', 'news'] } } });
+      expect(twice.violations.length).toBeGreaterThan(0);
+    });
+
     test('lists every violation of a malformed selection', async () => {
       const result = await store.prepareIndependentItem({
         id: uuidv4(),
@@ -145,6 +157,18 @@ describe('Selections', () => {
       const result = await resolver.resolve({ pick: 'items', type: 'news', order: [{ property: 'date' }] });
 
       expect(ids(result)).toEqual([plain.id, press.id, event.id]);
+      expect(result.total).toBe(3);
+    });
+
+    test('picks items of a list of types, each with its derived types, in one ordering', async () => {
+      const press = await addItem('news-press', { date: '2026-01-03' });
+      const text = await addItem('text', { date: '2026-01-01' });
+      const plain = await addItem('news', { date: '2026-01-02' });
+      await addItem('list', { entries: { pick: 'items', type: 'text' } });
+
+      const result = await resolver.resolve({ pick: 'items', type: ['news', 'text'], order: [{ property: 'date', direction: 'desc' }] });
+
+      expect(ids(result)).toEqual([press.id, plain.id, text.id]);
       expect(result.total).toBe(3);
     });
 
@@ -261,7 +285,7 @@ describe('Selections', () => {
       expect(ids((await resolver.resolve({ pick: 'pages', type: 'article', below: sectionA.id })))).toEqual([one.id]);
     });
 
-    test('a page that holds a selection it satisfies is picked like any other, without its slots', async () => {
+    test('resolved without a holder, a page that holds a selection it satisfies is picked like any other, without its slots', async () => {
       const teaser = { pick: 'pages', type: 'section', below: root.id };
       const holder = await addPage({ id: uuidv4(), parent: root.id, slug: 'c', type: 'section', data: { teaser }, slots: { main: [{ id: uuidv4(), type: 'text' }] } });
 

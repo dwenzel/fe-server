@@ -424,6 +424,33 @@ export function describeRepository(name, create, destroy = async () => {}) {
         expect(ids(await repository.selectPages({ pick: 'pages', type: 'default' }, ['default']))).toEqual([root.id]);
         expect(await repository.selectPages({ pick: 'pages', type: 'article', below: uuidv4() }, ['article'])).toEqual({ total: 0, entries: [] });
       });
+
+      test('leaves out the page to exclude and keeps to an effective locale, before counting and limiting', async () => {
+        const root = { id: uuidv4(), isRoot: true, slug: '' };
+        const de = { id: uuidv4(), parent: root.id, slug: 'de', locale: 'de-DE' };
+        const en = { id: uuidv4(), parent: root.id, slug: 'en', locale: 'en-US' };
+        const deOne = { id: uuidv4(), parent: de.id, slug: 'one', type: 'article', data: { date: '2026-01-01' } };
+        const deTwo = { id: uuidv4(), parent: deOne.id, slug: 'two', type: 'article', data: { date: '2026-02-01' } };
+        const deOwn = { id: uuidv4(), parent: de.id, slug: 'own', type: 'article', locale: 'de-DE', data: { date: '2026-03-01' } };
+        const enOne = { id: uuidv4(), parent: en.id, slug: 'one', type: 'article', data: { date: '2026-04-01' } };
+        const enInDe = { id: uuidv4(), parent: de.id, slug: 'english', locale: 'en-US' };
+        const enDeep = { id: uuidv4(), parent: enInDe.id, slug: 'deep', type: 'article', data: { date: '2026-05-01' } };
+        const plain = { id: uuidv4(), parent: root.id, slug: 'plain', type: 'article', data: { date: '2026-06-01' } };
+        for (const page of [root, de, en, deOne, deTwo, deOwn, enOne, enInDe, enDeep, plain]) {
+          await repository.replacePage(page, null);
+        }
+        const selection = { pick: 'pages', type: 'article', order: [{ property: 'date', direction: 'desc' }] };
+        const select = (options, extra = {}) => repository.selectPages({ ...selection, ...extra }, ['article'], {}, options);
+
+        expect(ids(await select({ locale: 'de-DE' }))).toEqual([deOwn.id, deTwo.id, deOne.id]);
+        expect(ids(await select({ locale: 'en-US' }))).toEqual([enDeep.id, enOne.id]);
+        expect(ids(await select({ exclude: deOwn.id, locale: 'de-DE' }))).toEqual([deTwo.id, deOne.id]);
+        const limited = await select({ exclude: deTwo.id, locale: 'de-DE' }, { limit: 1, offset: 1 });
+        expect({ total: limited.total, ids: ids(limited) }).toEqual({ total: 2, ids: [deOne.id] });
+        expect((await select({})).total).toBe(6);
+        expect(ids(await select({ exclude: plain.id }, { limit: 1 }))).toEqual([enDeep.id]);
+        expect(await select({ locale: 'fr-FR' })).toEqual({ total: 0, entries: [] });
+      });
     });
 
     test('clear removes all content', async () => {

@@ -142,9 +142,11 @@ export class MemoryRepository extends ContentRepository {
     return { total: result.total, entries: result.entries.map(copy) };
   }
 
-  async selectPages(selection, types) {
+  async selectPages(selection, types, _plainKinds, { exclude, locale } = {}) {
     const candidates = Array.from(this.pages.values())
       .filter(page => types.includes(page.type === undefined ? 'default' : page.type))
+      .filter(page => exclude === undefined || page.id !== exclude)
+      .filter(page => locale === undefined || this.effectiveLocaleOf(page) === locale)
       .filter(page => selection.below === undefined || this.isBelow(page.id, selection.below));
     const result = applySelection(selection, candidates);
     return { total: result.total, entries: result.entries.map(copy) };
@@ -200,6 +202,20 @@ export class MemoryRepository extends ContentRepository {
   }
 
   /* Internals --------------------------------------------------------------------------------- */
+
+  /** The locale of a page, or of its nearest ancestor that has one; safe against cycles. */
+  effectiveLocaleOf(page) {
+    const seen = new Set();
+    let current = page;
+    while (current && !seen.has(current.id)) {
+      if (current.locale !== undefined) {
+        return current.locale;
+      }
+      seen.add(current.id);
+      current = current.parent ? this.pages.get(current.parent) : undefined;
+    }
+    return undefined;
+  }
 
   /** Whether a page lies below another page, at any depth; safe against cycles. */
   isBelow(id, ancestorId) {
