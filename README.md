@@ -306,6 +306,25 @@ The token is the `mailto:` address with each character in the ranges `+` to `:`,
 - **Decryption script:** the set brings it among its `scripts`. It moves the characters back on a click. The example set's `js/example.js` has one, and TYPO3's frontend script reads the same attributes.
 - **Plain data:** the JSON delivery and the public query keep the plain addresses.
 
+### Helpers
+
+Handlebars templates can use these helpers of the server, besides the built-in ones of Handlebars (`if`, `each`, `with`, `lookup`, …):
+
+| Helper | Example | Result |
+|---|---|---|
+| `uppercase`, `lowercase` | `{{uppercase name}}` | the text in upper or lower case |
+| `eq`, `lt`, `gt` | `{{#if (eq layout "wide")}}` | a comparison, for use in `if` |
+| `truncate` | `{{truncate text 40}}` | the first 40 characters |
+| `json` | `{{json data}}` | the value as JSON, for debugging |
+| `omit` | `(omit this "picture")` | the object without the named properties |
+| `pick` | `(pick this "title" "name")` | the object with only the named properties |
+
+`omit` and `pick` take names as further arguments, as lists, or both. They let one shared item be shown differently in different places. A contact list whose data holds `hide: ["contactEmail", "contactPhone"]` shows its contacts without those parts:
+
+```handlebars
+{{#each contacts}}<li>{{render '@ce-contact-box' (omit this ../hide)}}</li>{{/each}}
+```
+
 ### Shared data
 
 Data that every page needs, such as interface labels, is published once as a shared document and is available in every template under its name. The manifest lists the names in `shared`; a document under another name is refused.
