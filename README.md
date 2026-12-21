@@ -92,6 +92,7 @@ Environment variables:
 | `TEMPLATE_BUNDLE` | none | Directory of a frontend bundle the set is assembled with: its `templates/` and `static/` are added to those of `TEMPLATE_SET` |
 | `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
 | `TIME_ZONE` | `UTC` | IANA time zone, such as `Europe/Berlin`, in which templates show date-times; an unknown name stops the server at start |
+| `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, such as `/fileadmin/=https://cms.example.org`; requests for files under a prefix are redirected to the file host, see [Images and other files](#images-and-other-files) |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
 
@@ -282,6 +283,12 @@ The type definitions of the set decide what an address may be and in which shape
 ```
 
 An absolute address keeps a page correct whichever host serves it. A path relative to the site (`/fileadmin/…`) only works if the same host serves the files, for example through a reverse proxy in front of the server.
+
+**Provisional: file redirects.** Some paths reach the browser without passing through the publisher, for example in data a JavaScript app loads from an endpoint of the CMS. For these, the server can redirect file paths to the file host. `FILE_REDIRECTS=/fileadmin/=https://cms.example.org` answers a GET or HEAD request for `/fileadmin/a/photo.jpg?v=2` with `307` to `https://cms.example.org/fileadmin/a/photo.jpg?v=2`, which browsers may keep for five minutes. The server neither fetches nor checks the file.
+- The set's static files and the API come first. A prefix that overlaps `/api/` or the public path of the set the server starts with stops it at start, as do a malformed prefix and a base address that is not an absolute `http` or `https` address.
+- Other methods are not redirected; a path with a `.` or `..` segment answers 404.
+- A prefix takes precedence over a page with the same path.
+- This is a bridge until the server manages files itself, and will be removed then.
 
 Files managed by the server itself (originals uploaded by the source, with image variants defined by the template set) are planned in the OpenSpec change `deliver-assets`.
 

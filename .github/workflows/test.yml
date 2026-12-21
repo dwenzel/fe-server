@@ -84,6 +84,7 @@ jobs:
           NODE_ENV: test
           TEST_RESET: 'true'
           TEMPLATE_SET: examples/example-set
+          FILE_REDIRECTS: /test-files/=https://files.example.org
           PORT: 8080
           API_KEY: test-api-key
 
@@ -156,6 +157,7 @@ jobs:
           NODE_ENV: test
           TEST_RESET: 'true'
           TEMPLATE_SET: examples/example-set
+          FILE_REDIRECTS: /test-files/=https://files.example.org
           PORT: 8080
           API_KEY: test-api-key
 
