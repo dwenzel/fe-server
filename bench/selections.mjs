@@ -4,7 +4,7 @@
 //
 // A site with two language branches (de-DE and en-US, half the pages each), pages of the types
 // article, event and default with a sort date and categories, and about 1.5 KB of data per page.
-// The selection is a dena teaser list: articles and events of two categories, newest first, six
+// The selection is a typical teaser list: articles and events of two categories, newest first, six
 // entries. Per size it reports, in ms per selection, on the server's SQLite repository:
 //   plain     no holding page: neither exclusion nor locale (an item delivered by id)
 //   holder    delivered in a page: the page left out and the locale kept

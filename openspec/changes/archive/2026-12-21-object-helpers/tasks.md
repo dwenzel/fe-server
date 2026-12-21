@@ -12,4 +12,4 @@
 
 ## Workflow follow-up
 
-- In fe-server-dena: `hide` on `contact-list` and its own list template. In the mapping: layout to `hide`.
+- In a project's set: `hide` on the contact list type and its own list template. In the publisher's mapping: layout to `hide`.

@@ -7,7 +7,7 @@
 ## Goals / Non-Goals
 
 **Goals:**
-- Links in any template and in rich text are protected, without changes to templates or to the dena frontend bundle.
+- Links in any template and in rich text are protected, without changes to templates or to the frontend bundle.
 - Output compatible with TYPO3's `data-mailto-token` and `data-mailto-vector`, so the existing decryption script works.
 
 **Non-Goals:**
@@ -23,7 +23,7 @@ The rewrite runs once on the string `DocumentRenderer` returns, when the manifes
 - Templates, helpers and data stay as they are.
 - Rich text, which reaches the document as raw HTML, is covered too.
 
-Alternative: a helper that templates call. Rejected: it needs changes to dena's components, and it misses rich text.
+Alternative: a helper that templates call. Rejected: it needs changes to the frontend's components, and it misses rich text.
 
 ### 2. A start-tag scanner, not a full HTML parser
 
@@ -45,7 +45,7 @@ Alternative: a parser dependency such as parse5. Rejected: it re-serialises the 
 The `mailto:` URL, including any query such as `?subject=`, is encrypted as a whole.
 - The shift is applied forward in the three ranges.
 - `data-mailto-vector` carries the shift, and the script reverses it.
-- The values match TYPO3's for the same shift, as the fixture of dena's contact box shows (`nbjmup+lfjAa.v.h/psh`, vector 1).
+- The values match TYPO3's for the same shift, as a fixture of a contact template shows (`nbjmup+lfjAa.v.h/psh`, vector 1).
 
 ### 4. Manifest entry
 

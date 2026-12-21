@@ -356,7 +356,7 @@ Handlebars templates can use these helpers of the server, besides the built-in o
 `omit` and `pick` take names as further arguments, as lists, or both. They let one shared item be shown differently in different places. A contact list whose data holds `hide: ["contactEmail", "contactPhone"]` shows its contacts without those parts:
 
 ```handlebars
-{{#each contacts}}<li>{{render '@ce-contact-box' (omit this ../hide)}}</li>{{/each}}
+{{#each contacts}}<li>{{render '@contact-card' (omit this ../hide)}}</li>{{/each}}
 ```
 
 ### Shared data
