@@ -4,7 +4,7 @@ import globals from 'globals';
 export default [
   {
     // Local scratch checkouts and files, and generated output
-    ignores: ['tmp/**', '.build/**', 'coverage/**']
+    ignores: ['tmp/**', '.build/**', 'coverage/**', '.worktrees/**']
   },
   js.configs.recommended,
   {

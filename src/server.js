@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
 import { timeZoneFrom } from './config/time.js';
+import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
 import storageConfig from './config/storage.js';
 import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
@@ -30,6 +31,7 @@ import TemplateRenderer from './services/templates/template-renderer.js';
 import { DocumentRenderer } from './services/templates/document-renderer.js';
 import { createApiRouter, createPagesRouter } from './routers/index.js';
 import { createTemplateSetRouter } from './routers/templateSetRouter.js';
+import { createFileRedirectsRouter } from './routers/fileRedirectsRouter.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -81,6 +83,17 @@ try {
   process.exit(1);
 }
 
+// Provisional redirects of file paths to a file host (FILE_REDIRECTS=/fileadmin/=https://cms.example.org),
+// until the server manages files itself
+let fileRedirects;
+try {
+  fileRedirects = startFileRedirects(process.env.FILE_REDIRECTS, startSet.set.manifest.publicPath);
+  fileRedirects.forEach(({ prefix, base }) => logger.info(`File redirects (provisional): ${prefix} -> ${base}`));
+} catch (error) {
+  logger.error(`FILE_REDIRECTS: ${error.message}`);
+  process.exit(1);
+}
+
 // Open the content database of this target
 let repository;
 try {
@@ -106,6 +119,8 @@ const pageTreeCache = new MemoryPageTreeCache(repository);
  */
 function buildActive(prepared) {
   const { set, types } = prepared;
+  overlapsWith(fileRedirects, [set.manifest.publicPath]).forEach(({ prefix, path: publicPath }) =>
+    logger.warn(`File redirects: the prefix ${prefix} overlaps the public path ${publicPath} of the set ${set.manifest.name}; the set's files are served first`));
   const contentStore = new ContentStore(types, repository, { writeLock });
   const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy, pageTreeCache);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
@@ -177,6 +192,7 @@ async function activateConfiguredSet() {
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
 app.use((req, res, next) => active.staticRouter(req, res, next));
+app.use(createFileRedirectsRouter(fileRedirects));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
 app.use('/', (req, res, next) => active.pagesRouter(req, res, next));
 
