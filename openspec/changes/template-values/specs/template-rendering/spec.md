@@ -21,7 +21,7 @@ The system SHALL offer Handlebars templates a helper that gives the number of ca
 
 #### Scenario: Date-times near midnight
 - **GIVEN** a server configured with the time zone `Europe/Berlin`
-- **WHEN** a template counts the days from `2027-03-12T22:30:00Z` to `2027-03-13T00:30:00Z`
+- **WHEN** a template counts the days from `2027-03-12T23:30:00Z` to `2027-03-13T00:30:00Z`
 - **THEN** the helper gives 0
 
 #### Scenario: Not a date

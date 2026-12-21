@@ -1,6 +1,6 @@
 /**
  * Unit tests: the helpers omit and pick give a template an object with fewer properties, so a list
- * can show shared items with some of their parts left out
+ * can show shared items with some of their parts left out; object builds a new one from named values
  */
 import { describe, test, expect } from '@jest/globals';
 import { HANDLEBARS_HELPERS } from '../../../../src/services/templates/handlebars-helpers.js';
@@ -39,6 +39,41 @@ describe('omit and pick', () => {
   test.each([undefined, null, 'text', 3, ['a']])('gives an empty object for %j', value => {
     expect(omit(value, 'a', options)).toEqual({});
     expect(pick(value, 'a', options)).toEqual({});
+  });
+});
+
+describe('object', () => {
+  const { object } = HANDLEBARS_HELPERS;
+
+  test('gives its named arguments as a new object', () => {
+    const hash = { headline: 'News', count: 3, tags: ['a'] };
+    const result = object({ hash, data: {} });
+    expect(result).toEqual(hash);
+    expect(result).not.toBe(hash);
+  });
+
+  test('gives an empty object without named arguments', () => {
+    expect(object({ hash: {}, data: {} })).toEqual({});
+    expect(object()).toEqual({});
+  });
+
+  test('nests, with values from other helpers, in a template', () => {
+    const templates = new HandlebarsSetRenderer(new Map(Object.entries({
+      '@list': '{{#each entries}}{{render "@teaser" (object headline=teaser.headline kicker=(object docType=teaser.docType publicationDate=(formatDate teaser.publicationDate "dd.MM.yy")))}}{{/each}}',
+      '@teaser': '{{headline}} | {{kicker.docType}} | {{kicker.publicationDate}}'
+    })));
+    const entry = { teaser: { headline: 'Report', docType: 'Study', publicationDate: '2027-03-12' } };
+
+    expect(templates.render('@list', { entries: [entry] })).toBe('Report | Study | 12.03.27');
+  });
+
+  test('passes an empty object to a template when called without arguments', () => {
+    const templates = new HandlebarsSetRenderer(new Map(Object.entries({
+      '@outer': '{{render "@inner" (object)}}',
+      '@inner': '[{{headline}}]'
+    })));
+
+    expect(templates.render('@outer', { headline: 'not passed on' })).toBe('[]');
   });
 });
 

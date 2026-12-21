@@ -59,6 +59,11 @@ export const HANDLEBARS_HELPERS = {
   eq: (a, b) => a === b,
   truncate,
   ...createDateHelpers({ timeZone: configuredTimeZone(), logger: helperLogger }),
+  /** A new object of the named arguments: {{render '@teaser' (object headline=title kicker=(object type=docType))}} */
+  object: (...args) => {
+    const options = args[args.length - 1];
+    return options && isObject(options.hash) ? { ...options.hash } : {};
+  },
   /** The object without the named properties: {{render '@box' (omit this "phone")}} */
   omit: (value, ...args) => {
     if (!isObject(value)) {
