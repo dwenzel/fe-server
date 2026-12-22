@@ -92,11 +92,25 @@ Environment variables:
 | `TEMPLATE_BUNDLE` | none | Directory of a frontend bundle the set is assembled with: its `templates/` and `static/` are added to those of `TEMPLATE_SET` |
 | `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US` |
 | `TIME_ZONE` | `UTC` | IANA time zone, such as `Europe/Berlin`, in which templates show date-times; an unknown name stops the server at start |
+| `PAGE_CACHE` | `memory` | Page cache backend: `memory` or `off`, see [Page cache](#page-cache) |
+| `PAGE_CACHE_LIFETIME` | `86400` | Seconds a page is kept at most; it ends at midnight in `TIME_ZONE` at the latest |
+| `PAGE_CACHE_MAX_SIZE` | `256` | Megabytes of pages the memory backend keeps at most; the pages used least recently are dropped first |
 | `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, such as `/fileadmin/=https://cms.example.org`; requests for files under a prefix are redirected to the file host, see [Images and other files](#images-and-other-files) |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
 
 Content is kept across restarts in the database file. Requires Node.js 22.13 or later, for the built-in `node:sqlite` module.
+
+### Page cache
+
+The server keeps the pages it renders and answers later requests for the same path and format (HTML or JSON) from memory. Delivered content is the same as without the cache.
+
+- **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200.
+- **Not kept:** requests with a query string, other methods, 404 and other error pages, the API, items, lists and static files.
+- **Cleared** as a whole after every write that can change a page: pages, independent items and shared documents, written one by one, in batches or by publishing, and a template set activation. A page rendered while such a write happens is not kept.
+- **Expiry:** after `PAGE_CACHE_LIFETIME` seconds, and at the latest at midnight in `TIME_ZONE`, so lists relative to the day stay current.
+- Page responses carry `X-Cache: HIT` or `MISS`. For load tests, compare both, or start the server with `PAGE_CACHE=off`.
+- The memory backend belongs to one process and is cleared by writes to that process only. A deployment with several server processes behind one address sets `PAGE_CACHE=off` until a shared backend exists.
 
 ### Running with Docker
 
@@ -338,7 +352,7 @@ A type can declare a data property as a selection (`{ "$ref": "selection" }`). T
   "entries": { "pick": "pages", "type": "event", "filter": [{ "property": "startDate", "from": { "today": 0 } }], "order": [{ "property": "startDate" }], "limit": 4 }
   ```
 
-  A relative `from` admits dates and date-times of that day and later, a relative `to` those of that day and earlier; numbers and booleans never match. Relative dates are allowed only as `from` and `to`, with a whole number of days, and not in the public query. The server keeps no cache of delivered pages; a future cache must not keep a result past the end of the day.
+  A relative `from` admits dates and date-times of that day and later, a relative `to` those of that day and earlier; numbers and booleans never match. Relative dates are allowed only as `from` and `to`, with a whole number of days, and not in the public query. The [page cache](#page-cache) keeps no page past midnight, so such lists change with the day.
 - **A selection of pages in a page** never picks that page, and picks only pages with the page's effective locale (its own, or that of its nearest ancestor). A page without locale does not restrict. Both rules apply before `total`, `limit` and `offset`.
 - **An item delivered on its own**, by its id, picks without either rule.
 

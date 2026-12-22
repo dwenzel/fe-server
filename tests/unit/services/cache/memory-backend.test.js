@@ -1,0 +1,66 @@
+/**
+ * Unit tests for the memory cache backend
+ */
+import { describe, test, expect } from '@jest/globals';
+import { MemoryCacheBackend } from '../../../../src/services/cache/memory-backend.js';
+
+const entry = (body) => ({ body, contentType: 'text/html' });
+
+describe('Memory cache backend', () => {
+  test('returns what was kept, and nothing for an unknown key', async () => {
+    const backend = new MemoryCacheBackend(100);
+    await backend.set('a', entry('aaa'));
+
+    expect(await backend.get('a')).toEqual(entry('aaa'));
+    expect(await backend.get('b')).toBeUndefined();
+  });
+
+  test('replacing an entry counts its new size only', async () => {
+    const backend = new MemoryCacheBackend(10);
+    await backend.set('a', entry('aaaaaa'));
+    await backend.set('a', entry('aaaaaaaa'));
+
+    expect(await backend.get('a')).toEqual(entry('aaaaaaaa'));
+    expect(backend.size).toBe(8);
+  });
+
+  test('drops the entries used least recently until a new one fits', async () => {
+    const backend = new MemoryCacheBackend(10);
+    await backend.set('a', entry('aaaa'));
+    await backend.set('b', entry('bbbb'));
+    await backend.get('a');
+    await backend.set('c', entry('cccc'));
+
+    expect(await backend.get('b')).toBeUndefined();
+    expect(await backend.get('a')).toEqual(entry('aaaa'));
+    expect(await backend.get('c')).toEqual(entry('cccc'));
+    expect(backend.size).toBe(8);
+  });
+
+  test('counts bytes, not characters, and Buffers by length', async () => {
+    const backend = new MemoryCacheBackend(10);
+    await backend.set('umlaut', entry('ääää'));
+    await backend.set('buffer', entry(Buffer.alloc(2)));
+
+    expect(backend.size).toBe(10);
+  });
+
+  test('does not keep an entry larger than the limit, and keeps the others', async () => {
+    const backend = new MemoryCacheBackend(4);
+    await backend.set('a', entry('aa'));
+    await backend.set('big', entry('bbbbb'));
+
+    expect(await backend.get('big')).toBeUndefined();
+    expect(await backend.get('a')).toEqual(entry('aa'));
+  });
+
+  test('clear removes all entries', async () => {
+    const backend = new MemoryCacheBackend(100);
+    await backend.set('a', entry('a'));
+    await backend.set('b', entry('b'));
+    await backend.clear();
+
+    expect(await backend.get('a')).toBeUndefined();
+    expect(backend.size).toBe(0);
+  });
+});
