@@ -3,10 +3,13 @@
  */
 import express from 'express';
 import request from 'supertest';
-import { describe, test, expect, beforeEach } from '@jest/globals';
+import { describe, test, expect, beforeEach, jest } from '@jest/globals';
 import { createPageCacheMiddleware, markPageResponse } from '../../../src/middleware/pageCache.js';
 import { PageCache } from '../../../src/services/cache/page-cache.js';
 import { MemoryCacheBackend } from '../../../src/services/cache/memory-backend.js';
+
+// The logger (used by content negotiation) is an ES module Jest loads only on recent Node versions
+jest.mock('../../../src/services/logger.js', () => ({ __esModule: true, default: { info() {}, warn() {}, error() {}, debug() {} } }));
 
 describe('Page cache middleware', () => {
   let renders;
@@ -15,6 +18,7 @@ describe('Page cache middleware', () => {
   /** An app whose route renders pages, counting renders; /missing answers 404, /list is not marked. */
   const appWith = (cache) => {
     const app = express();
+    app.post('/about', createPageCacheMiddleware(cache), (req, res) => res.status(200).send('posted'));
     app.use('/', createPageCacheMiddleware(cache), (req, res) => {
       renders += 1;
       if (req.path === '/missing') {
@@ -29,7 +33,6 @@ describe('Page cache middleware', () => {
       }
       return res.status(200).type('html').send(`<p>${req.path} ${renders}</p>`);
     });
-    app.post('/about', (req, res) => res.status(200).send('posted'));
     return app;
   };
 
