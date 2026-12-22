@@ -451,6 +451,43 @@ export function describeRepository(name, create, destroy = async () => {}) {
         expect(ids(await select({ exclude: plain.id }, { limit: 1 }))).toEqual([enDeep.id]);
         expect(await select({ locale: 'fr-FR' })).toEqual({ total: 0, entries: [] });
       });
+
+      test('picks listed pages in the listed order, restricted by type, filter and branch, before counting and limiting', async () => {
+        const root = { id: uuidv4(), isRoot: true, slug: '' };
+        const a = { id: uuidv4(), parent: root.id, slug: 'a', type: 'section' };
+        const one = { id: uuidv4(), parent: a.id, slug: 'one', type: 'article', data: { date: '2026-01-01', category: 'x' } };
+        const two = { id: uuidv4(), parent: root.id, slug: 'two', type: 'report', data: { date: '2026-02-01', category: 'y' } };
+        const three = { id: uuidv4(), parent: a.id, slug: 'three', type: 'article', data: { date: '2026-03-01', category: 'x' } };
+        for (const page of [root, a, one, two, three]) {
+          await repository.replacePage(page, null);
+        }
+        const all = ['default', 'section', 'article', 'report'];
+        const select = (extra, types = all, options) => repository.selectPages({ pick: 'pages', ...extra }, types, {}, options);
+        const missing = uuidv4();
+
+        expect(ids(await select({ ids: [three.id, a.id, missing, one.id] }))).toEqual([three.id, a.id, one.id]);
+        expect((await select({ ids: [three.id, a.id, missing, one.id] })).total).toBe(3);
+        const limited = await select({ type: 'article', ids: [two.id, a.id, three.id, one.id], limit: 1 }, ['article', 'report']);
+        expect({ total: limited.total, ids: ids(limited) }).toEqual({ total: 3, ids: [two.id] });
+        expect(ids(await select({ ids: [two.id, three.id, one.id], offset: 1 }))).toEqual([three.id, one.id]);
+        expect(ids(await select({ ids: [one.id, three.id, two.id], order: [{ property: 'date', direction: 'desc' }] }))).toEqual([three.id, two.id, one.id]);
+        expect(ids(await select({ ids: [two.id, three.id, one.id], filter: [{ property: 'category', equals: 'x' }] }))).toEqual([three.id, one.id]);
+        expect(ids(await select({ ids: [two.id, three.id, one.id], below: a.id }))).toEqual([three.id, one.id]);
+        expect(ids(await select({ ids: [two.id, three.id, one.id] }, all, { exclude: three.id }))).toEqual([two.id, one.id]);
+        expect(await select({ ids: [missing] })).toEqual({ total: 0, entries: [] });
+      });
+
+      test('picks listed independent items only, in the listed order', async () => {
+        const first = await news({ date: '2026-01-01' });
+        const second = await news({ date: '2026-01-02' }, 'news-press');
+        const page = { id: uuidv4() };
+        const embedded = item('news');
+        await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
+
+        const result = await repository.selectItems({ pick: 'items', ids: [second.id, embedded.id, first.id] }, ['news', 'news-press']);
+
+        expect(result).toEqual({ total: 2, entries: [second, first] });
+      });
     });
 
     describe('selections after later writes', () => {

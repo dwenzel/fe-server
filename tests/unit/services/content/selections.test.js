@@ -114,6 +114,26 @@ describe('Selections', () => {
       ]);
     });
 
+    test('a selection names its entries by id, with or without a type', async () => {
+      for (const entries of [{ pick: 'pages', ids: [uuidv4(), uuidv4()] }, { pick: 'items', type: 'news', ids: [uuidv4()], limit: 1 }]) {
+        const result = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries } });
+        expect(result.violations).toEqual([]);
+      }
+    });
+
+    test('ids are a non-empty list of distinct UUIDs, and a selection states a type or ids', async () => {
+      const id = uuidv4();
+      for (const entries of [
+        { pick: 'pages', ids: [] },
+        { pick: 'pages', ids: ['page-1'] },
+        { pick: 'pages', ids: [id, id] },
+        { pick: 'pages' }
+      ]) {
+        const result = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries } });
+        expect({ entries, invalid: result.violations.length > 0 }).toEqual({ entries, invalid: true });
+      }
+    });
+
     test('a filter compares in exactly one way, and only pages are limited to a branch', async () => {
       const result = await store.prepareIndependentItem({
         id: uuidv4(),
@@ -295,6 +315,18 @@ describe('Selections', () => {
 
       expect(result.entries.map(page => page.path).sort()).toEqual(['/a', '/b', '/c']);
       expect(result.entries.every(page => page.slots === undefined)).toBe(true);
+    });
+
+    test('listed pages of any type, in the listed order; in a page, not the page itself, and regardless of locale', async () => {
+      const de = await addPage({ id: uuidv4(), parent: root.id, slug: 'de', locale: 'de-DE' });
+      const en = await addPage({ id: uuidv4(), parent: root.id, slug: 'en', locale: 'en-US' });
+      const german = await article(de, 'one', '2026-01-01');
+      const english = await article(en, 'two', '2026-02-01');
+      const selection = { pick: 'pages', ids: [german.id, sectionB.id, english.id, uuidv4()] };
+
+      expect(ids(await resolver.resolve(selection))).toEqual([german.id, sectionB.id, english.id]);
+      expect(ids(await resolver.resolve(selection, { id: english.id, locale: 'en-US' }))).toEqual([german.id, sectionB.id]);
+      expect(ids(await resolver.resolve({ pick: 'pages', type: 'article' }, { id: sectionB.id, locale: 'en-US' }))).toEqual([english.id]);
     });
 
     test('a page without type counts as type default; the root page has the path /', async () => {

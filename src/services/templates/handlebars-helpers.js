@@ -3,6 +3,7 @@
  * that would mean running code from a deployment artefact.
  */
 import { createDateHelpers } from './date-helpers.js';
+import { formatFileSize } from './file-size.js';
 import { configuredTimeZone } from '../../config/time.js';
 
 /** Warnings of the helpers go to the server log; loaded only when one is written. */
@@ -58,6 +59,7 @@ export const HANDLEBARS_HELPERS = {
   gt: (a, b) => a > b,
   eq: (a, b) => a === b,
   truncate,
+  formatFileSize,
   ...createDateHelpers({ timeZone: configuredTimeZone(), logger: helperLogger }),
   /** A new object of the named arguments: {{render '@teaser' (object headline=title kicker=(object type=docType))}} */
   object: (...args) => {

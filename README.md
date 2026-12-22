@@ -335,6 +335,18 @@ A type can declare a data property as a selection (`{ "$ref": "selection" }`). T
 - **A selection of pages in a page** never picks that page, and picks only pages with the page's effective locale (its own, or that of its nearest ancestor). A page without locale does not restrict. Both rules apply before `total`, `limit` and `offset`.
 - **An item delivered on its own**, by its id, picks without either rule.
 
+**Entries picked by hand.** A selection may list the ids of the entries to pick instead of, or as well as, a type:
+
+```json
+"entries": { "pick": "pages", "ids": ["<id of C>", "<id of A>", "<id of B>"], "limit": 6 }
+```
+
+- The entries come in the listed order. Ids the server does not hold are left out; the content holding the selection is still delivered.
+- Without `type`, entries of any type of the picked kind are picked. A `type`, filters and `below` restrict the listed entries; `total` counts those that remain, before `limit` and `offset`.
+- A stated `order` replaces the listed order: `{ "pick": "pages", "ids": [...], "order": [{ "property": "sortDate", "direction": "desc" }] }` picks the listed pages, newest first.
+- In a page, the page itself is never picked, but listed pages are not restricted to its locale: the publisher lists the language version to show, for example a page of the fallback language.
+- The public query does not accept `ids`.
+
 The public query offers the same without authentication: `GET /api/v1/query/pages?type=article,event&in.categories=<id>&order=-sortDate&limit=6&locale=de-DE`. `locale` restricts pages to that effective locale; a malformed locale is answered with 400, an undefined type with 404. See the [OpenAPI specification](./spec/feServerAPI.yaml).
 
 ### Helpers
@@ -350,6 +362,7 @@ Handlebars templates can use these helpers of the server, besides the built-in o
 | `formatDate` | `{{formatDate date "EEEE, d. MMMM yyyy"}}` | the date with an ICU pattern, names in the page's locale: `Freitag, 12. März 2027` |
 | `sameDate` | `{{#if (sameDate from to "month")}}` | whether two dates share the `year`, `month` or `day` (default) |
 | `daysBetween` | `{{#if (gt (daysBetween start end) 1)}}` | the number of calendar days from the first date to the second, negative if it lies before; no value if either is not a date |
+| `formatFileSize` | `{{formatFileSize size}}` | a number of bytes with a unit in the page's locale: `1,23 MB` (`de-DE`), `1.23 MB` (`en-US`); units of 1024, or `base=1000`; at most two decimals, or `decimals=1`; `locale="en-US"` as for dates; nothing for a value that is not a number of zero or more |
 | `json` | `{{json data}}` | the value as JSON, for debugging |
 | `omit` | `(omit this "picture")` | the object without the named properties |
 | `pick` | `(pick this "title" "name")` | the object with only the named properties |

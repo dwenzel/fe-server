@@ -458,10 +458,14 @@ export class SqliteRepository extends ContentRepository {
       rowConditions.push(condition.rowSql ?? condition.sql);
       filterParams.push(...condition.params);
     }
+    // Listed ids restrict the rows like a condition of the caller
+    const listed = selection.ids === undefined ? null : JSON.stringify(selection.ids);
+    const listedWhere = listed === null ? where : [...where, 'id IN (SELECT value FROM json_each(?))'];
+    const listedParams = listed === null ? params : [...params, listed];
     const typesSql = `type IN (${types.map(() => '?').join(', ') || 'NULL'})`;
-    const whereSql = [...where, typesSql, ...conditions].join(' AND ');
+    const whereSql = [...listedWhere, typesSql, ...conditions].join(' AND ');
     const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`)
-      .get(...params, ...types, ...filterParams).total;
+      .get(...listedParams, ...types, ...filterParams).total;
 
     const order = selection.order || [];
     const offset = selection.offset || 0;
@@ -473,22 +477,26 @@ export class SqliteRepository extends ContentRepository {
       const inner = [...order.flatMap(plainOrderTerms), 'id ASC'].join(', ');
       const outer = [...keys.flatMap(key => keyOrderTerms(key)), 'id ASC'].join(', ');
       const columns = ['doc', 'id', ...keys.map(key => `${valueExpression(key.property)} AS ${key.column}`)].join(', ');
-      const rowWhere = [...where, 'type = ?', ...rowConditions].join(' AND ');
+      const rowWhere = [...listedWhere, 'type = ?', ...rowConditions].join(' AND ');
       const perType = `SELECT * FROM (SELECT ${columns} FROM ${table} WHERE ${rowWhere} ORDER BY ${inner} LIMIT ?)`;
       const sql = `SELECT doc FROM (${types.map(() => perType).join(' UNION ALL ')}) ORDER BY ${outer} LIMIT ? OFFSET ?`;
       rows = this.db.prepare(sql).all(
-        ...types.flatMap(type => [...params, type, ...filterParams, selection.limit + offset]),
+        ...types.flatMap(type => [...listedParams, type, ...filterParams, selection.limit + offset]),
         selection.limit,
         offset
       );
     } else {
-      const orderSql = [
-        ...order.flatMap(entry => (plain(entry.property) ? plainOrderTerms(entry) : orderTerms(entry))),
-        'id ASC'
-      ].join(', ');
-      const rowWhereSql = [...where, typesSql, ...rowConditions].join(' AND ');
+      // Without a stated ordering, listed entries keep the listed order: their position in the list
+      const inListedOrder = listed !== null && order.length === 0;
+      const orderSql = inListedOrder
+        ? `(SELECT CAST(key AS INTEGER) FROM json_each(?) WHERE value = ${table}.id)`
+        : [
+          ...order.flatMap(entry => (plain(entry.property) ? plainOrderTerms(entry) : orderTerms(entry))),
+          'id ASC'
+        ].join(', ');
+      const rowWhereSql = [...listedWhere, typesSql, ...rowConditions].join(' AND ');
       rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${rowWhereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
-        .all(...params, ...types, ...filterParams, selection.limit === undefined ? -1 : selection.limit, offset);
+        .all(...listedParams, ...types, ...filterParams, ...(inListedOrder ? [listed] : []), selection.limit === undefined ? -1 : selection.limit, offset);
     }
     return { total, entries: rows.map(row => JSON.parse(row.doc)) };
   }
