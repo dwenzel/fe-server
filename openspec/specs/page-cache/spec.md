@@ -1,0 +1,85 @@
+# page-cache Specification
+
+## Purpose
+
+The page cache keeps rendered page responses between requests, so that a page is rendered once and then served from memory until a content write, a template set activation, its lifetime or the end of the day makes it outdated. It never serves content that differs from what rendering would deliver.
+
+## Requirements
+
+### Requirement: Rendered pages are kept between requests
+When the page cache is on, the system SHALL keep the response to a GET request for a page path, in the format it was delivered in, and SHALL answer later GET and HEAD requests for the same path and format from it until the entry is cleared or expires. The delivered content SHALL be the same as without the cache.
+
+#### Scenario: Second request
+- **GIVEN** the page cache is on and a page at `/about` has not been requested since the last write
+- **WHEN** a visitor requests `/about` twice
+- **THEN** both responses are equal, the first carries the header `X-Cache: MISS` and the second `X-Cache: HIT`
+
+#### Scenario: Formats are kept apart
+- **WHEN** a client requests `/about` as HTML and then as JSON
+- **THEN** each receives its own format, and neither is served from the entry of the other
+
+### Requirement: What is not kept
+The system SHALL NOT store or serve from the cache: requests with a query string, requests other than GET and HEAD, responses with a status other than 200, and requests to the API and to static files.
+
+#### Scenario: Query string
+- **WHEN** a visitor requests `/search?q=energy`
+- **THEN** the page is rendered for the request and the response carries `X-Cache: MISS`
+
+#### Scenario: Unknown path
+- **WHEN** a visitor requests a path that matches no page, twice
+- **THEN** both responses are 404 and neither is served from the cache
+
+### Requirement: Writes clear the cache
+The system SHALL clear the whole page cache after every write that can change delivered content: creating, replacing or deleting a page, an independent item or a shared document, and activating a template set. A response rendered before such a write SHALL NOT be stored after it.
+
+#### Scenario: Changed page
+- **GIVEN** `/about` was delivered from the cache
+- **WHEN** a client replaces the page and a visitor requests `/about`
+- **THEN** the visitor receives the new content, with `X-Cache: MISS`
+
+#### Scenario: Change of another page
+- **GIVEN** `/news` lists the latest news pages and was delivered from the cache
+- **WHEN** a client creates a news page and a visitor requests `/news`
+- **THEN** the list contains the new page
+
+#### Scenario: Shared document
+- **GIVEN** pages were delivered from the cache
+- **WHEN** a client replaces the shared document `footer`
+- **THEN** the next request for any page renders it with the new footer
+
+#### Scenario: Write during rendering
+- **WHEN** a page is written while a request for another page is being rendered
+- **THEN** that response is delivered but not stored
+
+### Requirement: Entries expire
+Every entry SHALL expire after the configured lifetime, and at the latest at the next midnight in the time zone of the server, so content that depends on the day is rendered again on the new day.
+
+#### Scenario: Midnight
+- **GIVEN** a server in the time zone `Europe/Berlin` that stored `/events` at 23:50 local time with a lifetime of one day
+- **WHEN** a visitor requests `/events` at 00:05 local time
+- **THEN** the page is rendered again
+
+#### Scenario: Lifetime
+- **GIVEN** a lifetime of 60 seconds
+- **WHEN** a page stored at 10:00:00 is requested at 10:01:01 on the same day
+- **THEN** the page is rendered again
+
+### Requirement: Configuration
+The system SHALL read the page cache settings from the environment at start: the backend (`PAGE_CACHE`: `memory` or `off`, default `memory`), the lifetime in seconds (`PAGE_CACHE_LIFETIME`, default 86400) and, for the memory backend, the largest size in megabytes (`PAGE_CACHE_MAX_SIZE`, default 256). It SHALL refuse to start with an unknown backend or a value that is not a positive whole number, and name the setting.
+
+#### Scenario: Off
+- **GIVEN** `PAGE_CACHE=off`
+- **WHEN** a visitor requests a page twice
+- **THEN** both responses are rendered and carry `X-Cache: MISS`
+
+#### Scenario: Unknown backend
+- **WHEN** the server starts with `PAGE_CACHE=disk`
+- **THEN** it stops and names `PAGE_CACHE` and the backends it knows
+
+### Requirement: Size limit of the memory backend
+The memory backend SHALL keep the total size of its entries within the configured limit by dropping the entries used least recently first.
+
+#### Scenario: Full cache
+- **GIVEN** a memory backend whose entries fill its limit
+- **WHEN** a new page is stored
+- **THEN** the entries used least recently are dropped until the new one fits, and an entry larger than the limit is not stored
