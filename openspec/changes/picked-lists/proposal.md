@@ -8,7 +8,7 @@ Download lists show the size of each file in readable form, such as `1.23 MB`. T
 
 ## What Changes
 
-- **Picked entries:** a selection may list the ids of the items or pages to pick (`ids`). The entries come in the listed order, ids the server does not hold are left out, and `type` becomes optional when `ids` is given. A stated type, filters and `below` further restrict the listed entries; a stated ordering replaces the listed order; limit and offset apply. A selection of pages delivered in a page keeps the existing rules: the holding page is not picked, and only pages with its effective locale are.
+- **Picked entries:** a selection may list the ids of the items or pages to pick (`ids`). The entries come in the listed order, ids the server does not hold are left out, and `type` becomes optional when `ids` is given. A stated type, filters and `below` further restrict the listed entries; a stated ordering replaces the listed order; limit and offset apply. In a page, the holding page is still not picked. The locale rule does not apply to listed pages: the publisher lists the language version to show, following the site's fallback settings, for example a German page in an English list.
 - **`formatFileSize`:** a Handlebars helper that formats a number of bytes with a unit, in the effective locale of the page or a locale passed to it, for example `1,23 MB` for `de-DE` and `1.23 MB` for `en-US`.
 
 ## Capabilities

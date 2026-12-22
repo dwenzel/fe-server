@@ -16,12 +16,12 @@ It also needs a download list that shows file sizes. It sends the ids of the pic
 
 **Goals:**
 - A selection that names its entries by id, in the listed order, with the shape of other selections in the delivered content and in templates.
-- The existing rules for selections of pages in a page also hold for listed pages.
+- A listed page is never picked by a selection it holds; the language version of listed pages is the publisher's choice.
 - A locale-aware helper for file sizes.
 
 **Non-Goals:**
 - `ids` in the public query API. Applications that load lists use types and filters. This can be added later.
-- Resolving ids of pages in another language to their translations. The publisher sends the ids in the element's language.
+- Resolving ids of pages to their translations or fallbacks. The publisher sends the ids of the language versions to show.
 - Copies of picked content, or references kept up to date in another way.
 
 ## Decisions
@@ -44,11 +44,13 @@ A picked page may be removed or not yet published. As with a selection that matc
 
 ### Holding page and locale
 
-The rules of "Page selections delivered in a page" apply unchanged:
-- A page listed in a selection it holds is not picked.
-- Only pages with the holding page's effective locale are picked.
+- A page listed in a selection it holds is not picked, as for every selection of pages in a page.
+- The locale rule does not apply to listed pages. Which language version to list is the publisher's decision: it follows the fallback settings of the site language. A strict language leaves an untranslated page out. A language with fallbacks lists the page of the fallback language, for example a German page in an English list. Restricting listed pages to the holding page's locale would drop those pages and make every site behave as strict.
+- Dynamic selections keep the locale rule.
 
-This agrees with the publisher, which sends the ids of the translations in the element's language. An entry in another language is then an error in the data, and leaving it out keeps the page in one language.
+*Alternatives (decided by the user):*
+- The selection carries the accepted locales, and the server checks them. The publisher would send the fallback chain, and the server would repeat logic the CMS owns.
+- Keep the locale rule for listed pages. Sites with fallbacks would show fewer entries than the CMS.
 
 ### Repositories
 
