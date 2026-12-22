@@ -13,6 +13,16 @@
  * A property that every picked type declares as a plain value (string, number or boolean) is
  * compared directly, and an index on type and that property is created when a selection first uses
  * it. Any other property may hold lists and values of mixed kinds; it is evaluated per candidate.
+ *
+ * Derived data, kept current by triggers in the database, so that any writer keeps it correct:
+ * - pages.effective_locale: the page's own locale, or that of its nearest ancestor that has one
+ *   (NULL if none, also on a cycle of parents). A written page gets it by walking up; when it
+ *   changes, or the page is removed, the pages below that inherit it follow. Selections by locale
+ *   compare this column. Added and filled on open when missing.
+ * - selection_values: for each property in selection_properties, one row per plain value of a page
+ *   or independent item (per element of a list; none for objects). A property is listed, and its
+ *   values filled, when a selection first filters on it without a plain kind; filters then read
+ *   this table instead of each candidate's JSON.
  */
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -72,6 +82,109 @@ const SCHEMA = `
   ) STRICT;
 `;
 
+/** Pages below a page (NEW or OLD in a trigger) that have no locale of their own; ends on cycles. */
+const inheritingBelow = page => `
+  WITH RECURSIVE below(id) AS (
+    SELECT id FROM pages WHERE parent = ${page}.id AND locale IS NULL
+    UNION SELECT pages.id FROM pages JOIN below ON pages.parent = below.id WHERE pages.locale IS NULL
+  ) SELECT id FROM below`;
+
+/**
+ * The effective locale of a page: its own locale, or that of its nearest ancestor that has one;
+ * NULL if there is none, also on a cycle of parents. Walks up, which ends on cycles by UNION.
+ */
+const effectiveLocaleOf = page => `(
+  WITH RECURSIVE up(id, parent, locale) AS (
+    SELECT id, parent, locale FROM pages WHERE id = ${page}.id
+    UNION SELECT pages.id, pages.parent, pages.locale FROM pages JOIN up ON pages.id = up.parent WHERE up.locale IS NULL
+  ) SELECT locale FROM up WHERE locale IS NOT NULL)`;
+
+/**
+ * Triggers that keep the effective locale of pages current, for any writer of the database. A
+ * written page gets its effective locale; when it changes, the pages below that inherit it follow;
+ * when a page is removed, the pages below that inherited from it have none. The descendants are
+ * updated in one statement, so the result is the same with recursive triggers on or off.
+ */
+const EFFECTIVE_LOCALE_SCHEMA = `
+  CREATE INDEX IF NOT EXISTS pages_effective_locale ON pages (effective_locale, type);
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_insert_v1 AFTER INSERT ON pages BEGIN
+    UPDATE pages SET effective_locale = ${effectiveLocaleOf('NEW')} WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_update_v1 AFTER UPDATE OF doc, parent ON pages BEGIN
+    UPDATE pages SET effective_locale = ${effectiveLocaleOf('NEW')} WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_inherit_v1 AFTER UPDATE OF effective_locale ON pages
+  WHEN OLD.effective_locale IS NOT NEW.effective_locale BEGIN
+    UPDATE pages SET effective_locale = NEW.effective_locale
+    WHERE id IN (${inheritingBelow('NEW')}) AND effective_locale IS NOT NEW.effective_locale;
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_delete_v1 AFTER DELETE ON pages BEGIN
+    UPDATE pages SET effective_locale = NULL WHERE id IN (${inheritingBelow('OLD')}) AND effective_locale IS NOT NULL;
+  END;
+`;
+
+const KIND_OF_TABLE = { pages: 'page', items: 'item' };
+
+/** The values of a property in a document (NEW in a trigger, or a table row) as rows of selection_values. */
+const valueRows = (kind, document) => `
+  SELECT '${kind}', r.property, je.type, je.atom, ${document}.id
+  FROM selection_properties r, json_each(${document}.doc, r.path) je
+  WHERE r.kind = '${kind}' AND json_type(${document}.doc, r.path) <> 'object' AND je.atom IS NOT NULL`;
+
+/**
+ * The values of data properties that selections filter on without a plain kind, one row per value
+ * (per element of a list), for pages and independent items. The properties are listed in
+ * selection_properties when a selection first uses them; triggers keep the values current.
+ */
+const VALUES_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS selection_properties (
+    kind TEXT NOT NULL,
+    property TEXT NOT NULL,
+    path TEXT NOT NULL,
+    PRIMARY KEY (kind, property)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS selection_values (
+    kind TEXT NOT NULL,
+    property TEXT NOT NULL,
+    type TEXT NOT NULL,
+    value ANY NOT NULL,
+    id TEXT NOT NULL,
+    PRIMARY KEY (kind, property, value, type, id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS selection_values_id ON selection_values (kind, id);
+
+  CREATE TRIGGER IF NOT EXISTS pages_selection_values_insert_v1 AFTER INSERT ON pages BEGIN
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id) ${valueRows('page', 'NEW')};
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_selection_values_update_v1 AFTER UPDATE OF id, doc ON pages BEGIN
+    DELETE FROM selection_values WHERE kind = 'page' AND id = OLD.id;
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id) ${valueRows('page', 'NEW')};
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_selection_values_delete_v1 AFTER DELETE ON pages BEGIN
+    DELETE FROM selection_values WHERE kind = 'page' AND id = OLD.id;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS items_selection_values_insert_v1 AFTER INSERT ON items WHEN NEW.holder_kind IS NULL BEGIN
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id) ${valueRows('item', 'NEW')};
+  END;
+  CREATE TRIGGER IF NOT EXISTS items_selection_values_update_v1 AFTER UPDATE OF id, doc, holder_kind ON items BEGIN
+    DELETE FROM selection_values WHERE kind = 'item' AND id = OLD.id;
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id)
+      SELECT * FROM (${valueRows('item', 'NEW')}) WHERE NEW.holder_kind IS NULL;
+  END;
+  CREATE TRIGGER IF NOT EXISTS items_selection_values_delete_v1 AFTER DELETE ON items BEGIN
+    DELETE FROM selection_values WHERE kind = 'item' AND id = OLD.id;
+  END;
+`;
+
+/** Fills the effective locale of all pages, walking down from the pages that have a locale. */
+const FILL_EFFECTIVE_LOCALE = `
+  WITH RECURSIVE inherited(id, locale) AS (
+    SELECT id, locale FROM pages WHERE locale IS NOT NULL
+    UNION SELECT pages.id, inherited.locale FROM pages JOIN inherited ON pages.parent = inherited.id WHERE pages.locale IS NULL
+  ) UPDATE pages SET effective_locale = inherited.locale FROM inherited WHERE inherited.id = pages.id
+`;
+
 /** JSON path of a data property, e.g. date -> $.data."date", link.href -> $.data."link"."href" */
 export function dataPath(property) {
   return `$.data.${property.split('.').map(key => `"${key.replace(/["\\]/g, '\\$&')}"`).join('.')}`;
@@ -95,21 +208,30 @@ export class SqliteRepository extends ContentRepository {
       this.db.exec('PRAGMA synchronous = NORMAL');
     }
     this.db.exec(SCHEMA);
-    this.addLocaleColumn();
+    this.addLocaleColumns();
+    this.db.exec(VALUES_SCHEMA);
     this.statements = new Map();
     this.indexes = new Set();
+    this.valueProperties = new Set();
   }
 
   /**
-   * The locale of a page as a virtual generated column with an index, for selections by locale.
-   * Added on open when missing, so databases created before need no migration of their data.
+   * The locale of a page as a virtual generated column, and its effective locale as a stored column
+   * kept current by triggers. Added on open when missing; the effective locale is then filled once.
    */
-  addLocaleColumn() {
+  addLocaleColumns() {
     const columns = this.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
     if (!columns.includes('locale')) {
       this.db.exec("ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL");
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS pages_locale ON pages (locale) WHERE locale IS NOT NULL');
+    if (!columns.includes('effective_locale')) {
+      this.transaction(() => {
+        this.db.exec('ALTER TABLE pages ADD COLUMN effective_locale TEXT');
+        this.db.exec(FILL_EFFECTIVE_LOCALE);
+      });
+    }
+    this.db.exec(EFFECTIVE_LOCALE_SCHEMA);
   }
 
   /** A prepared statement, prepared once. */
@@ -279,24 +401,18 @@ export class SqliteRepository extends ContentRepository {
   /* Selections -------------------------------------------------------------------------------- */
 
   async selectItems(selection, types, plainKinds = {}) {
-    return this.select('items', selection, ['holder_kind IS NULL', `type IN (${types.map(() => '?').join(', ') || 'NULL'})`], types, plainKinds);
+    return this.select('items', selection, types, ['holder_kind IS NULL'], [], plainKinds);
   }
 
   async selectPages(selection, types, plainKinds = {}, { exclude, locale } = {}) {
-    const where = [`type IN (${types.map(() => '?').join(', ') || 'NULL'})`];
-    const params = [...types];
+    const where = [];
+    const params = [];
     if (exclude !== undefined) {
       where.push('id <> ?');
       params.push(exclude);
     }
     if (locale !== undefined) {
-      // The pages whose effective locale is the wanted one: those that have it, and below them
-      // the pages without a locale of their own
-      where.push(`id IN (
-        WITH RECURSIVE branch(id) AS (
-          SELECT id FROM pages WHERE locale = ?
-          UNION SELECT pages.id FROM pages JOIN branch ON pages.parent = branch.id WHERE pages.locale IS NULL
-        ) SELECT id FROM branch)`);
+      where.push('effective_locale = ?');
       params.push(locale);
     }
     if (selection.below !== undefined) {
@@ -307,38 +423,93 @@ export class SqliteRepository extends ContentRepository {
         ) SELECT id FROM below)`);
       params.push(selection.below);
     }
-    return this.select('pages', selection, where, params, plainKinds);
+    return this.select('pages', selection, types, where, params, plainKinds);
   }
 
   /**
-   * Counts and picks the rows of a table that satisfy a selection.
+   * Counts and picks the rows of a table of the given types that satisfy a selection and the given
+   * conditions.
+   *
+   * With a limit and an ordering by plain properties only, the rows are picked per type, each through
+   * the index of the ordering and limited to limit plus offset, and merged in SQL, so that values
+   * compare as before. Otherwise they are picked in one query.
    */
-  select(table, selection, where, params, plainKinds) {
-    const conditions = [...where];
-    const values = [...params];
+  select(table, selection, types, where, params, plainKinds) {
     const plain = property => Object.hasOwn(plainKinds, property) ? plainKinds[property] : null;
-    for (const { property } of [...(selection.filter || []), ...(selection.order || [])]) {
+    for (const { property } of selection.filter || []) {
       if (plain(property)) {
         this.ensureIndex(table, property);
       }
     }
+    // The conditions of the rows differ from those of the count only in how a value table is consulted
+    const conditions = [];
+    const rowConditions = [];
+    const filterParams = [];
     for (const filter of selection.filter || []) {
-      const condition = plain(filter.property) ? plainFilterCondition(filter, plain(filter.property)) : filterCondition(filter);
+      let condition;
+      if (plain(filter.property)) {
+        condition = plainFilterCondition(filter, plain(filter.property));
+      } else if (this.ensureValues(table, filter.property)) {
+        condition = valuesFilterCondition(table, filter);
+      } else {
+        condition = filterCondition(filter);
+      }
       conditions.push(condition.sql);
-      values.push(...condition.params);
+      rowConditions.push(condition.rowSql ?? condition.sql);
+      filterParams.push(...condition.params);
     }
-    const whereSql = conditions.join(' AND ');
-    const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`).get(...values).total;
+    const typesSql = `type IN (${types.map(() => '?').join(', ') || 'NULL'})`;
+    const whereSql = [...where, typesSql, ...conditions].join(' AND ');
+    const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`)
+      .get(...params, ...types, ...filterParams).total;
 
-    const orderSql = [
-      ...(selection.order || []).flatMap(order => (plain(order.property) ? plainOrderTerms(order) : orderTerms(order))),
-      'id ASC'
-    ].join(', ');
-    const limit = selection.limit === undefined ? -1 : selection.limit;
+    const order = selection.order || [];
     const offset = selection.offset || 0;
-    const rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
-      .all(...values, limit, offset);
+    const allPlain = order.length > 0 && order.every(entry => plain(entry.property));
+    let rows;
+    if (selection.limit !== undefined && allPlain && types.length > 0) {
+      this.ensureOrderIndex(table, order);
+      const keys = order.map((entry, index) => ({ ...entry, column: `k${index}` }));
+      const inner = [...order.flatMap(plainOrderTerms), 'id ASC'].join(', ');
+      const outer = [...keys.flatMap(key => keyOrderTerms(key)), 'id ASC'].join(', ');
+      const columns = ['doc', 'id', ...keys.map(key => `${valueExpression(key.property)} AS ${key.column}`)].join(', ');
+      const rowWhere = [...where, 'type = ?', ...rowConditions].join(' AND ');
+      const perType = `SELECT * FROM (SELECT ${columns} FROM ${table} WHERE ${rowWhere} ORDER BY ${inner} LIMIT ?)`;
+      const sql = `SELECT doc FROM (${types.map(() => perType).join(' UNION ALL ')}) ORDER BY ${outer} LIMIT ? OFFSET ?`;
+      rows = this.db.prepare(sql).all(
+        ...types.flatMap(type => [...params, type, ...filterParams, selection.limit + offset]),
+        selection.limit,
+        offset
+      );
+    } else {
+      const orderSql = [
+        ...order.flatMap(entry => (plain(entry.property) ? plainOrderTerms(entry) : orderTerms(entry))),
+        'id ASC'
+      ].join(', ');
+      const rowWhereSql = [...where, typesSql, ...rowConditions].join(' AND ');
+      rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${rowWhereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
+        .all(...params, ...types, ...filterParams, selection.limit === undefined ? -1 : selection.limit, offset);
+    }
     return { total, entries: rows.map(row => JSON.parse(row.doc)) };
+  }
+
+  /**
+   * Creates the index for an ordering by plain properties: type, the order terms, id. Once; a
+   * selection that cannot create it runs without it and tries again next time.
+   */
+  ensureOrderIndex(table, order) {
+    const key = JSON.stringify(order.map(({ property, direction }) => [property, direction === 'desc' ? 'desc' : 'asc']));
+    const name = `${table}_order_${createHash('sha1').update(key).digest('hex').slice(0, 12)}`;
+    if (this.indexes.has(name)) {
+      return;
+    }
+    const partial = table === 'items' ? ' WHERE holder_kind IS NULL' : '';
+    try {
+      this.db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${table} (type, ${order.flatMap(plainOrderTerms).join(', ')}, id)${partial}`);
+      this.indexes.add(name);
+    } catch {
+      // the selection is answered without the index
+    }
   }
 
   /**
@@ -356,6 +527,38 @@ export class SqliteRepository extends ContentRepository {
       this.indexes.add(name);
     } catch {
       // the selection is answered without the index
+    }
+  }
+
+  /**
+   * Lists a property without a plain kind in selection_properties and fills its values, once. A
+   * selection that cannot do so, for instance while another connection writes, is answered without
+   * the values and tries again next time.
+   * @returns {boolean} whether the values of the property can be used
+   */
+  ensureValues(table, property) {
+    const kind = KIND_OF_TABLE[table];
+    const key = `${kind} ${property}`;
+    if (this.valueProperties.has(key)) {
+      return true;
+    }
+    try {
+      this.transaction(() => {
+        if (this.statement('SELECT 1 FROM selection_properties WHERE kind = ? AND property = ?').get(kind, property)) {
+          return;
+        }
+        this.statement('INSERT INTO selection_properties (kind, property, path) VALUES (?, ?, ?)').run(kind, property, dataPath(property));
+        const independent = table === 'items' ? 'AND t.holder_kind IS NULL' : '';
+        this.statement(`
+          INSERT OR IGNORE INTO selection_values (kind, property, type, value, id)
+          SELECT ?, ?, je.type, je.atom, t.id FROM ${table} t, json_each(t.doc, ?) je
+          WHERE json_type(t.doc, ?) <> 'object' AND je.atom IS NOT NULL ${independent}
+        `).run(kind, property, dataPath(property), dataPath(property));
+      });
+      this.valueProperties.add(key);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -549,6 +752,45 @@ function filterCondition(filter) {
   };
 }
 
+/**
+ * A filter on a property listed in selection_values: as a set of ids for the count, and as a check per
+ * row for the limited rows, which reads only the rows scanned. Both take the same parameters.
+ */
+function valuesFilterCondition(table, filter) {
+  const element = valueCondition(filter, 'v.type', 'v.value');
+  // For a value or a set, the stored values that can match, so that they are looked up by key
+  const expected = filter.equals !== undefined ? [filter.equals] : filter.in;
+  const candidates = expected === undefined ? [] : [...new Set(expected.flatMap(storedCandidates))];
+  const lookup = expected === undefined ? '' : `v.value IN (${candidates.map(() => '?').join(', ') || 'NULL'}) AND `;
+  const match = `v.kind = ? AND v.property = ? AND ${lookup}${element.sql}`;
+  return {
+    sql: `id IN (SELECT v.id FROM selection_values v WHERE ${match})`,
+    rowSql: `EXISTS (SELECT 1 FROM selection_values v WHERE v.id = ${table}.id AND ${match})`,
+    params: [KIND_OF_TABLE[table], filter.property, ...candidates, ...element.params]
+  };
+}
+
+/**
+ * The stored values (as json_each gives them: booleans as 1 and 0) that a value from a query can
+ * equal, as in valueCondition: text also as a number or a boolean.
+ */
+function storedCandidates(expected) {
+  if (typeof expected === 'boolean') {
+    return [expected ? 1 : 0];
+  }
+  if (typeof expected !== 'string') {
+    return typeof expected === 'number' ? [expected] : [];
+  }
+  const candidates = [expected];
+  if (expected.trim() !== '' && !Number.isNaN(Number(expected))) {
+    candidates.push(Number(expected));
+  }
+  if (expected === 'true' || expected === 'false') {
+    candidates.push(expected === 'true' ? 1 : 0);
+  }
+  return candidates;
+}
+
 /** The value of a data property, written as in the index on it, so that SQLite can use the index. */
 function valueExpression(property) {
   return `json_extract(doc, '${dataPath(property).replace(/'/g, "''")}')`;
@@ -607,7 +849,17 @@ function plainFilterCondition(filter, kind) {
 
 /** Order by a property that holds a plain value of a known kind: missing values last in both directions. */
 function plainOrderTerms({ property, direction }) {
-  return [`${valueExpression(property)} ${direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`];
+  return orderOf(valueExpression(property), direction);
+}
+
+/** Order by a column holding the value of a plain property, as plainOrderTerms. */
+function keyOrderTerms({ column, direction }) {
+  return orderOf(column, direction);
+}
+
+/** Missing values last, written so that an index on the same terms gives this order in both directions. */
+function orderOf(value, direction) {
+  return [`(${value} IS NULL) ASC`, `${value} ${direction === 'desc' ? 'DESC' : 'ASC'}`];
 }
 
 /**

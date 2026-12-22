@@ -26,6 +26,13 @@ describeRepository(
   repository => repository.close()
 );
 
+// The effective locale is kept by triggers that must give the same result with recursive triggers on
+describeRepository('SqliteRepository with recursive triggers', () => {
+  const repository = new SqliteRepository();
+  repository.db.exec('PRAGMA recursive_triggers = ON');
+  return repository;
+}, repository => repository.close());
+
 describe('SqliteRepository', () => {
   test('keeps the content when the database file is opened again', async () => {
     const location = fileLocation();
@@ -65,6 +72,56 @@ describe('SqliteRepository', () => {
     const again = new SqliteRepository({ location });
     expect((await again.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale: 'en-US' })).total).toBe(0);
     again.close();
+  });
+
+  test('fills the effective locale of a database created without it, and keeps it current afterwards', async () => {
+    const location = fileLocation();
+    const old = new DatabaseSync(location);
+    old.exec(`CREATE TABLE pages (id TEXT PRIMARY KEY, parent TEXT, slug TEXT, is_root INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL, doc TEXT NOT NULL) STRICT;
+      ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL`);
+    const insert = old.prepare('INSERT INTO pages (id, parent, slug, is_root, type, doc) VALUES (?, ?, ?, ?, ?, ?)');
+    const pages = [
+      { id: 'root', isRoot: true, slug: '' },
+      { id: 'de', parent: 'root', slug: 'de', locale: 'de-DE' },
+      { id: 'en', parent: 'root', slug: 'en', locale: 'en-US' },
+      { id: 'd1', parent: 'de', slug: 'd1', type: 'article' },
+      { id: 'd2', parent: 'd1', slug: 'd2', type: 'article' },
+      { id: 'e1', parent: 'en', slug: 'e1', type: 'article' },
+      { id: 'own', parent: 'de', slug: 'own', type: 'article', locale: 'en-GB' },
+      { id: 'orphan', parent: 'missing', slug: 'orphan', type: 'article' }
+    ];
+    for (const page of pages) {
+      insert.run(page.id, page.parent ?? null, page.slug, page.isRoot ? 1 : 0, page.type ?? 'default', JSON.stringify(page));
+    }
+    old.close();
+    const articles = async (repository, locale) =>
+      (await repository.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale })).entries.map(page => page.id).sort();
+
+    const repository = new SqliteRepository({ location });
+    const stored = Object.fromEntries(repository.db.prepare('SELECT id, effective_locale FROM pages').all().map(row => [row.id, row.effective_locale]));
+    expect(stored).toEqual({ root: null, de: 'de-DE', en: 'en-US', d1: 'de-DE', d2: 'de-DE', e1: 'en-US', own: 'en-GB', orphan: null });
+    expect(await articles(repository, 'de-DE')).toEqual(['d1', 'd2']);
+    await repository.replacePage({ ...pages[3], parent: 'en' }, null);
+    expect(await articles(repository, 'en-US')).toEqual(['d1', 'd2', 'e1']);
+    repository.close();
+
+    // Opened again, nothing is added twice and the content is kept
+    const again = new SqliteRepository({ location });
+    expect(await articles(again, 'en-US')).toEqual(['d1', 'd2', 'e1']);
+    expect(again.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'pages_effective_locale_%'").get().n).toBe(4);
+    again.close();
+  });
+
+  test('keeps the effective locale current for a writer that does not know about it', async () => {
+    const repository = new SqliteRepository();
+    const db = repository.db;
+    const insert = db.prepare('INSERT INTO pages (id, parent, type, doc) VALUES (?, ?, ?, ?)');
+    insert.run('de', null, 'default', JSON.stringify({ id: 'de', locale: 'de-DE' }));
+    insert.run('a1', 'de', 'article', JSON.stringify({ id: 'a1', parent: 'de', type: 'article' }));
+    db.prepare("UPDATE pages SET doc = json_set(doc, '$.locale', 'de-AT') WHERE id = 'de'").run();
+
+    expect((await repository.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale: 'de-AT' })).total).toBe(1);
+    repository.close();
   });
 
   test('leaves the stored content unchanged when a write fails', async () => {
@@ -136,12 +193,137 @@ describe('SqliteRepository', () => {
     repository.close();
   });
 
+  test('picks the rows of several types each through the index of the ordering, sorting only the merged rows', async () => {
+    const repository = new SqliteRepository();
+    const captured = [];
+    const prepare = repository.db.prepare.bind(repository.db);
+    repository.db.prepare = sql => {
+      if (sql.includes('UNION ALL')) {
+        captured.push(sql);
+      }
+      return prepare(sql);
+    };
+    for (const direction of ['asc', 'desc']) {
+      captured.length = 0;
+      const selection = { pick: 'pages', type: ['article', 'event'], filter: [{ property: 'categories', equals: 'a' }], order: [{ property: 'date', direction }], limit: 6 };
+      await repository.selectPages(selection, ['article', 'event'], { date: 'string' }, { locale: 'de-DE' });
+      expect(captured).toHaveLength(1);
+
+      const perType = ['de-DE', 'page', 'categories', 'a', 6];
+      const plan = prepare(`EXPLAIN QUERY PLAN ${captured[0]}`).all(perType[0], 'article', ...perType.slice(1), perType[0], 'event', ...perType.slice(1), 6, 0);
+      const details = plan.map(row => row.detail);
+      expect({ direction, searches: details.filter(detail => /SEARCH pages USING INDEX pages_order_/.test(detail)).length })
+        .toEqual({ direction, searches: 2 });
+      expect(plan.filter(row => row.detail.includes('TEMP B-TREE')).map(row => row.parent)).toEqual([0]);
+    }
+    expect(repository.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'index' AND name LIKE 'pages_order_%'").get().n).toBe(2);
+    repository.close();
+  });
+
   test('creates no index for a property without a plain kind', async () => {
     const repository = new SqliteRepository();
     await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'tags' }] }, ['news']);
 
     expect(repository.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name LIKE 'items_by_%'").get().n).toBe(0);
     repository.close();
+  });
+
+  describe('value table', () => {
+    const valuesOf = (repository, kind) => repository.db
+      .prepare('SELECT property, type, value, id FROM selection_values WHERE kind = ? ORDER BY id, property, type, value').all(kind)
+      .map(row => ({ ...row }));
+    const filter = (property, value) => ({ pick: 'items', type: 'news', filter: [{ property, equals: value }] });
+
+    test('lists a property and fills its values on the first selection that filters on it, then follows writes', async () => {
+      const repository = new SqliteRepository();
+      const write = data => repository.replaceIndependentItem({ item: { id: 'i1', type: 'news', data }, slots: {}, embedded: [] });
+      await write({ tags: ['a', 2, true, null, { x: 1 }, ['n']] });
+      expect(valuesOf(repository, 'item')).toEqual([]);
+
+      expect((await repository.selectItems(filter('tags', 'a'), ['news'])).total).toBe(1);
+      expect(repository.db.prepare('SELECT kind, property, path FROM selection_properties').all().map(row => ({ ...row })))
+        .toEqual([{ kind: 'item', property: 'tags', path: '$.data."tags"' }]);
+      expect(valuesOf(repository, 'item')).toEqual([
+        { property: 'tags', type: 'integer', value: 2, id: 'i1' },
+        { property: 'tags', type: 'text', value: 'a', id: 'i1' },
+        { property: 'tags', type: 'true', value: 1, id: 'i1' }
+      ]);
+
+      await write({ tags: 'b' });
+      expect(valuesOf(repository, 'item')).toEqual([{ property: 'tags', type: 'text', value: 'b', id: 'i1' }]);
+      await write({ tags: { b: 'b' } });
+      expect(valuesOf(repository, 'item')).toEqual([]);
+      await write({ tags: ['c'] });
+      await repository.removeIndependentItem('i1');
+      expect(valuesOf(repository, 'item')).toEqual([]);
+      repository.close();
+    });
+
+    test('keeps values of independent items only, and of pages apart', async () => {
+      const repository = new SqliteRepository();
+      await repository.selectItems(filter('tags', 'a'), ['news']);
+      await repository.selectPages({ pick: 'pages', type: 'article', filter: [{ property: 'tags', equals: 'a' }] }, ['article']);
+      const embedded = { id: 'e1', type: 'news', data: { tags: ['a'] } };
+      await repository.replacePage({ id: 'p1', type: 'article', data: { tags: ['p'] } }, { slots: { main: [{ item: 'e1' }] }, embedded: [{ item: embedded, slots: {}, holder: { kind: 'page', id: 'p1' } }] });
+      await repository.replaceIndependentItem({ item: { id: 'i1', type: 'news', data: { tags: ['i'] } }, slots: {}, embedded: [] });
+
+      expect(valuesOf(repository, 'item')).toEqual([{ property: 'tags', type: 'text', value: 'i', id: 'i1' }]);
+      expect(valuesOf(repository, 'page')).toEqual([{ property: 'tags', type: 'text', value: 'p', id: 'p1' }]);
+
+      await repository.removePage('p1');
+      expect(valuesOf(repository, 'page')).toEqual([]);
+      repository.close();
+    });
+
+    test('keeps the values current for a writer that does not know about them', async () => {
+      const repository = new SqliteRepository();
+      await repository.selectItems(filter('tags', 'a'), ['news']);
+      repository.db.prepare("INSERT INTO items (id, type, doc) VALUES ('i1', 'news', ?)").run(JSON.stringify({ id: 'i1', type: 'news', data: { tags: ['a'] } }));
+
+      expect((await repository.selectItems(filter('tags', 'a'), ['news'])).total).toBe(1);
+      repository.db.prepare("UPDATE items SET doc = json_set(doc, '$.data.tags', json('[\"b\"]')) WHERE id = 'i1'").run();
+      expect((await repository.selectItems(filter('tags', 'a'), ['news'])).total).toBe(0);
+      expect((await repository.selectItems(filter('tags', 'b'), ['news'])).total).toBe(1);
+      repository.close();
+    });
+
+    test('answers without the values while another connection writes, and lists the property next time', async () => {
+      const location = fileLocation();
+      const writer = new SqliteRepository({ location });
+      const reader = new SqliteRepository({ location });
+      await writer.replaceIndependentItem({ item: { id: 'i1', type: 'news', data: { tags: ['a'] } }, slots: {}, embedded: [] });
+
+      writer.db.exec('BEGIN IMMEDIATE');
+      expect((await reader.selectItems(filter('tags', 'a'), ['news'])).total).toBe(1);
+      expect(reader.db.prepare('SELECT count(*) AS n FROM selection_properties').get().n).toBe(0);
+      writer.db.exec('COMMIT');
+
+      expect((await reader.selectItems(filter('tags', 'a'), ['news'])).total).toBe(1);
+      expect(reader.db.prepare('SELECT count(*) AS n FROM selection_properties').get().n).toBe(1);
+
+      // The other connection keeps the values of the listed property current
+      await writer.replaceIndependentItem({ item: { id: 'i2', type: 'news', data: { tags: ['a'] } }, slots: {}, embedded: [] });
+      expect((await reader.selectItems(filter('tags', 'a'), ['news'])).total).toBe(2);
+      writer.close();
+      reader.close();
+    });
+
+    test('answers the rows from the values, without reading each candidate', async () => {
+      const repository = new SqliteRepository();
+      const prepared = [];
+      const prepare = repository.db.prepare.bind(repository.db);
+      repository.db.prepare = sql => {
+        prepared.push(sql);
+        return prepare(sql);
+      };
+      await repository.selectItems(filter('tags', 'a'), ['news']);
+      const selects = prepared.filter(sql => sql.includes('FROM items WHERE'));
+
+      expect(selects).toHaveLength(2);
+      expect(selects.join('\n')).toContain('selection_values');
+      expect(selects.join('\n')).not.toContain('json_each');
+      repository.close();
+    });
   });
 
   test('can be closed more than once', () => {

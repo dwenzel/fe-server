@@ -453,6 +453,265 @@ export function describeRepository(name, create, destroy = async () => {}) {
       });
     });
 
+    describe('selections after later writes', () => {
+      const ids = result => result.entries.map(entry => entry.id);
+      const put = async (...pages) => {
+        for (const page of pages) {
+          await repository.replacePage(page, null);
+        }
+      };
+      const articles = async (locale, extra = {}) =>
+        ids(await repository.selectPages({ pick: 'pages', type: 'article', ...extra }, ['article'], {}, { locale })).sort();
+      const sorted = (...pages) => pages.map(page => page.id).sort();
+
+      describe('effective locale', () => {
+        let root, de, en, section, one, two;
+
+        beforeEach(async () => {
+          root = { id: uuidv4(), isRoot: true, slug: '' };
+          de = { id: uuidv4(), parent: root.id, slug: 'de', locale: 'de-DE' };
+          en = { id: uuidv4(), parent: root.id, slug: 'en', locale: 'en-US' };
+          section = { id: uuidv4(), parent: de.id, slug: 'section' };
+          one = { id: uuidv4(), parent: section.id, slug: 'one', type: 'article' };
+          two = { id: uuidv4(), parent: one.id, slug: 'two', type: 'article' };
+          await put(root, de, en, section, one, two);
+        });
+
+        test('follows a page and its subtree moved to another branch', async () => {
+          await put({ ...section, parent: en.id });
+
+          expect(await articles('en-US')).toEqual(sorted(one, two));
+          expect(await articles('de-DE')).toEqual([]);
+
+          await put({ ...one, parent: de.id });
+
+          expect(await articles('de-DE')).toEqual(sorted(one, two));
+          expect(await articles('en-US')).toEqual([]);
+        });
+
+        test('follows the locale of an ancestor being set, changed and removed', async () => {
+          await put({ ...de, locale: 'de-AT' });
+          expect(await articles('de-AT')).toEqual(sorted(one, two));
+          expect(await articles('de-DE')).toEqual([]);
+
+          await put({ ...section, locale: 'fr-FR' });
+          expect(await articles('fr-FR')).toEqual(sorted(one, two));
+          expect(await articles('de-AT')).toEqual([]);
+
+          await put(section);
+          expect(await articles('de-AT')).toEqual(sorted(one, two));
+
+          const { locale, ...withoutLocale } = de;
+          expect(locale).toBe('de-DE');
+          await put(withoutLocale);
+          expect(await articles('de-AT')).toEqual([]);
+          expect(await articles('de-DE')).toEqual([]);
+
+          await put({ ...root, locale: 'it-IT' });
+          expect(await articles('it-IT')).toEqual(sorted(one, two));
+        });
+
+        test('keeps a page with its own locale when an ancestor changes', async () => {
+          const own = { id: uuidv4(), parent: section.id, slug: 'own', type: 'article', locale: 'en-GB' };
+          const below = { id: uuidv4(), parent: own.id, slug: 'below', type: 'article' };
+          await put(own, below);
+
+          await put({ ...de, locale: 'de-AT' });
+
+          expect(await articles('en-GB')).toEqual(sorted(own, below));
+          expect(await articles('de-AT')).toEqual(sorted(one, two));
+        });
+
+        test('gives a page stored before its parent the parent\'s locale once the parent is stored', async () => {
+          const later = { id: uuidv4(), parent: en.id, slug: 'later' };
+          const early = { id: uuidv4(), parent: later.id, slug: 'early', type: 'article' };
+          const earlier = { id: uuidv4(), parent: early.id, slug: 'earlier', type: 'article' };
+          await put(earlier, early);
+          expect(await articles('en-US')).toEqual([]);
+
+          await put(later);
+
+          expect(await articles('en-US')).toEqual(sorted(early, earlier));
+        });
+
+        test('drops the inherited locale when an ancestor is removed, and restores it when stored again', async () => {
+          expect(await repository.removePage(section.id)).toBe(true);
+          expect(await articles('de-DE')).toEqual([]);
+
+          await put(section);
+          expect(await articles('de-DE')).toEqual(sorted(one, two));
+        });
+
+        test('ends on a cycle of parents', async () => {
+          const a = { id: uuidv4(), slug: 'a', type: 'article' };
+          const b = { id: uuidv4(), parent: a.id, slug: 'b', type: 'article' };
+          await put(b, { ...a, parent: b.id });
+          expect(await articles('de-DE')).toEqual(sorted(one, two));
+
+          await put({ ...a, parent: b.id, locale: 'nl-NL' });
+          expect(await articles('nl-NL')).toEqual(sorted(a, b));
+
+          await put({ ...a, parent: b.id });
+          expect(await articles('nl-NL')).toEqual([]);
+        });
+
+        test('counts and limits after the change', async () => {
+          await put({ ...section, parent: en.id });
+
+          const result = await repository.selectPages({ pick: 'pages', type: 'article', limit: 1 }, ['article'], {}, { locale: 'en-US', exclude: one.id });
+
+          expect({ total: result.total, ids: ids(result) }).toEqual({ total: 1, ids: [two.id] });
+        });
+      });
+
+      describe('filters on list properties', () => {
+        const news = async (data, type = 'news') => {
+          const record = item(type, data);
+          await repository.replaceIndependentItem({ item: record, slots: {}, embedded: [] });
+          return record;
+        };
+        const select = async (filter, types = ['news']) =>
+          ids(await repository.selectItems({ pick: 'items', type: types[0], filter }, types)).sort();
+
+        test('follows an entry whose values change, and a removed entry', async () => {
+          const a = await news({ categories: ['sport', 'local'] });
+          const b = await news({ categories: ['culture'] });
+          expect(await select([{ property: 'categories', equals: 'sport' }])).toEqual([a.id]);
+
+          await repository.replaceIndependentItem({ item: { ...a, data: { categories: ['culture'] } }, slots: {}, embedded: [] });
+          expect(await select([{ property: 'categories', equals: 'sport' }])).toEqual([]);
+          expect(await select([{ property: 'categories', equals: 'culture' }])).toEqual([a.id, b.id].sort());
+
+          await repository.replaceIndependentItem({ item: { ...a, data: {} }, slots: {}, embedded: [] });
+          expect(await select([{ property: 'categories', in: ['culture', 'sport'] }])).toEqual([b.id]);
+
+          expect((await repository.removeIndependentItem(b.id)).removed).toBe(true);
+          expect(await select([{ property: 'categories', equals: 'culture' }])).toEqual([]);
+
+          const c = await news({ categories: ['culture'] });
+          expect(await select([{ property: 'categories', equals: 'culture' }])).toEqual([c.id]);
+        });
+
+        test('does not pick an embedded item with matching values', async () => {
+          const independent = await news({ categories: ['sport'] });
+          const page = { id: uuidv4() };
+          const embedded = item('news', { categories: ['sport'] });
+          await repository.replacePage(page, plan({ main: [{ item: embedded.id }] }, [{ item: embedded, slots: {}, holder: { kind: 'page', id: page.id } }]));
+          const holder = await news({ categories: ['other'] });
+          const inner = item('news', { categories: ['sport'] });
+          await repository.replaceIndependentItem({ item: holder, slots: { main: [{ item: inner.id }] }, embedded: [{ item: inner, slots: {}, holder: { kind: 'item', id: holder.id } }] });
+
+          const result = await repository.selectItems({ pick: 'items', type: 'news', filter: [{ property: 'categories', equals: 'sport' }] }, ['news']);
+
+          expect({ total: result.total, ids: ids(result) }).toEqual({ total: 1, ids: [independent.id] });
+        });
+
+        test('matches values of mixed kinds and never an object', async () => {
+          const mixed = await news({ tags: [1, 'x', true, { x: 'y' }, null] });
+          const object = await news({ tags: { x: 'x' } });
+          const scalar = await news({ tags: 'x' });
+          const nested = await news({ meta: { tags: ['deep'] } });
+
+          expect(await select([{ property: 'tags', equals: 'x' }])).toEqual([mixed.id, scalar.id].sort());
+          expect(await select([{ property: 'tags', equals: '1' }])).toEqual([mixed.id]);
+          expect(await select([{ property: 'tags', equals: 'true' }])).toEqual([mixed.id]);
+          expect(await select([{ property: 'tags', from: 0, to: 2 }])).toEqual([mixed.id]);
+          expect(await select([{ property: 'tags', from: 'w', to: 'y' }])).toEqual([mixed.id, scalar.id].sort());
+          expect(await select([{ property: 'tags', equals: 'y' }])).toEqual([]);
+          expect(await select([{ property: 'meta.tags', equals: 'deep' }])).toEqual([nested.id]);
+          expect(object.id).toBeDefined();
+        });
+
+        test('keeps the values of pages and items apart, and follows page writes', async () => {
+          const entry = await news({ categories: ['sport'] });
+          const root = { id: uuidv4(), isRoot: true, slug: '' };
+          const page = { id: uuidv4(), parent: root.id, slug: 'p', type: 'article', data: { categories: ['culture'] } };
+          await put(root, page);
+          const pages = async value => ids(await repository.selectPages({ pick: 'pages', type: 'article', filter: [{ property: 'categories', equals: value }] }, ['article']));
+
+          expect(await pages('culture')).toEqual([page.id]);
+          expect(await pages('sport')).toEqual([]);
+          expect(await select([{ property: 'categories', equals: 'culture' }])).toEqual([]);
+          expect(await select([{ property: 'categories', equals: 'sport' }])).toEqual([entry.id]);
+
+          await put({ ...page, data: { categories: ['sport'] } });
+          expect(await pages('sport')).toEqual([page.id]);
+          expect(await pages('culture')).toEqual([]);
+
+          await repository.removePage(page.id);
+          expect(await pages('sport')).toEqual([]);
+        });
+      });
+
+      describe('orderings over several types', () => {
+        const TYPES = ['article', 'event', 'report'];
+        const DATES = ['2026-03-01', '2026-01-15', undefined, '2026-03-01', '2025-12-31', '2026-07-04', undefined, '2026-01-15', '2026-02-02'];
+
+        /** The expected order: missing values last in both directions, then the value, then the id. */
+        const reference = (entries, direction) => [...entries].sort((a, b) => {
+          const x = a.data.date;
+          const y = b.data.date;
+          if ((x === undefined) !== (y === undefined)) {
+            return x === undefined ? 1 : -1;
+          }
+          if (x !== y) {
+            return (x < y ? -1 : 1) * (direction === 'desc' ? -1 : 1);
+          }
+          return a.id < b.id ? -1 : 1;
+        }).map(entry => entry.id);
+
+        const check = async (select, entries) => {
+          for (const direction of ['asc', 'desc']) {
+            const expected = reference(entries, direction);
+            for (const [limit, offset] of [[undefined, undefined], [1, 0], [3, 0], [4, 2], [2, 7], [5, 20], [0, 0]]) {
+              for (const kinds of [{}, { date: 'string' }]) {
+                const result = await select({ order: [{ property: 'date', direction }], limit, offset }, kinds);
+                const start = offset || 0;
+                const want = expected.slice(start, limit === undefined ? undefined : start + limit);
+                expect({ direction, limit, offset, kinds, total: result.total, ids: ids(result) })
+                  .toEqual({ direction, limit, offset, kinds, total: entries.length, ids: want });
+              }
+            }
+          }
+        };
+
+        test('orders items of several types, with limit and offset', async () => {
+          const entries = [];
+          for (const [index, date] of DATES.entries()) {
+            const record = item(TYPES[index % TYPES.length], date === undefined ? {} : { date });
+            await repository.replaceIndependentItem({ item: record, slots: {}, embedded: [] });
+            entries.push(record);
+          }
+
+          await check((selection, kinds) => repository.selectItems({ pick: 'items', type: TYPES, ...selection }, TYPES, kinds), entries);
+        });
+
+        test('orders pages of several types, with holder, locale and a list filter', async () => {
+          const root = { id: uuidv4(), isRoot: true, slug: '' };
+          const de = { id: uuidv4(), parent: root.id, slug: 'de', locale: 'de-DE' };
+          const en = { id: uuidv4(), parent: root.id, slug: 'en', locale: 'en-US' };
+          await put(root, de, en);
+          const entries = [];
+          for (const [index, date] of [...DATES, ...DATES].entries()) {
+            const german = index < DATES.length;
+            const page = {
+              id: uuidv4(), parent: german ? de.id : en.id, slug: `p${index}`, type: TYPES[index % TYPES.length],
+              data: { ...(date === undefined ? {} : { date }), categories: index % 4 === 0 ? ['other'] : ['news', 'other'] }
+            };
+            await put(page);
+            entries.push(page);
+          }
+          const holder = entries[3];
+          const expected = entries.filter((page, index) => index < DATES.length && page !== holder && page.data.categories.includes('news'));
+
+          await check((selection, kinds) => repository.selectPages(
+            { pick: 'pages', type: TYPES, filter: [{ property: 'categories', in: ['news', 'sport'] }], ...selection },
+            TYPES, kinds, { exclude: holder.id, locale: 'de-DE' }
+          ), expected);
+        });
+      });
+    });
+
     test('clear removes all content', async () => {
       const page = { id: uuidv4() };
       const embedded = item('text');

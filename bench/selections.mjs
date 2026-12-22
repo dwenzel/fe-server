@@ -9,7 +9,7 @@
 //   plain     no holding page: neither exclusion nor locale (an item delivered by id)
 //   holder    delivered in a page: the page left out and the locale kept
 //   branch    holder, limited to a section below the language branch
-// and the total the holder selection counts. The SQLite files are written to data/bench/ and
+// the total the holder selection counts, and the time in ms to write the site, one page at a time. The SQLite files are written to data/bench/ and
 // removed afterwards.
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -65,16 +65,18 @@ async function measure(runs, work) {
 const ms = value => value.toFixed(2);
 const sizes = process.argv.slice(2).map(Number);
 fs.mkdirSync('data/bench', { recursive: true });
-console.log('pages     plain   holder   branch   total');
+console.log('pages     plain   holder   branch   total    write');
 for (const count of sizes.length ? sizes : [1000, 5000, 20000]) {
   const file = `data/bench/selections-${count}.sqlite`;
   const remove = () => ['', '-wal', '-shm'].forEach(suffix => fs.rmSync(file + suffix, { force: true }));
   remove();
   const repository = new SqliteRepository({ location: file });
   const pages = site(count);
+  const writeStart = process.hrtime.bigint();
   for (const page of pages) {
     await repository.replacePage(page, null);
   }
+  const write = Number(process.hrtime.bigint() - writeStart) / 1e6;
   // The holding page: an article deep in the German branch; the section: a page on its first level
   const holder = pages.find(page => page.type === 'article' && page.slug === `p${Math.floor(count / 2) - (Math.floor(count / 2) % 3)}`)
     || pages.find(page => page.type === 'article');
@@ -94,7 +96,7 @@ for (const count of sizes.length ? sizes : [1000, 5000, 20000]) {
   const held = await measure(runs, () => repository.selectPages(selection, TYPES, kinds, options));
   const branch = await measure(runs, () => repository.selectPages({ ...selection, below: section.id }, TYPES, kinds, options));
   const { total } = await repository.selectPages(selection, TYPES, kinds, options);
-  console.log([String(pages.length).padEnd(6), ms(plain).padStart(8), ms(held).padStart(8), ms(branch).padStart(8), String(total).padStart(7)].join(' '));
+  console.log([String(pages.length).padEnd(6), ms(plain).padStart(8), ms(held).padStart(8), ms(branch).padStart(8), String(total).padStart(7), write.toFixed(0).padStart(8)].join(' '));
   repository.close();
   remove();
 }
