@@ -140,9 +140,13 @@ export class FileStore {
     }
   }
 
-  /** A stream of a stored file's content. */
-  read(digest) {
-    return createReadStream(this.pathOf(digest));
+  /**
+   * A stream of a stored file's content, or of a part of it.
+   * @param {string} digest
+   * @param {{ start: number, end: number }} [range] - bytes, end inclusive
+   */
+  read(digest, range) {
+    return createReadStream(this.pathOf(digest), range ? { start: range.start, end: range.end } : undefined);
   }
 
   /**

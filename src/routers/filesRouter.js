@@ -11,6 +11,17 @@ import { FILES_PREFIX } from '../config/files.js';
 export const FILE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /**
+ * A body parser that leaves uploads (PUT <mount>/<digest>) alone, so that the backend router reads
+ * the content of a file as it is, also when its media type is one the parser handles.
+ * @param {Function} parser - e.g. bodyParser.json()
+ * @param {string} mount - where the backend router is mounted, e.g. /api/v1/backend/files
+ */
+export function exceptFileUploads(parser, mount) {
+  const upload = new RegExp(`^${mount.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[^/]+$`);
+  return (req, res, next) => (req.method === 'PUT' && upload.test(req.path) ? next() : parser(req, res, next));
+}
+
+/**
  * The backend router, to be mounted at /api/v1/backend/files.
  * @param {import('../services/files/file-store.js').FileStore} store
  */
@@ -47,8 +58,36 @@ export function createFilesBackendRouter(store) {
   return router;
 }
 
+export const UNSATISFIABLE = Symbol('unsatisfiable');
+
 /**
- * Delivery of /files/<digest>/<name>, GET and HEAD; other paths and methods pass on.
+ * The byte range a Range header asks for, as RFC 9110 defines it for one range: { start, end }
+ * with end inclusive, UNSATISFIABLE when it lies beyond the file, or null for the whole file
+ * (no header, another unit, several ranges or a malformed one).
+ * @param {string|undefined} header
+ * @param {number} size
+ */
+export function byteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!match || (match[1] === '' && match[2] === '')) {
+    return null;
+  }
+  if (match[1] === '') {
+    const suffix = Number(match[2]);
+    return suffix === 0 || size === 0 ? UNSATISFIABLE : { start: Math.max(0, size - suffix), end: size - 1 };
+  }
+  const start = Number(match[1]);
+  const end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+  if (match[2] !== '' && Number(match[2]) < start) {
+    return null;
+  }
+  return start >= size ? UNSATISFIABLE : { start, end };
+}
+
+/**
+ * Delivery of /files/<digest>/<name>, GET and HEAD; other paths and methods pass on. A single
+ * byte range is answered with 206 (If-Range with the ETag respected); several ranges with the
+ * whole file.
  * @param {import('../services/files/file-store.js').FileStore} store
  */
 export function createFilesDeliveryRouter(store) {
@@ -66,14 +105,23 @@ export function createFilesDeliveryRouter(store) {
     if (file.type === 'image/svg+xml') {
       res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
     }
+    res.set('Accept-Ranges', 'bytes');
     if (req.headers['if-none-match'] === etag) {
       return res.status(304).end();
     }
-    res.set('Content-Length', String(file.size));
-    if (req.method === 'HEAD') {
-      return res.status(200).end();
+    const ifRange = req.headers['if-range'];
+    const range = ifRange === undefined || ifRange === etag ? byteRange(req.headers.range, file.size) : null;
+    if (range === UNSATISFIABLE) {
+      return res.status(416).set('Content-Range', `bytes */${file.size}`).end();
     }
-    const stream = store.read(digest);
+    if (range) {
+      res.status(206).set('Content-Range', `bytes ${range.start}-${range.end}/${file.size}`);
+    }
+    res.set('Content-Length', String(range ? range.end - range.start + 1 : file.size));
+    if (req.method === 'HEAD') {
+      return res.end();
+    }
+    const stream = store.read(digest, range || undefined);
     stream.on('error', next);
     stream.pipe(res);
   };
