@@ -53,6 +53,10 @@ The system SHALL refuse a write of a page, item or shared document whose data or
 - **THEN** the system refuses the publication with status 400 and names the missing file
 - **AND** after the source uploads that file, the same publication is accepted
 
+#### Scenario: Link in rich text
+- **WHEN** a source publishes an item whose rich text links to a managed file the server does not hold
+- **THEN** the system refuses the publication with status 400 and names the missing file
+
 ### Requirement: Delivery of managed files
 The system SHALL deliver a managed file under its address with the media type given at upload, SHALL allow the response to be kept by clients without limit, and SHALL answer 404 for a digest it does not hold. The name after the digest SHALL NOT affect the response.
 

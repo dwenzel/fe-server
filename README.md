@@ -100,6 +100,10 @@ Environment variables:
 | `ENDPOINT_STALE_LIMIT` | `86400` | Seconds the last good answer is served while the source fails |
 | `ENDPOINT_TIMEOUT` | `10` | Seconds to wait for a source |
 | `ENDPOINT_MAX_SIZE` | `5` | Megabytes an endpoint answer may have |
+| `FILES_DIRECTORY` | `files` next to `CONTENT_DATABASE` | Directory of the files sources upload, see [Images and other files](#images-and-other-files) |
+| `FILE_MAX_SIZE` | `100` | Megabytes an uploaded file may have |
+| `FILE_TYPES` | images, PDF, office documents, ZIP, audio, video | Comma-separated media types that may be uploaded, such as `image/jpeg,application/pdf`; SVG (`image/svg+xml`) is among the defaults |
+| `FILE_RETENTION` | `7` | Days a file no document refers to is kept after its upload or after the last change of a document that referred to it |
 | `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, such as `/fileadmin/=https://cms.example.org`; requests for files under a prefix are redirected to the file host, see [Images and other files](#images-and-other-files) |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
@@ -289,7 +293,17 @@ Content stored before the server recorded publications is listed with `null` for
 
 ### Images and other files
 
-For now, published data refers to files by **external address**. The server stores and delivers such an address as published; it neither fetches the file nor rewrites the address. Where the file is served from is the project's choice:
+Published data refers to a file in one of two ways: by an **external address**, or as a **file uploaded** to the server.
+
+**Uploaded files.** A source uploads the content of a file as it is, named by the SHA-256 of that content, and refers to it as `/files/<digest>/<name>`, a path string wherever an address goes, also inside rich text (`<a href="/files/<digest>/report.pdf">`), `srcset` or CSS `url(…)`. Templates receive the string unchanged. The path of an address on another host is not taken for a file of the server. The name is free: the digest alone selects the file, so the same file may appear under several names.
+
+1. Ask which files are missing: `POST /api/v1/backend/files/missing` with `{ "digests": ["9f86…", …] }` answers `{ "missing": [ … ] }`.
+2. Upload each missing file: `PUT /api/v1/backend/files/<digest>` with the content as body and its media type in `Content-Type`. The server checks the content against the digest and answers `201` for a new file, `200` for one it holds, `400` if the content does not match, `413` above `FILE_MAX_SIZE`, `415` for a media type not in `FILE_TYPES`. `HEAD` on the same path answers `200` or `404`.
+3. Publish the documents. A page, item or shared document that refers to a file the server does not hold is refused with `400`, with a violation naming each missing file, so that a published page never shows a missing file.
+
+The server delivers a file on `GET` and `HEAD /files/<digest>/<name>` with its stored media type, `ETag` and `Cache-Control: public, max-age=31536000, immutable`: its address changes with its content. SVG is delivered with a content security policy that blocks scripts. Files lie in `FILES_DIRECTORY`; the server records which document refers to which file. A file that no document refers to is removed after `FILE_RETENTION` days, counted from its upload or from the last change of a document that referred to it, at start and then once a day. A file uploaded ahead of its document is thus kept, and so is one that a document no longer uses, for a while.
+
+**External addresses.** The server stores and delivers such an address as published; it neither fetches the file nor rewrites the address. Where the file is served from is the project's choice:
 
 - the CMS itself, with the sizes it has already produced (the CMS stays in the delivery path for files);
 - a dedicated asset server, e.g. one that serves a read-only copy or mount of the CMS's file storage;
@@ -307,9 +321,7 @@ An absolute address keeps a page correct whichever host serves it. A path relati
 - The set's static files and the API come first. A prefix that overlaps `/api/` or the public path of the set the server starts with stops it at start, as do a malformed prefix and a base address that is not an absolute `http` or `https` address.
 - Other methods are not redirected; a path with a `.` or `..` segment answers 404.
 - A prefix takes precedence over a page with the same path.
-- This is a bridge until the server manages files itself, and will be removed then.
-
-Files managed by the server itself (originals uploaded by the source, with image variants defined by the template set) are planned in the OpenSpec change `deliver-assets`.
+- Files in documents that pass through publishing can be uploaded instead; the redirects remain for data that does not, such as endpoint answers.
 
 ### Endpoints of other systems
 

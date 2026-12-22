@@ -40,6 +40,10 @@ import { createPageCacheMiddleware } from './middleware/pageCache.js';
 import { endpointsFrom, ENDPOINT_PREFIX } from './config/endpoints.js';
 import { EndpointProxy } from './services/endpoints/endpoint-proxy.js';
 import { createEndpointsRouter } from './routers/endpointsRouter.js';
+import { filesFrom } from './config/files.js';
+import { createTargetGuard } from './middleware/target.js';
+import { FileStore } from './services/files/file-store.js';
+import { createFilesBackendRouter, createFilesDeliveryRouter } from './routers/filesRouter.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -116,6 +120,15 @@ try {
   process.exit(1);
 }
 
+// Managed files: uploaded by sources, delivered under /files/<digest>/<name>
+let fileSettings;
+try {
+  fileSettings = filesFrom(process.env, storageConfig.location);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
 // Provisional redirects of file paths to a file host (FILE_REDIRECTS=/fileadmin/=https://cms.example.org),
 // until the server manages files itself
 let fileRedirects;
@@ -145,6 +158,16 @@ try {
   process.exit(1);
 }
 
+// The store of managed files, in the content database and the files directory; files no content
+// refers to are removed after their retention, at start and then once a day
+const fileStore = new FileStore({ db: repository.db, ...fileSettings });
+logger.info(`Files: ${fileSettings.directory}, at most ${fileSettings.maxSize / 1024 / 1024} MB each, kept ${fileSettings.retention / 86400000} days without references`);
+const sweepFiles = () => fileStore.sweep()
+  .then(removed => removed.length && logger.info(`Files removed without references: ${removed.length}`))
+  .catch(error => logger.error(`Removing files without references failed: ${error.message}`));
+sweepFiles();
+setInterval(sweepFiles, 24 * 60 * 60 * 1000).unref();
+
 // Writes stay serialised across template sets
 const writeLock = new WriteLock();
 // One page tree for the menus, kept across set activations: a write completing through the
@@ -159,10 +182,10 @@ function buildActive(prepared) {
   const { set, types } = prepared;
   overlapsWith(fileRedirects, [set.manifest.publicPath]).forEach(({ prefix, path: publicPath }) =>
     logger.warn(`File redirects: the prefix ${prefix} overlaps the public path ${publicPath} of the set ${set.manifest.name}; the set's files are served first`));
-  const contentStore = new ContentStore(types, repository, { writeLock });
+  const contentStore = new ContentStore(types, repository, { writeLock, files: fileStore });
   const pagesMiddleware = new PagesMiddleware(logger, contentStore, localePolicy, pageTreeCache);
   const itemsMiddleware = new ItemsMiddleware(logger, contentStore);
-  const sharedData = new SharedData(repository, set.manifest.shared, localePolicy);
+  const sharedData = new SharedData(repository, set.manifest.shared, localePolicy, fileStore);
   // The templates of the lists and error pages lie below templates/<language>/
   // of the set, or of the bundle it is assembled with
   const engineRoot = [set.location, set.bundle].filter(Boolean)
@@ -230,9 +253,11 @@ async function activateConfiguredSet() {
 
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
+app.use(`/api/${apiVersion}/backend/files`, createTargetGuard(config.server.target), createFilesBackendRouter(fileStore));
 app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(createFileRedirectsRouter(fileRedirects));
 app.use(createEndpointsRouter(endpointProxy));
+app.use(createFilesDeliveryRouter(fileStore));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
 app.use('/', createPageCacheMiddleware(pageCache, logger), (req, res, next) => active.pagesRouter(req, res, next));
 

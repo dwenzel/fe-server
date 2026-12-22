@@ -31,7 +31,7 @@ Alternative, the source uploads originals and the server cuts the sizes the temp
 Alternative, the server fetches files from the source when needed: contradicts the principle that a publishing action carries everything and that the server does not call back.
 
 ### References are addresses on the server
-Published data refers to a managed file by its path on the server, `/files/<digest>/<name>`, as a string wherever the schema allows an address. Templates receive it unchanged, so they need no change and no lookup happens at rendering. The server recognises a reference by the form of the path: a string that starts with `/files/`, followed by 64 lowercase hexadecimal digits and `/`. The name after the digest is free; it gives the address a readable ending and a file extension, and is not checked against the upload.
+Published data refers to a managed file by its path on the server, `/files/<digest>/<name>`, as a string wherever the schema allows an address. Templates receive it unchanged, so they need no change and no lookup happens at rendering. The server recognises a reference by the form of the path: `/files/`, followed by 64 lowercase hexadecimal digits and `/`, at the start of a string or inside one after a quote, `=`, `(`, a comma or white space. So links and images in rich text (`<a href="/files/…">`), `srcset` and CSS `url(…)` count, while the path of an address on another host (`https://example.org/files/…`) does not. The same rule serves the completeness check and the reference index; the index uses it through a SQL function the server registers on the database. The name after the digest is free; it gives the address a readable ending and a file extension, and is not checked against the upload.
 
 Alternative, an object such as `{ "file": "<digest>" }` resolved at rendering: needs every schema and template to know the shape, and a lookup per file on every render.
 
@@ -42,7 +42,7 @@ SHA-256 of the file content, in lowercase hexadecimal. The source computes it be
 `POST /api/v1/backend/files/missing` with a list of digests answers which of them the server lacks. `PUT /api/v1/backend/files/<digest>` with the content as body and its media type in `Content-Type` stores one file: 201 when it is new, 200 when it is already held (the body is still checked against the digest). `HEAD` on the same path answers 200 or 404. All with the API key like other backend endpoints. Uploads are raw bodies, not multipart forms, so a file is streamed to a temporary file while its digest is computed and moved into place only when it matches.
 
 ### Storage
-Files lie in a directory (`FILES_DIRECTORY`, default `data/files`), under two levels named by the first characters of the digest. Media type, size and the time of upload are kept in a table of the content database. The file system part sits behind an interface, so that object storage can be added later.
+Files lie in a directory (`FILES_DIRECTORY`, default `files` next to the content database, so `data/files` by default), under two levels named by the first characters of the digest. Media type, size and the time of upload are kept in a table of the content database. Access to the file system is kept to a few methods of the file store (placing an upload, reading for delivery, removing), so that object storage can be separated out later; no separate interface is introduced before a second backend exists.
 
 ### Completeness and the reference index
 Every write of a page, item or shared document collects the managed references in its data and slots. If one names a file the server does not hold, the write is refused with status 400, and the violations name each missing file. A table records which document refers to which file; it is replaced on every write of the document and cleared when the document is removed.
@@ -60,7 +60,8 @@ A file that no document refers to is removed when the retention period (`FILE_RE
 
 - [Every size of an image is uploaded and stored] → Storage grows with the number of sizes, as it does in the CMS. Identical files are stored once, and unreferenced files are removed.
 - [Sizes stay defined in the source] → A changed breakpoint needs the images published again. Accepted for now; the later server-side cutting removes it.
-- [A string that happens to start with `/files/` and a digest is taken for a reference] → Such strings do not occur by chance; the form is fixed and documented.
+- [A string that happens to contain `/files/` and a digest after a quote, `=` or white space is taken for a reference] → Such text does not occur by chance; the form is fixed and documented. At worst a document is refused until the file is uploaded, or a file is kept longer.
+- [The reference index depends on a SQL function of the server] → A tool that writes documents into the database directly would fail on the triggers; content is written only through the server.
 - [Large uploads hold a request open] → Streamed to disk, limited by `FILE_MAX_SIZE`.
 - [The publisher must change before any of this is used] → Its change is proposed in its own project; until then, external addresses keep working unchanged.
 

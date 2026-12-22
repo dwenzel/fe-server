@@ -32,6 +32,7 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { ContentRepository } from './content-repository.js';
+import { fileDigestsOfJson } from '../files/file-references.js';
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS pages (
@@ -252,6 +253,72 @@ export function dataPath(property) {
 const NUMERIC = "('integer', 'real')";
 const BOOLEAN = "('true', 'false')";
 
+/**
+ * Managed files (see services/files/file-store.js): a row per stored file, and the index of which
+ * document refers to which file. The references of a document are found by the SQL function
+ * file_digests, which this repository registers (see services/files/file-references.js for the
+ * rule). Triggers keep file_refs current on every write through this repository: a written page,
+ * item or shared document gets its references anew, a removed one loses them. When a reference
+ * goes, the file's released_at is set, from which its retention is counted.
+ */
+const fileReferencesOf = (doc, kind, key) => `
+  DELETE FROM file_refs WHERE kind = '${kind}' AND doc_key = ${key};
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT '${kind}', ${key}, value FROM json_each(file_digests(${doc}));`;
+
+const FILE_TRIGGER_NAMES = ['pages', 'items', 'shared'].flatMap(table => ['insert', 'update', 'delete'].map(event => `${table}_file_refs_${event}`));
+
+const fileTriggers = (table, kind, key) => `
+  CREATE TRIGGER ${table}_file_refs_insert AFTER INSERT ON ${table} BEGIN
+    ${fileReferencesOf('NEW.doc', kind, key('NEW'))}
+  END;
+  CREATE TRIGGER ${table}_file_refs_update AFTER UPDATE OF doc ON ${table} BEGIN
+    ${fileReferencesOf('NEW.doc', kind, key('NEW'))}
+  END;
+  CREATE TRIGGER ${table}_file_refs_delete AFTER DELETE ON ${table} BEGIN
+    DELETE FROM file_refs WHERE kind = '${kind}' AND doc_key = ${key('OLD')};
+  END;`;
+
+const FILES_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS files (
+    digest TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    uploaded_at INTEGER NOT NULL,
+    released_at INTEGER
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS file_refs (
+    kind TEXT NOT NULL,
+    doc_key TEXT NOT NULL,
+    digest TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS file_refs_digest ON file_refs (digest);
+  CREATE INDEX IF NOT EXISTS file_refs_doc ON file_refs (kind, doc_key);
+
+  CREATE TRIGGER IF NOT EXISTS file_refs_released AFTER DELETE ON file_refs BEGIN
+    UPDATE files SET released_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE digest = OLD.digest;
+  END;
+`;
+
+/** The triggers, created anew on every open, so that a database follows the current rule. */
+const FILE_TRIGGERS = `
+  ${FILE_TRIGGER_NAMES.map(name => `DROP TRIGGER IF EXISTS ${name};`).join('\n  ')}
+  ${fileTriggers('pages', 'page', row => `${row}.id`)}
+  ${fileTriggers('items', 'item', row => `${row}.id`)}
+  ${fileTriggers('shared', 'shared', row => `${row}.name || '|' || ${row}.locale`)}
+`;
+
+/** References of documents stored before the index existed. */
+const FILL_FILE_REFS = `
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT 'page', p.id, d.value FROM pages p, json_each(file_digests(p.doc)) d;
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT 'item', i.id, d.value FROM items i, json_each(file_digests(i.doc)) d;
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT 'shared', s.name || '|' || s.locale, d.value FROM shared s, json_each(file_digests(s.doc)) d;
+`;
+
 export class SqliteRepository extends ContentRepository {
   /**
    * @param {Object} [options]
@@ -269,9 +336,23 @@ export class SqliteRepository extends ContentRepository {
     this.db.exec(SCHEMA);
     this.addLocaleColumns();
     this.db.exec(VALUES_SCHEMA);
+    this.addFileTables();
     this.statements = new Map();
     this.indexes = new Set();
     this.valueProperties = new Set();
+  }
+
+  /** The tables of managed files; on first open, the references of documents already stored. */
+  addFileTables() {
+    this.db.function('file_digests', { deterministic: true }, fileDigestsOfJson);
+    const hadIndex = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'file_refs'").get() !== undefined;
+    this.transaction(() => {
+      this.db.exec(FILES_SCHEMA);
+      this.db.exec(FILE_TRIGGERS);
+      if (!hadIndex) {
+        this.db.exec(FILL_FILE_REFS);
+      }
+    });
   }
 
   /**
