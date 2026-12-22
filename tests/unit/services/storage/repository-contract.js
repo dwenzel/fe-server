@@ -606,6 +606,18 @@ export function describeRepository(name, create, destroy = async () => {}) {
           expect(await articles('nl-NL')).toEqual([]);
         });
 
+        test('picks the pages below a page in a cycle of parents, but not that page itself', async () => {
+          const a = { id: uuidv4(), slug: 'a', type: 'article' };
+          const b = { id: uuidv4(), parent: a.id, slug: 'b', type: 'article' };
+          const c = { id: uuidv4(), parent: a.id, slug: 'c', type: 'article' };
+          await put(b, c, { ...a, parent: b.id });
+          const below = async page => ids(await repository.selectPages({ pick: 'pages', type: 'article', below: page.id }, ['article'])).sort();
+
+          expect(await below(a)).toEqual(sorted(b, c));
+          expect(await below(b)).toEqual(sorted(a, c));
+          expect(await below(c)).toEqual([]);
+        });
+
         test('counts and limits after the change', async () => {
           await put({ ...section, parent: en.id });
 

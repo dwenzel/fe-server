@@ -13,6 +13,8 @@
  * A property that every picked type declares as a plain value (string, number or boolean) is
  * compared directly, and an index on type and that property is created when a selection first uses
  * it. Any other property may hold lists and values of mixed kinds; it is evaluated per candidate.
+ * A selection of pages below a page gets the ids of that subtree once and passes them as a list to
+ * the count and to each type's query; a small subtree is where the count starts.
  *
  * Derived data, kept current by triggers in the database, so that any writer keeps it correct:
  * - page_locales: per page its parent, its own locale and its effective locale, the own locale or
@@ -173,6 +175,20 @@ const DROP_EFFECTIVE_LOCALE_V1 = `
   DROP TRIGGER IF EXISTS pages_effective_locale_delete_v1;
   DROP INDEX IF EXISTS pages_effective_locale;
 `;
+
+/**
+ * The ids of the pages below a page, as a JSON array, and their number. Walks down page_locales,
+ * whose index on parent holds the ids, ends on cycles, and leaves out the page itself, which a cycle
+ * can lead back to: a page is never below itself.
+ */
+const SUBTREE = `
+  WITH RECURSIVE below(id) AS (
+    SELECT id FROM page_locales WHERE parent = ?
+    UNION SELECT l.id FROM page_locales l JOIN below ON l.parent = below.id
+  ) SELECT json_group_array(id) AS ids, count(*) AS size FROM below WHERE id <> ?`;
+
+/** Below this number of pages in a subtree, counting starts from the subtree rather than from the pages of the types. */
+const SMALL_SUBTREE = 2000;
 
 const KIND_OF_TABLE = { pages: 'page', items: 'item' };
 
@@ -467,15 +483,17 @@ export class SqliteRepository extends ContentRepository {
       where.push('EXISTS (SELECT 1 FROM page_locales l WHERE l.id = pages.id AND l.effective_locale = ?)');
       params.push(locale);
     }
+    let countFrom = null;
     if (selection.below !== undefined) {
-      where.push(`id IN (
-        WITH RECURSIVE below(id) AS (
-          SELECT id FROM pages WHERE parent = ?
-          UNION SELECT pages.id FROM pages JOIN below ON pages.parent = below.id
-        ) SELECT id FROM below)`);
-      params.push(selection.below);
+      // The subtree once, for the count and every type's query; a small one is where the count starts
+      const { ids, size } = this.statement(SUBTREE).get(selection.below, selection.below);
+      where.push('id IN (SELECT value FROM json_each(?))');
+      params.push(ids);
+      if (size < SMALL_SUBTREE) {
+        countFrom = { sql: '(SELECT value AS below_id FROM json_each(?)) AS below CROSS JOIN pages ON pages.id = below.below_id', params: [ids] };
+      }
     }
-    return this.select('pages', selection, types, where, params, plainKinds);
+    return this.select('pages', selection, types, where, params, plainKinds, countFrom);
   }
 
   /**
@@ -485,8 +503,11 @@ export class SqliteRepository extends ContentRepository {
    * With a limit and an ordering by plain properties only, the rows are picked per type, each through
    * the index of the ordering and limited to limit plus offset, and merged in SQL, so that values
    * compare as before. Otherwise they are picked in one query.
+   *
+   * countFrom, if given, is the FROM clause of the count ({ sql, params }), so that counting can start
+   * from a smaller set of rows than the table; its conditions still come from where.
    */
-  select(table, selection, types, where, params, plainKinds) {
+  select(table, selection, types, where, params, plainKinds, countFrom = null) {
     const plain = property => Object.hasOwn(plainKinds, property) ? plainKinds[property] : null;
     for (const { property } of selection.filter || []) {
       if (plain(property)) {
@@ -516,8 +537,8 @@ export class SqliteRepository extends ContentRepository {
     const listedParams = listed === null ? params : [...params, listed];
     const typesSql = `type IN (${types.map(() => '?').join(', ') || 'NULL'})`;
     const whereSql = [...listedWhere, typesSql, ...conditions].join(' AND ');
-    const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`)
-      .get(...listedParams, ...types, ...filterParams).total;
+    const total = this.db.prepare(`SELECT count(*) AS total FROM ${countFrom ? countFrom.sql : table} WHERE ${whereSql}`)
+      .get(...(countFrom ? countFrom.params : []), ...listedParams, ...types, ...filterParams).total;
 
     const order = selection.order || [];
     const offset = selection.offset || 0;
