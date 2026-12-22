@@ -893,6 +893,19 @@ components:
           type: string
           nullable: true
           description: The URL path from the slugs, e.g. /news/article; null if a page on the way has no slug.
+    RelativeDate:
+      type: object
+      description: >-
+        A date relative to the day of delivery: today plus a whole number of days, which may be zero
+        or negative. It is stored as given and resolved each time the selection is resolved, to the
+        date in the server's time zone (TIME_ZONE). Dates and date-times compare by their day.
+        Only for range bounds of selections in content, not in the public query.
+      required: [today]
+      additionalProperties: false
+      properties:
+        today:
+          type: integer
+          example: 0
     Selection:
       type: object
       description: >-
@@ -954,13 +967,17 @@ components:
                     - type: number
                     - type: boolean
               from:
+                description: Lower bound, inclusive. A relative date admits that day and later.
                 oneOf:
                   - type: string
                   - type: number
+                  - $ref: '#/components/schemas/RelativeDate'
               to:
+                description: Upper bound, inclusive. A relative date admits that day and earlier.
                 oneOf:
                   - type: string
                   - type: number
+                  - $ref: '#/components/schemas/RelativeDate'
         order:
           type: array
           items:

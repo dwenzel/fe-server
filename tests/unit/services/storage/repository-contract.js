@@ -328,6 +328,20 @@ export function describeRepository(name, create, destroy = async () => {}) {
         expect(await select([{ property: 'rank', from: 4, to: 20 }])).toEqual([two.id]);
       });
 
+      test('a range resolved from a day (YYYY-MM-DD to YYYY-MM-DD~) holds dates and date-times of the day and no numbers', async () => {
+        await news({ date: '2027-03-11T23:00:00+01:00' });
+        const day = await news({ date: '2027-03-12' });
+        const evening = await news({ date: '2027-03-12T20:00:00+01:00' });
+        const later = await news({ date: '2027-03-13' });
+        await news({ date: 20270312 });
+        const select = async (filter, kinds) => ids(await repository.selectItems({ pick: 'items', type: 'news', filter, order: [{ property: 'date' }] }, ['news'], kinds));
+
+        for (const kinds of [undefined, { date: 'string' }]) {
+          expect(await select([{ property: 'date', from: '2027-03-12', to: '2027-03-12~' }], kinds)).toEqual([day.id, evening.id]);
+          expect(await select([{ property: 'date', from: '2027-03-12' }], kinds)).toEqual([day.id, evening.id, later.id]);
+        }
+      });
+
       test('filters on a nested property', async () => {
         const a = await news({ author: { name: 'Ada' } });
         await news({ author: { name: 'Bob' } });

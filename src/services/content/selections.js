@@ -10,7 +10,8 @@
  *     "filter": [                           // every filter must hold
  *       { "property": "category", "equals": "sport" },
  *       { "property": "category", "in": ["sport", "culture"] },
- *       { "property": "date", "from": "2026-01-01", "to": "2026-12-31" }   // inclusive, either bound optional
+ *       { "property": "date", "from": "2026-01-01", "to": "2026-12-31" },  // inclusive, either bound optional
+ *       { "property": "date", "from": { "today": 0 } }   // a bound relative to the day of delivery
  *     ],
  *     "order": [{ "property": "date", "direction": "desc" }],
  *     "limit": 5,
@@ -23,6 +24,8 @@
  * values matches. Listed ids the repository does not hold are left out.
  */
 
+import { configuredTimeZone } from '../../config/time.js';
+
 export const SELECTION_SCHEMA_ID = 'selection';
 
 export const SELECTION_SCHEMA = {
@@ -31,6 +34,15 @@ export const SELECTION_SCHEMA = {
   required: ['pick'],
   anyOf: [{ required: ['type'] }, { required: ['ids'] }],
   additionalProperties: false,
+  $defs: {
+    // A date relative to the day of delivery: today plus a whole number of days
+    relativeDate: {
+      type: 'object',
+      required: ['today'],
+      additionalProperties: false,
+      properties: { today: { type: 'integer' } }
+    }
+  },
   properties: {
     pick: { enum: ['items', 'pages'] },
     type: {
@@ -50,8 +62,8 @@ export const SELECTION_SCHEMA = {
           property: { type: 'string', minLength: 1 },
           equals: { type: ['string', 'number', 'boolean'] },
           in: { type: 'array', minItems: 1, items: { type: ['string', 'number', 'boolean'] } },
-          from: { type: ['string', 'number'] },
-          to: { type: ['string', 'number'] }
+          from: { anyOf: [{ type: ['string', 'number'] }, { $ref: '#/$defs/relativeDate' }] },
+          to: { anyOf: [{ type: ['string', 'number'] }, { $ref: '#/$defs/relativeDate' }] }
         }
       }
     },
@@ -266,6 +278,47 @@ function holds(filter, data) {
  * @param {Array<{id: string, data: Object}>} candidates
  * @returns {{ total: number, entries: Array }}
  */
+/** The date of an instant in a time zone, plus a number of days, as YYYY-MM-DD. */
+function dateIn(now, timeZone, days) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(now)
+    .map(part => [part.type, part.value]));
+  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + days)).toISOString().slice(0, 10);
+}
+
+const isRelative = bound => bound !== null && typeof bound === 'object';
+
+/**
+ * A selection whose range bounds relative to the day of delivery ({ today: <days> }) are replaced
+ * by fixed ones for the given time. A lower bound becomes the date (YYYY-MM-DD), so dates and
+ * date-times of that day and later compare greater or equal; an upper bound becomes the date
+ * followed by "~", which sorts after every character a date or date-time continues with, so every
+ * value of that day compares less and the next day greater.
+ * @param {Object} selection - a valid selection; not changed
+ * @param {Date} now
+ * @param {string} timeZone - an IANA time zone, the day of delivery is taken in it
+ * @returns {Object} a copy with fixed bounds, or the selection itself if it has no relative bound
+ */
+export function resolveRelativeBounds(selection, now, timeZone) {
+  const filters = selection.filter || [];
+  if (!filters.some(filter => isRelative(filter.from) || isRelative(filter.to))) {
+    return selection;
+  }
+  return {
+    ...selection,
+    filter: filters.map(filter => {
+      const resolved = { ...filter };
+      if (isRelative(filter.from)) {
+        resolved.from = dateIn(now, timeZone, filter.from.today);
+      }
+      if (isRelative(filter.to)) {
+        resolved.to = `${dateIn(now, timeZone, filter.to.today)}~`;
+      }
+      return resolved;
+    })
+  };
+}
+
 export function applySelection(selection, candidates) {
   const filters = selection.filter || [];
   const order = selection.order || [];
@@ -299,11 +352,16 @@ export class SelectionResolver {
    * @param {import('../types/type-registry.js').TypeRegistry} typeRegistry
    * @param {import('./content-store.js').ContentStore} contentStore - its repository picks the content
    * @param {Object} pageSource - { pathOf(id) }, gives each picked page its path
+   * @param {Object} [options]
+   * @param {function(): Date} [options.clock] - the current time, for bounds relative to the day of delivery
+   * @param {function(): string} [options.timeZone] - the time zone the day is taken in; default the configured one
    */
-  constructor(typeRegistry, contentStore, pageSource) {
+  constructor(typeRegistry, contentStore, pageSource, { clock = () => new Date(), timeZone = configuredTimeZone } = {}) {
     this.typeRegistry = typeRegistry;
     this.contentStore = contentStore;
     this.pageSource = pageSource;
+    this.clock = clock;
+    this.timeZone = timeZone;
   }
 
   /**
@@ -315,7 +373,9 @@ export class SelectionResolver {
    * @returns {Promise<{ total: number, entries: Array }>}
    */
   async resolve(selection, holder) {
-    return selection.pick === 'pages' ? this.resolvePages(selection, holder) : this.resolveItems(selection);
+    // Relative bounds are resolved once, so the count and the entries use the same day
+    const fixed = resolveRelativeBounds(selection, this.clock(), this.timeZone());
+    return fixed.pick === 'pages' ? this.resolvePages(fixed, holder) : this.resolveItems(fixed);
   }
 
   /** The selected types and every type derived from one of them; without a type, every type of the kind. */

@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { describe, test, beforeEach, jest, expect } from '@jest/globals';
 import { TypeRegistry } from '../../../../src/services/types/type-registry.js';
 import { ContentStore } from '../../../../src/services/content/content-store.js';
-import { SelectionResolver, compareValues, applySelection, plainKindOf } from '../../../../src/services/content/selections.js';
+import { SelectionResolver, compareValues, applySelection, plainKindOf, resolveRelativeBounds } from '../../../../src/services/content/selections.js';
 import PagesMiddleware from '../../../../src/middleware/pages.js';
 
 const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -142,6 +142,32 @@ describe('Selections', () => {
       });
 
       expect(result.violations.map(v => v.location)).toEqual(['/data/entries/filter/0', '/data/entries/filter/1', '/data/entries/below']);
+    });
+
+    test('a range bound may be relative to the day of delivery', async () => {
+      for (const filter of [
+        [{ property: 'date', from: { today: 0 } }],
+        [{ property: 'date', to: { today: -30 } }],
+        [{ property: 'date', from: { today: -7 }, to: { today: 7 } }],
+        [{ property: 'date', from: '2026-01-01', to: { today: 0 } }]
+      ]) {
+        const result = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: 'news', filter } } });
+        expect({ filter, violations: result.violations }).toEqual({ filter, violations: [] });
+      }
+    });
+
+    test('a relative date is a whole number of days, and only a range bound', async () => {
+      for (const [filter, location] of [
+        [{ property: 'date', equals: { today: 0 } }, '/data/entries/filter/0/equals'],
+        [{ property: 'date', in: [{ today: 0 }] }, '/data/entries/filter/0/in/0'],
+        [{ property: 'date', from: { today: 1.5 } }, '/data/entries/filter/0/from'],
+        [{ property: 'date', to: { today: 0, unit: 'week' } }, '/data/entries/filter/0/to'],
+        [{ property: 'date', from: {} }, '/data/entries/filter/0/from']
+      ]) {
+        const result = await store.prepareIndependentItem({ id: uuidv4(), type: 'list', data: { entries: { pick: 'items', type: 'news', filter: [filter] } } });
+        expect(result.violations.length).toBeGreaterThan(0);
+        expect({ filter, located: result.violations.every(v => v.location.startsWith(location)) }).toEqual({ filter, located: true });
+      }
     });
 
     test('checks selections in the data of pages and embedded items, naming the page or item', async () => {
@@ -351,6 +377,79 @@ describe('Selections', () => {
       expect(ids(applySelection({ filter: [{ property: 'rank', equals: '12' }] }, candidates))).toEqual(['2']);
       expect(ids(applySelection({ filter: [{ property: 'top', equals: 'true' }] }, candidates))).toEqual(['1']);
       expect(ids(applySelection({ filter: [{ property: 'rank', from: '4' }] }, candidates))).toEqual(['2']);
+    });
+  });
+
+  describe('relative bounds', () => {
+    const at = (iso) => new Date(iso);
+    const bounds = (filter, now, timeZone = 'UTC') => resolveRelativeBounds({ pick: 'items', type: 'news', filter: [filter] }, now, timeZone).filter[0];
+
+    test('from today, and days before and after, in the time zone given', () => {
+      const now = at('2027-03-11T12:00:00Z');
+      expect(bounds({ property: 'date', from: { today: 0 } }, now)).toEqual({ property: 'date', from: '2027-03-11' });
+      expect(bounds({ property: 'date', from: { today: -30 } }, now)).toEqual({ property: 'date', from: '2027-02-09' });
+      expect(bounds({ property: 'date', from: { today: 1 }, to: { today: 21 } }, now)).toEqual({ property: 'date', from: '2027-03-12', to: '2027-04-01~' });
+    });
+
+    test('across the end of a month and of a year', () => {
+      expect(bounds({ property: 'date', from: { today: 1 } }, at('2027-02-28T08:00:00Z'))).toEqual({ property: 'date', from: '2027-03-01' });
+      expect(bounds({ property: 'date', to: { today: -1 } }, at('2027-01-01T08:00:00Z'))).toEqual({ property: 'date', to: '2026-12-31~' });
+      expect(bounds({ property: 'date', from: { today: 1 } }, at('2028-02-28T08:00:00Z'))).toEqual({ property: 'date', from: '2028-02-29' });
+    });
+
+    test('today is the date in the time zone of the server', () => {
+      const now = at('2027-03-11T23:30:00Z');
+      expect(bounds({ property: 'date', from: { today: 0 } }, now, 'Europe/Berlin')).toEqual({ property: 'date', from: '2027-03-12' });
+      expect(bounds({ property: 'date', from: { today: 0 } }, now, 'UTC')).toEqual({ property: 'date', from: '2027-03-11' });
+      expect(bounds({ property: 'date', from: { today: 0 } }, at('2027-03-12T03:00:00Z'), 'America/New_York')).toEqual({ property: 'date', from: '2027-03-11' });
+    });
+
+    test('a resolved upper bound includes every date-time of its day, and no later day', () => {
+      const { to } = bounds({ property: 'date', to: { today: 0 } }, at('2027-03-12T10:00:00Z'));
+      for (const value of ['2027-03-12', '2027-03-12T00:00:00Z', '2027-03-12T18:00:00+01:00', '2027-03-12T23:59:59.999-12:00']) {
+        expect({ value, included: compareValues(value, to) <= 0 }).toEqual({ value, included: true });
+      }
+      for (const value of ['2027-03-13', '2027-03-13T00:00:00Z']) {
+        expect({ value, included: compareValues(value, to) <= 0 }).toEqual({ value, included: false });
+      }
+    });
+
+    test('returns a copy and leaves fixed bounds and selections without relative bounds as they are', () => {
+      const selection = { pick: 'items', type: 'news', filter: [{ property: 'date', from: { today: 0 }, to: '2027-12-31' }, { property: 'category', equals: 'sport' }] };
+      const resolved = resolveRelativeBounds(selection, at('2027-03-11T12:00:00Z'), 'UTC');
+
+      expect(resolved.filter).toEqual([{ property: 'date', from: '2027-03-11', to: '2027-12-31' }, { property: 'category', equals: 'sport' }]);
+      expect(selection.filter[0].from).toEqual({ today: 0 });
+      const fixed = { pick: 'items', type: 'news', filter: [{ property: 'date', from: '2027-01-01' }] };
+      expect(resolveRelativeBounds(fixed, at('2027-03-11T12:00:00Z'), 'UTC')).toBe(fixed);
+      const plain = { pick: 'items', type: 'news' };
+      expect(resolveRelativeBounds(plain, at('2027-03-11T12:00:00Z'), 'UTC')).toBe(plain);
+    });
+
+    test('the resolver takes the day from its clock and time zone at each resolution, and keeps the stored selection', async () => {
+      let now = at('2027-03-11T23:30:00Z');
+      const dated = new SelectionResolver(registry, store, pages, { clock: () => now, timeZone: () => 'Europe/Berlin' });
+      await addItem('news', { date: '2027-03-11' });
+      const today = await addItem('news', { date: '2027-03-12' });
+      const tomorrow = await addItem('news', { date: '2027-03-13' });
+      const selection = { pick: 'items', type: 'news', filter: [{ property: 'date', from: { today: 0 } }], order: [{ property: 'date' }] };
+
+      expect(await dated.resolve(selection).then(ids)).toEqual([today.id, tomorrow.id]);
+      now = at('2027-03-12T23:30:00Z');
+      expect(await dated.resolve(selection)).toEqual(expect.objectContaining({ total: 1 }));
+      expect(selection.filter[0].from).toEqual({ today: 0 });
+    });
+
+    test('a resolved bound picks dates and date-times of the day and leaves out numbers', () => {
+      const { from, to } = bounds({ property: 'date', from: { today: 0 }, to: { today: 0 } }, at('2027-03-12T10:00:00Z'));
+      const candidates = [
+        { id: 'yesterday', data: { date: '2027-03-11T23:00:00+01:00' } },
+        { id: 'day', data: { date: '2027-03-12' } },
+        { id: 'evening', data: { date: '2027-03-12T20:00:00+01:00' } },
+        { id: 'tomorrow', data: { date: '2027-03-13' } },
+        { id: 'number', data: { date: 20270312 } }
+      ];
+      expect(ids(applySelection({ filter: [{ property: 'date', from, to }] }, candidates))).toEqual(['day', 'evening']);
     });
   });
 
