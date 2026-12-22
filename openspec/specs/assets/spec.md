@@ -58,7 +58,7 @@ The system SHALL refuse a write of a page, item or shared document whose data or
 - **THEN** the system refuses the publication with status 400 and names the missing file
 
 ### Requirement: Delivery of managed files
-The system SHALL deliver a managed file under its address with the media type given at upload, SHALL allow the response to be kept by clients without limit, and SHALL answer 404 for a digest it does not hold. The name after the digest SHALL NOT affect the response.
+The system SHALL deliver a managed file under its address with the media type given at upload, SHALL allow the response to be kept by clients without limit, and SHALL answer 404 for a digest it does not hold. The name after the digest SHALL NOT affect the response. The system SHALL answer a request for one byte range with that part of the file, and a range that begins beyond the end of the file with status 416.
 
 #### Scenario: Image requested
 - **GIVEN** a file held by the server
@@ -68,6 +68,16 @@ The system SHALL deliver a managed file under its address with the media type gi
 #### Scenario: Unknown file
 - **WHEN** a client requests an address whose digest the server does not hold
 - **THEN** the system responds with status 404
+
+#### Scenario: Part of a video requested
+- **GIVEN** a video of 1000 bytes held by the server
+- **WHEN** a client requests its address with `Range: bytes=500-`
+- **THEN** the system responds with status 206, `Content-Range: bytes 500-999/1000` and the last 500 bytes
+
+#### Scenario: Range beyond the file
+- **GIVEN** a file of 1000 bytes held by the server
+- **WHEN** a client requests its address with `Range: bytes=1000-`
+- **THEN** the system responds with status 416 and `Content-Range: bytes */1000`
 
 ### Requirement: Removal of unreferenced files
 The system SHALL remove a managed file once no stored page, item or shared document has referred to it for the configured retention period, counted from its upload or from the last change of a document that referred to it.
