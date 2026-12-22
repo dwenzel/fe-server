@@ -1,7 +1,7 @@
 # Concept
 
 This document records why the frontend server exists and which principles its design follows.
-Specifications under `openspec/` are checked against it.
+Specifications under `openspec/` are checked against it. The terms are explained in the [content model](/content-model).
 
 ## Problem
 
@@ -74,8 +74,10 @@ The same holds for sources. An adapter that publishes from a CMS is a project of
 
 The server is meant to work with different template languages. A template set declares the language it is written in. Handlebars is the language the current work concentrates on; the Pug and Mustache adapters remain and are not developed further for now.
 
-## Open questions
+## Questions settled since
 
-- Who owns presentation concerns the CMS resolves today: formatted dates, interface labels, links between pages, menus.
-- How shared data (navigation, footer) is published and updated without republishing every page.
-- Which persistence the server uses.
+- **Formatted dates, labels, links and menus.** The source publishes raw dates, and templates format them with the server's [helpers](/templates/helpers). Labels are [shared data](/templates/shared-data). The server derives paths and [menus](/templates/menus) from the page tree.
+- **Navigation and footer without republishing every page.** Menus follow the stored pages, and shared documents are replaced on their own.
+- **Persistence.** Content is kept in an SQLite database file, one per target.
+
+Still open is how files are managed by the server itself, see [Images and other files](/operators/files).

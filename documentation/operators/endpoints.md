@@ -1,0 +1,37 @@
+# Endpoints of other systems
+
+Some content is a browser application that loads JSON from another system, for example a job list from the CMS. The server can fetch that data itself and serve it from its own host. The other system then needs no cross-origin settings, and pages do not contain its address.
+
+```bash
+ENDPOINTS=jobs=https://cms.example.org/?type=100,job-filters=https://cms.example.org/?type=200
+```
+
+`/endpoints/jobs?category=7` then asks `https://cms.example.org/?type=100&category=7` and returns its JSON with its status. Content uses the local address; each deployment sets where it points.
+
+## Names and addresses
+
+- A name consists of lowercase letters, digits and single hyphens between them.
+- An address is absolute, uses `http` or `https` and contains no comma or fragment.
+- While endpoints are configured, all paths under `/endpoints/` belong to them. A name that is not configured answers 404, and pages below a top-level page with the slug `endpoints` are not reachable.
+
+## Kept answers
+
+An answer with status 200 is kept per endpoint and query string.
+
+| Age of the kept answer | Behaviour | `X-Cache` |
+|---|---|---|
+| up to `ENDPOINT_CACHE_LIFETIME` | returned without asking the source | `HIT` |
+| up to `ENDPOINT_STALE_LIMIT` | returned; the source is asked once in the background | `STALE` |
+| older, or none kept | the request waits for the source | `MISS` |
+
+If the source fails and no usable answer is kept, the server answers 502, or 504 if the source did not answer within `ENDPOINT_TIMEOUT`. A source fails if it does not answer in time, answers with status 500 or above, redirects, sends something other than JSON, or exceeds `ENDPOINT_MAX_SIZE`.
+
+Other answers, such as a 404 with JSON, are returned but not kept.
+
+Kept answers live in memory. Their size is limited by `PAGE_CACHE_MAX_SIZE`, counted separately from the page cache. Publishing content does not clear them.
+
+## What the source receives
+
+Only the headers `Accept` and `Accept-Language` are passed on, no cookies or credentials. Endpoints that need a login are therefore not supported.
+
+The language is not part of the key under which an answer is kept. An endpoint whose answer depends on the language needs the language in its query string.
