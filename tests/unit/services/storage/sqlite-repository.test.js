@@ -26,6 +26,13 @@ describeRepository(
   repository => repository.close()
 );
 
+// The effective locale is kept by triggers that must give the same result with recursive triggers on
+describeRepository('SqliteRepository with recursive triggers', () => {
+  const repository = new SqliteRepository();
+  repository.db.exec('PRAGMA recursive_triggers = ON');
+  return repository;
+}, repository => repository.close());
+
 describe('SqliteRepository', () => {
   test('keeps the content when the database file is opened again', async () => {
     const location = fileLocation();
@@ -65,6 +72,56 @@ describe('SqliteRepository', () => {
     const again = new SqliteRepository({ location });
     expect((await again.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale: 'en-US' })).total).toBe(0);
     again.close();
+  });
+
+  test('fills the effective locale of a database created without it, and keeps it current afterwards', async () => {
+    const location = fileLocation();
+    const old = new DatabaseSync(location);
+    old.exec(`CREATE TABLE pages (id TEXT PRIMARY KEY, parent TEXT, slug TEXT, is_root INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL, doc TEXT NOT NULL) STRICT;
+      ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL`);
+    const insert = old.prepare('INSERT INTO pages (id, parent, slug, is_root, type, doc) VALUES (?, ?, ?, ?, ?, ?)');
+    const pages = [
+      { id: 'root', isRoot: true, slug: '' },
+      { id: 'de', parent: 'root', slug: 'de', locale: 'de-DE' },
+      { id: 'en', parent: 'root', slug: 'en', locale: 'en-US' },
+      { id: 'd1', parent: 'de', slug: 'd1', type: 'article' },
+      { id: 'd2', parent: 'd1', slug: 'd2', type: 'article' },
+      { id: 'e1', parent: 'en', slug: 'e1', type: 'article' },
+      { id: 'own', parent: 'de', slug: 'own', type: 'article', locale: 'en-GB' },
+      { id: 'orphan', parent: 'missing', slug: 'orphan', type: 'article' }
+    ];
+    for (const page of pages) {
+      insert.run(page.id, page.parent ?? null, page.slug, page.isRoot ? 1 : 0, page.type ?? 'default', JSON.stringify(page));
+    }
+    old.close();
+    const articles = async (repository, locale) =>
+      (await repository.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale })).entries.map(page => page.id).sort();
+
+    const repository = new SqliteRepository({ location });
+    const stored = Object.fromEntries(repository.db.prepare('SELECT id, effective_locale FROM pages').all().map(row => [row.id, row.effective_locale]));
+    expect(stored).toEqual({ root: null, de: 'de-DE', en: 'en-US', d1: 'de-DE', d2: 'de-DE', e1: 'en-US', own: 'en-GB', orphan: null });
+    expect(await articles(repository, 'de-DE')).toEqual(['d1', 'd2']);
+    await repository.replacePage({ ...pages[3], parent: 'en' }, null);
+    expect(await articles(repository, 'en-US')).toEqual(['d1', 'd2', 'e1']);
+    repository.close();
+
+    // Opened again, nothing is added twice and the content is kept
+    const again = new SqliteRepository({ location });
+    expect(await articles(again, 'en-US')).toEqual(['d1', 'd2', 'e1']);
+    expect(again.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'pages_effective_locale_%'").get().n).toBe(4);
+    again.close();
+  });
+
+  test('keeps the effective locale current for a writer that does not know about it', async () => {
+    const repository = new SqliteRepository();
+    const db = repository.db;
+    const insert = db.prepare('INSERT INTO pages (id, parent, type, doc) VALUES (?, ?, ?, ?)');
+    insert.run('de', null, 'default', JSON.stringify({ id: 'de', locale: 'de-DE' }));
+    insert.run('a1', 'de', 'article', JSON.stringify({ id: 'a1', parent: 'de', type: 'article' }));
+    db.prepare("UPDATE pages SET doc = json_set(doc, '$.locale', 'de-AT') WHERE id = 'de'").run();
+
+    expect((await repository.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale: 'de-AT' })).total).toBe(1);
+    repository.close();
   });
 
   test('leaves the stored content unchanged when a write fails', async () => {

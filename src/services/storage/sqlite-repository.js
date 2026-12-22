@@ -13,6 +13,12 @@
  * A property that every picked type declares as a plain value (string, number or boolean) is
  * compared directly, and an index on type and that property is created when a selection first uses
  * it. Any other property may hold lists and values of mixed kinds; it is evaluated per candidate.
+ *
+ * Derived data, kept current by triggers in the database, so that any writer keeps it correct:
+ * - pages.effective_locale: the page's own locale, or that of its nearest ancestor that has one
+ *   (NULL if none, also on a cycle of parents). A written page gets it by walking up; when it
+ *   changes, or the page is removed, the pages below that inherit it follow. Selections by locale
+ *   compare this column. Added and filled on open when missing.
  */
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -72,6 +78,55 @@ const SCHEMA = `
   ) STRICT;
 `;
 
+/** Pages below a page (NEW or OLD in a trigger) that have no locale of their own; ends on cycles. */
+const inheritingBelow = page => `
+  WITH RECURSIVE below(id) AS (
+    SELECT id FROM pages WHERE parent = ${page}.id AND locale IS NULL
+    UNION SELECT pages.id FROM pages JOIN below ON pages.parent = below.id WHERE pages.locale IS NULL
+  ) SELECT id FROM below`;
+
+/**
+ * The effective locale of a page: its own locale, or that of its nearest ancestor that has one;
+ * NULL if there is none, also on a cycle of parents. Walks up, which ends on cycles by UNION.
+ */
+const effectiveLocaleOf = page => `(
+  WITH RECURSIVE up(id, parent, locale) AS (
+    SELECT id, parent, locale FROM pages WHERE id = ${page}.id
+    UNION SELECT pages.id, pages.parent, pages.locale FROM pages JOIN up ON pages.id = up.parent WHERE up.locale IS NULL
+  ) SELECT locale FROM up WHERE locale IS NOT NULL)`;
+
+/**
+ * Triggers that keep the effective locale of pages current, for any writer of the database. A
+ * written page gets its effective locale; when it changes, the pages below that inherit it follow;
+ * when a page is removed, the pages below that inherited from it have none. The descendants are
+ * updated in one statement, so the result is the same with recursive triggers on or off.
+ */
+const EFFECTIVE_LOCALE_SCHEMA = `
+  CREATE INDEX IF NOT EXISTS pages_effective_locale ON pages (effective_locale, type);
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_insert_v1 AFTER INSERT ON pages BEGIN
+    UPDATE pages SET effective_locale = ${effectiveLocaleOf('NEW')} WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_update_v1 AFTER UPDATE OF doc, parent ON pages BEGIN
+    UPDATE pages SET effective_locale = ${effectiveLocaleOf('NEW')} WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_inherit_v1 AFTER UPDATE OF effective_locale ON pages
+  WHEN OLD.effective_locale IS NOT NEW.effective_locale BEGIN
+    UPDATE pages SET effective_locale = NEW.effective_locale
+    WHERE id IN (${inheritingBelow('NEW')}) AND effective_locale IS NOT NEW.effective_locale;
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_delete_v1 AFTER DELETE ON pages BEGIN
+    UPDATE pages SET effective_locale = NULL WHERE id IN (${inheritingBelow('OLD')}) AND effective_locale IS NOT NULL;
+  END;
+`;
+
+/** Fills the effective locale of all pages, walking down from the pages that have a locale. */
+const FILL_EFFECTIVE_LOCALE = `
+  WITH RECURSIVE inherited(id, locale) AS (
+    SELECT id, locale FROM pages WHERE locale IS NOT NULL
+    UNION SELECT pages.id, inherited.locale FROM pages JOIN inherited ON pages.parent = inherited.id WHERE pages.locale IS NULL
+  ) UPDATE pages SET effective_locale = inherited.locale FROM inherited WHERE inherited.id = pages.id
+`;
+
 /** JSON path of a data property, e.g. date -> $.data."date", link.href -> $.data."link"."href" */
 export function dataPath(property) {
   return `$.data.${property.split('.').map(key => `"${key.replace(/["\\]/g, '\\$&')}"`).join('.')}`;
@@ -95,21 +150,28 @@ export class SqliteRepository extends ContentRepository {
       this.db.exec('PRAGMA synchronous = NORMAL');
     }
     this.db.exec(SCHEMA);
-    this.addLocaleColumn();
+    this.addLocaleColumns();
     this.statements = new Map();
     this.indexes = new Set();
   }
 
   /**
-   * The locale of a page as a virtual generated column with an index, for selections by locale.
-   * Added on open when missing, so databases created before need no migration of their data.
+   * The locale of a page as a virtual generated column, and its effective locale as a stored column
+   * kept current by triggers. Added on open when missing; the effective locale is then filled once.
    */
-  addLocaleColumn() {
+  addLocaleColumns() {
     const columns = this.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
     if (!columns.includes('locale')) {
       this.db.exec("ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL");
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS pages_locale ON pages (locale) WHERE locale IS NOT NULL');
+    if (!columns.includes('effective_locale')) {
+      this.transaction(() => {
+        this.db.exec('ALTER TABLE pages ADD COLUMN effective_locale TEXT');
+        this.db.exec(FILL_EFFECTIVE_LOCALE);
+      });
+    }
+    this.db.exec(EFFECTIVE_LOCALE_SCHEMA);
   }
 
   /** A prepared statement, prepared once. */
@@ -290,13 +352,7 @@ export class SqliteRepository extends ContentRepository {
       params.push(exclude);
     }
     if (locale !== undefined) {
-      // The pages whose effective locale is the wanted one: those that have it, and below them
-      // the pages without a locale of their own
-      where.push(`id IN (
-        WITH RECURSIVE branch(id) AS (
-          SELECT id FROM pages WHERE locale = ?
-          UNION SELECT pages.id FROM pages JOIN branch ON pages.parent = branch.id WHERE pages.locale IS NULL
-        ) SELECT id FROM branch)`);
+      where.push('effective_locale = ?');
       params.push(locale);
     }
     if (selection.below !== undefined) {

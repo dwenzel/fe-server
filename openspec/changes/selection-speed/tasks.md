@@ -11,9 +11,9 @@ All commands run in the DDEV node container, from the worktree (`/app/.worktrees
 
 ## 2. Stored effective locale
 
-- [ ] 2.1 Add the column `effective_locale`, its index and the versioned triggers on `pages` to the SQLite repository, with the fill on open when the column is missing. Verify with a unit test that a file created with the earlier schema is migrated on open and selects as before.
-- [ ] 2.2 Translate the locale of a holding page to `effective_locale = ?` in `selectPages`. Verify the contract cases of 1.1, a run with `PRAGMA recursive_triggers = ON`, and the functional tests.
-- [ ] 2.3 Describe the derived column and its triggers in the repository's header comment, and verify lint passes.
+- [x] 2.1 Add the column `effective_locale`, its index and the versioned triggers on `pages` to the SQLite repository, with the fill on open when the column is missing. Verify with a unit test that a file created with the earlier schema is migrated on open and selects as before.
+- [x] 2.2 Translate the locale of a holding page to `effective_locale = ?` in `selectPages`. Verify the contract cases of 1.1, a run with `PRAGMA recursive_triggers = ON`, and the functional tests.
+- [x] 2.3 Describe the derived column and its triggers in the repository's header comment, and verify lint passes.
 
 ## 3. Value table for properties without a plain kind
 
