@@ -1,7 +1,7 @@
 # Concept
 
 This document records why the frontend server exists and which principles its design follows.
-Specifications under `openspec/` are checked against it.
+Specifications under `openspec/` are checked against it. The terms are explained in the [content model](/content-model).
 
 ## Problem
 
@@ -39,7 +39,7 @@ The server does not mirror the internal structure of TYPO3 or of any other sourc
 - Publishing happens automatically in batches or explicitly by an editor.
 - A publishing action carries **all data required** to deliver the content. The server does not call back into the source.
 - The payload is pure data. Pre-rendered HTML fragments for nested content are not part of the model; nesting is expressed through child items. Editorial rich text is content and remains a value.
-- Files are referred to by external address for now. This keeps the source in the delivery path and is accepted as a temporary state. The aim is that the frontend defines which image variants are needed and the server produces them.
+- Files are data as well. The source uploads the files its content refers to, or refers to them by external address, which keeps another host in the delivery path. Image sizes are cut by the source for now. The aim is that the frontend defines which image variants are needed and the server produces them.
 
 ### Templates come from the frontend
 
@@ -74,8 +74,11 @@ The same holds for sources. An adapter that publishes from a CMS is a project of
 
 The server is meant to work with different template languages. A template set declares the language it is written in. Handlebars is the language the current work concentrates on; the Pug and Mustache adapters remain and are not developed further for now.
 
-## Open questions
+## Questions settled since
 
-- Who owns presentation concerns the CMS resolves today: formatted dates, interface labels, links between pages, menus.
-- How shared data (navigation, footer) is published and updated without republishing every page.
-- Which persistence the server uses.
+- **Formatted dates, labels, links and menus.** The source publishes raw dates, and templates format them with the server's [helpers](/templates/helpers). Labels are [shared data](/templates/shared-data). The server derives paths and [menus](/templates/menus) from the page tree.
+- **Navigation and footer without republishing every page.** Menus follow the stored pages, and shared documents are replaced on their own.
+- **Persistence.** Content is kept in an SQLite database file, one per target.
+- **Files.** The server stores and delivers [files the source uploads](/publishers/files), named by the digest of their content.
+
+Still open is how the server produces image variants the frontend defines.

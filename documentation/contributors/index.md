@@ -1,0 +1,114 @@
+# Development
+
+[CONTRIBUTING.md](https://github.com/dwenzel/fe-server/blob/main/CONTRIBUTING.md) describes branches, commit messages, pull requests and releases. This page describes the project and its tests.
+
+## Requirements
+
+Node.js 22.13 or later (`^22.13.0 || >=24.0.0`), or Docker. The commands below are given as they run with Node.js. If Node.js does not run on your host, run them in a container, such as the `node` service of a DDEV project:
+
+```bash
+ddev exec -s node npm ci
+```
+
+## Repository
+
+| Path | Content |
+|---|---|
+| `src/` | the server |
+| `templates/` | default template set |
+| `examples/example-set/` | example set; the functional tests run with it |
+| `spec/feServerAPI.yaml` | OpenAPI document |
+| `openspec/specs/` | requirements per capability: what the server is meant to do |
+| `openspec/changes/` | planned changes; finished ones in `archive/` |
+| `tests/unit/`, `tests/functional/` | tests |
+| `tests/fixtures/` | test data and helpers |
+| `bench/` | measurements |
+| `documentation/` | this documentation |
+
+Larger changes are planned as OpenSpec changes before they are implemented. The design documents of the archived changes record why things are as they are.
+
+## Running
+
+```bash
+npm ci
+TEMPLATE_SET=examples/example-set npm run dev
+```
+
+`npm run dev` restarts the server when a source file changes. Without `TEMPLATE_SET`, the default set is active, which has no item types.
+
+## Linting and unit tests
+
+```bash
+npm run lint
+npm run test:unit
+```
+
+## Functional tests
+
+The functional tests send requests to a running server. Start one for them, with the settings they expect:
+
+```bash
+TEST_RESET=true \
+TEMPLATE_SET=examples/example-set \
+TARGET_NAME=functional-tests \
+FILE_REDIRECTS=/test-files/=https://files.example.org \
+ENDPOINTS='probe=http://localhost:8099/data?source=probe' \
+ENDPOINT_CACHE_LIFETIME=1 \
+npm start
+```
+
+Then, in another terminal:
+
+```bash
+npm run test:functional -- --runInBand
+```
+
+- The tests **clear all content** of the server. Never start a server that holds content you need with `TEST_RESET=true`.
+- Server and tests need to run in the same directory, since the [reset](/testing/test-isolation) uses a file in `data/`.
+- `--runInBand` runs the test files one after the other. They share one server and would disturb each other.
+- `API_URL` and `API_KEY` name another address or key; the defaults are `http://localhost:8080` and `test-api-key`.
+
+A single file:
+
+```bash
+npx jest --config=jest.config.cjs tests/functional/menus.test.js
+```
+
+`npm run test:coverage` writes a coverage report to `.build/reports/coverage/`. `make help` lists shortcuts, including those for tests in Docker containers.
+
+## Continuous integration
+
+| Workflow | Runs |
+|---|---|
+| `test.yml` | unit and functional tests with coverage |
+| `test-matrix.yml` | both on Node.js 22 and 24 |
+| `docker-test.yml` | tests in Docker containers |
+| `feature-test.yml` | quick test of pushed feature branches |
+| `documentation.yml` | build of this site; publication from `main` |
+
+## Measurements
+
+The scripts in `bench/` measure what a request costs for sites of growing size. They write their databases to `data/bench/` and remove them afterwards.
+
+| Script | Measures |
+|---|---|
+| `node --expose-gc bench/menus.mjs [pages …]` | computing and rendering menus, with and without the page tree cache |
+| `node bench/sync.mjs [pages]` | page requests, idle and while pages are being published |
+| `node bench/selections.mjs [pages …]` | resolving a page selection |
+
+## Changing the API
+
+A change of the API updates `spec/feServerAPI.yaml` and the pages of this documentation that describe it.
+
+## This documentation
+
+The pages are Markdown files in `documentation/`, built into a site with [VitePress](https://vitepress.dev). The build has its own `package.json`, so that the server does not depend on it:
+
+```bash
+cd documentation
+npm ci
+npm run build
+npm run preview
+```
+
+The build fails on links to pages that do not exist. A new page also needs an entry in the sidebar, in `documentation/.vitepress/config.mjs`.

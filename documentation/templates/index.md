@@ -1,0 +1,76 @@
+# Structure of a template set
+
+A template set is what a frontend project deploys to a server: templates, the type definitions of the content they render, static files and a manifest. The server renders with exactly one active set. [Deploying a template set](/operators/template-sets) describes how a set reaches the server.
+
+The repository contains two sets to look at: the minimal default set in `templates/`, and [`examples/example-set/`](https://github.com/dwenzel/fe-server/tree/main/examples/example-set), which shows most features.
+
+## Layout
+
+```
+my-set/
+  template-set.json     manifest
+  types/                one JSON file per type definition
+  templates/            templates in the set's language, at any depth
+  static/               files served under the public path
+```
+
+Only files with an extension of the set's language are templates. Other files beside them, such as fixture scripts of a pattern library, are neither loaded nor run: a set contains no program code for the server.
+
+## Manifest
+
+```json
+{
+  "name": "my-site",
+  "version": "1.4.0",
+  "language": "handlebars",
+  "publicPath": "/assets",
+  "styles": ["css/main.css"],
+  "scripts": ["js/main.js"],
+  "shell": "@document",
+  "shared": ["lang"]
+}
+```
+
+These entries are required:
+
+| Entry | Meaning |
+|---|---|
+| `name`, `version` | Identify the set; reported on `/api/v1/version` |
+| `language` | Template language of the whole set: `handlebars`, `pug` or `mustache` |
+| `publicPath` | URL path under which the files of `static/` are served. Below it no page is resolved |
+| `styles`, `scripts` | Files in `static/` every page loads; may be empty lists |
+| `shell` | Handle of the template that forms the HTML document around a page |
+| `shared` | Names of [shared data](/templates/shared-data); may be an empty list |
+
+Two entries are optional: [`menus`](/templates/menus) and [`emailProtection`](/templates/email-protection).
+
+## Template languages
+
+Handlebars is the language the server is developed for. Types, slot bindings, handles, menus and shared data work in Handlebars sets.
+
+Sets in Pug or Mustache are supported to a smaller extent: they render every page with `templates/<language>/pages/page` and every item with `templates/<language>/items/item`, whatever its type.
+
+The rest of this section describes Handlebars sets.
+
+## Generic templates
+
+The lists of all pages and items (`/api/v1/pages`, `/api/v1/items`) and the error pages do not belong to a type. They are rendered with these templates of the set:
+
+```
+templates/<language>/pages/page-list
+templates/<language>/items/item-list
+templates/<language>/errors/error
+templates/<language>/layouts/main
+```
+
+If the error template is missing or fails, the server answers with a minimal error page.
+
+## Validation
+
+The server activates a set only if all of this holds, and otherwise reports every problem:
+
+- the manifest is complete and valid;
+- the type definitions form a valid set;
+- every type rendered by a template names one that exists;
+- every handle is unique;
+- every template compiles.

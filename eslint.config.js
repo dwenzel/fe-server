@@ -4,7 +4,7 @@ import globals from 'globals';
 export default [
   {
     // Local scratch checkouts and files, and generated output
-    ignores: ['tmp/**', '.build/**', 'coverage/**', '.worktrees/**']
+    ignores: ['tmp/**', '.build/**', 'coverage/**', '.worktrees/**', 'documentation/.vitepress/cache/**', 'documentation/.vitepress/dist/**']
   },
   js.configs.recommended,
   {
