@@ -283,6 +283,41 @@ describe('SqliteRepository', () => {
     repository.close();
   });
 
+  test('counts the pages below a small subtree starting from the subtree, and below a large one from the pages of the types', async () => {
+    const repository = new SqliteRepository();
+    const write = (id, parent) => repository.replacePage({ id, parent, slug: id, type: 'article', data: { categories: ['a'] } }, null);
+    await write('small', null);
+    await write('large', null);
+    for (let i = 0; i < 3; i++) {
+      await write(`s${i}`, 'small');
+    }
+    for (let i = 0; i < 2000; i++) {
+      await write(`l${i}`, 'large');
+    }
+    const prepare = repository.db.prepare.bind(repository.db);
+    const firstStep = async below => {
+      const counts = [];
+      repository.db.prepare = sql => {
+        const statement = prepare(sql);
+        return sql.startsWith('SELECT count(*)') ? { get: (...args) => { counts.push([sql, args]); return statement.get(...args); } } : statement;
+      };
+      const result = await repository.selectPages({ pick: 'pages', type: 'article', filter: [{ property: 'categories', equals: 'a' }], below }, ['article'], {}, { locale: undefined });
+      repository.db.prepare = prepare;
+      const [sql, args] = counts[0];
+      return { total: result.total, plan: prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(row => row.detail) };
+    };
+
+    const small = await firstStep('small');
+    expect(small.total).toBe(3);
+    expect(small.plan.findIndex(detail => detail.includes('json_each'))).toBeLessThan(small.plan.findIndex(detail => /SEARCH pages|SCAN pages/.test(detail)));
+
+    const large = await firstStep('large');
+    expect(large.total).toBe(2000);
+    expect(large.plan.join(' ')).not.toContain('CROSS JOIN');
+    expect(large.plan.findIndex(detail => /SEARCH pages|SCAN pages/.test(detail))).toBeLessThan(large.plan.findIndex(detail => detail.includes('json_each')));
+    repository.close();
+  });
+
   test('creates no index for a property without a plain kind', async () => {
     const repository = new SqliteRepository();
     await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'tags' }] }, ['news']);
