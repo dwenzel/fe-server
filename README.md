@@ -95,6 +95,11 @@ Environment variables:
 | `PAGE_CACHE` | `memory` | Page cache backend: `memory` or `off`, see [Page cache](#page-cache) |
 | `PAGE_CACHE_LIFETIME` | `86400` | Seconds a page is kept at most; it ends at midnight in `TIME_ZONE` at the latest |
 | `PAGE_CACHE_MAX_SIZE` | `256` | Megabytes of pages the memory backend keeps at most; the pages used least recently are dropped first |
+| `ENDPOINTS` | none | Comma-separated `name=address` pairs, such as `jobs=https://cms.example.org/?type=100`; the server answers `/endpoints/<name>` with the JSON of the address, see [Endpoints of other systems](#endpoints-of-other-systems) |
+| `ENDPOINT_CACHE_LIFETIME` | `300` | Seconds an endpoint answer is used without asking its source |
+| `ENDPOINT_STALE_LIMIT` | `86400` | Seconds the last good answer is served while the source fails |
+| `ENDPOINT_TIMEOUT` | `10` | Seconds to wait for a source |
+| `ENDPOINT_MAX_SIZE` | `5` | Megabytes an endpoint answer may have |
 | `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, such as `/fileadmin/=https://cms.example.org`; requests for files under a prefix are redirected to the file host, see [Images and other files](#images-and-other-files) |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | Logging |
 | `TEST_RESET` | off | `true` lets the functional tests clear all content through the reset marker; set it only for a server the functional tests run against |
@@ -305,6 +310,21 @@ An absolute address keeps a page correct whichever host serves it. A path relati
 - This is a bridge until the server manages files itself, and will be removed then.
 
 Files managed by the server itself (originals uploaded by the source, with image variants defined by the template set) are planned in the OpenSpec change `deliver-assets`.
+
+### Endpoints of other systems
+
+Some content is a browser application that loads JSON from another system, for example a job list from the CMS. The server can fetch that data itself and serve it from its own host, so the other system needs no cross-origin settings and the page carries no address of it:
+
+```
+ENDPOINTS=jobs=https://cms.example.org/?type=100,job-filters=https://cms.example.org/?type=200
+```
+
+- `/endpoints/jobs?category=7` asks `https://cms.example.org/?type=100&category=7` and returns its JSON with its status. Content and mappings use the local address; each deployment sets where it points.
+- **Kept answers:** an answer with status 200 is kept per endpoint and query string for `ENDPOINT_CACHE_LIFETIME` seconds. After that it is still returned while the source is asked once in the background; when the source fails, the last good answer is returned for up to `ENDPOINT_STALE_LIMIT` seconds. Without one, the server answers 502, or 504 if the source did not answer in time. `X-Cache` says `HIT`, `STALE` or `MISS`.
+- **What is passed on:** only `Accept` and `Accept-Language`, no cookies or credentials. Redirects of the source are not followed. Only JSON answers (`application/json` or `…+json`) up to `ENDPOINT_MAX_SIZE` are returned.
+- Only `Accept-Language` reaches the source, and it is not part of the kept answer's key: an endpoint whose answer depends on the language needs the language in its query. Endpoints that need a login are not supported.
+- Names hold lowercase letters, digits and hyphens. While endpoints are configured, the path `/endpoints/` belongs to them: a top-level page with the slug `endpoints` is not reachable.
+- Kept answers live in memory, within the size limit of `PAGE_CACHE_MAX_SIZE`. Page writes do not clear them.
 
 ### Email addresses
 

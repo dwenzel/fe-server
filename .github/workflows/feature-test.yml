@@ -47,6 +47,8 @@ jobs:
           TEST_RESET: 'true'
           TEMPLATE_SET: examples/example-set
           FILE_REDIRECTS: /test-files/=https://files.example.org
+          ENDPOINTS: probe=http://localhost:8099/data?source=probe
+          ENDPOINT_CACHE_LIFETIME: '1'
           TARGET_NAME: functional-tests
           PORT: 8080
           API_KEY: test-api-key
