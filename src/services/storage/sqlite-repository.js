@@ -32,6 +32,7 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { ContentRepository } from './content-repository.js';
+import { fileDigestsOfJson } from '../files/file-references.js';
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS pages (
@@ -254,27 +255,27 @@ const BOOLEAN = "('true', 'false')";
 
 /**
  * Managed files (see services/files/file-store.js): a row per stored file, and the index of which
- * document refers to which file. A document refers to a file by a string of the form
- * /files/<64 hexadecimal digits>/<name> anywhere in its JSON. Triggers keep file_refs current for
- * any writer: a written page, item or shared document gets its references anew, a removed one loses
- * them. When a reference goes, the file's released_at is set, from which its retention is counted.
+ * document refers to which file. The references of a document are found by the SQL function
+ * file_digests, which this repository registers (see services/files/file-references.js for the
+ * rule). Triggers keep file_refs current on every write through this repository: a written page,
+ * item or shared document gets its references anew, a removed one loses them. When a reference
+ * goes, the file's released_at is set, from which its retention is counted.
  */
-const FILE_REFERENCE_GLOB = `'/files/${'[0-9a-f]'.repeat(64)}/*'`;
-
 const fileReferencesOf = (doc, kind, key) => `
   DELETE FROM file_refs WHERE kind = '${kind}' AND doc_key = ${key};
   INSERT INTO file_refs (kind, doc_key, digest)
-    SELECT DISTINCT '${kind}', ${key}, substr(value, 8, 64) FROM json_tree(${doc})
-    WHERE type = 'text' AND value GLOB ${FILE_REFERENCE_GLOB};`;
+    SELECT '${kind}', ${key}, value FROM json_each(file_digests(${doc}));`;
+
+const FILE_TRIGGER_NAMES = ['pages', 'items', 'shared'].flatMap(table => ['insert', 'update', 'delete'].map(event => `${table}_file_refs_${event}`));
 
 const fileTriggers = (table, kind, key) => `
-  CREATE TRIGGER IF NOT EXISTS ${table}_file_refs_insert AFTER INSERT ON ${table} BEGIN
+  CREATE TRIGGER ${table}_file_refs_insert AFTER INSERT ON ${table} BEGIN
     ${fileReferencesOf('NEW.doc', kind, key('NEW'))}
   END;
-  CREATE TRIGGER IF NOT EXISTS ${table}_file_refs_update AFTER UPDATE OF doc ON ${table} BEGIN
+  CREATE TRIGGER ${table}_file_refs_update AFTER UPDATE OF doc ON ${table} BEGIN
     ${fileReferencesOf('NEW.doc', kind, key('NEW'))}
   END;
-  CREATE TRIGGER IF NOT EXISTS ${table}_file_refs_delete AFTER DELETE ON ${table} BEGIN
+  CREATE TRIGGER ${table}_file_refs_delete AFTER DELETE ON ${table} BEGIN
     DELETE FROM file_refs WHERE kind = '${kind}' AND doc_key = ${key('OLD')};
   END;`;
 
@@ -298,6 +299,11 @@ const FILES_SCHEMA = `
   CREATE TRIGGER IF NOT EXISTS file_refs_released AFTER DELETE ON file_refs BEGIN
     UPDATE files SET released_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE digest = OLD.digest;
   END;
+`;
+
+/** The triggers, created anew on every open, so that a database follows the current rule. */
+const FILE_TRIGGERS = `
+  ${FILE_TRIGGER_NAMES.map(name => `DROP TRIGGER IF EXISTS ${name};`).join('\n  ')}
   ${fileTriggers('pages', 'page', row => `${row}.id`)}
   ${fileTriggers('items', 'item', row => `${row}.id`)}
   ${fileTriggers('shared', 'shared', row => `${row}.name || '|' || ${row}.locale`)}
@@ -306,14 +312,11 @@ const FILES_SCHEMA = `
 /** References of documents stored before the index existed. */
 const FILL_FILE_REFS = `
   INSERT INTO file_refs (kind, doc_key, digest)
-    SELECT DISTINCT 'page', p.id, substr(t.value, 8, 64) FROM pages p, json_tree(p.doc) t
-    WHERE t.type = 'text' AND t.value GLOB ${FILE_REFERENCE_GLOB};
+    SELECT 'page', p.id, d.value FROM pages p, json_each(file_digests(p.doc)) d;
   INSERT INTO file_refs (kind, doc_key, digest)
-    SELECT DISTINCT 'item', i.id, substr(t.value, 8, 64) FROM items i, json_tree(i.doc) t
-    WHERE t.type = 'text' AND t.value GLOB ${FILE_REFERENCE_GLOB};
+    SELECT 'item', i.id, d.value FROM items i, json_each(file_digests(i.doc)) d;
   INSERT INTO file_refs (kind, doc_key, digest)
-    SELECT DISTINCT 'shared', s.name || '|' || s.locale, substr(t.value, 8, 64) FROM shared s, json_tree(s.doc) t
-    WHERE t.type = 'text' AND t.value GLOB ${FILE_REFERENCE_GLOB};
+    SELECT 'shared', s.name || '|' || s.locale, d.value FROM shared s, json_each(file_digests(s.doc)) d;
 `;
 
 export class SqliteRepository extends ContentRepository {
@@ -341,9 +344,11 @@ export class SqliteRepository extends ContentRepository {
 
   /** The tables of managed files; on first open, the references of documents already stored. */
   addFileTables() {
+    this.db.function('file_digests', { deterministic: true }, fileDigestsOfJson);
     const hadIndex = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'file_refs'").get() !== undefined;
     this.transaction(() => {
       this.db.exec(FILES_SCHEMA);
+      this.db.exec(FILE_TRIGGERS);
       if (!hadIndex) {
         this.db.exec(FILL_FILE_REFS);
       }

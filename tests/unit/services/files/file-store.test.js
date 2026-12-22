@@ -103,12 +103,14 @@ describe('File store', () => {
       await repository.replacePage(page('p1', { teaser: { picture: { src: addressOf(a), list: [addressOf(b, 'x.pdf'), addressOf(a)] } } }), null);
       await repository.replaceIndependentItem({ item: { id: 'i1', type: 'text', data: { href: addressOf(b) } }, slots: {}, embedded: [] });
       await repository.putShared('footer', 'de-DE', { logo: addressOf(a) });
-      await repository.replacePage(page('p2', { text: `see ${addressOf(a)}`, other: '/files/short/x.jpg' }), null);
+      await repository.replacePage(page('p2', { text: `https://cdn.example.org${addressOf(a)}`, other: '/files/short/x.jpg' }), null);
+      await repository.replacePage(page('p3', { body: `<p><a href="${addressOf(b, 'report.pdf')}">Report</a></p>` }), null);
 
       expect(referenced()).toEqual([
         { kind: 'item', key: 'i1', digest: b },
         { kind: 'page', key: 'p1', digest: a },
         { kind: 'page', key: 'p1', digest: b },
+        { kind: 'page', key: 'p3', digest: b },
         { kind: 'shared', key: 'footer|de-DE', digest: a }
       ]);
     });
@@ -122,6 +124,14 @@ describe('File store', () => {
       expect(await store.sweep()).toEqual([digest]);
       expect(store.has(digest)).toBe(false);
       await expect(readFile(store.pathOf(digest))).rejects.toThrow();
+    });
+
+    test('a file linked only from rich text is kept', async () => {
+      const digest = (await upload('linked')).digest;
+      await repository.replacePage(page('p1', { body: `<a href="${addressOf(digest, 'linked.pdf')}">linked</a>` }), null);
+
+      offset = 30 * DAY;
+      expect(await store.sweep()).toEqual([]);
     });
 
     test('a referenced file is kept however old it is', async () => {

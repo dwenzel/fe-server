@@ -27,7 +27,7 @@ describe('Managed files', () => {
     slug: `files-${run}`,
     type: 'default',
     data: { description: `/files/${digestOf(picture)}/picture.png` },
-    slots: { main: [{ id: uuidv4(), type: 'text', data: { headline: 'Report', text: `/files/${digestOf(report)}/report.pdf` } }] }
+    slots: { main: [{ id: uuidv4(), type: 'text', data: { headline: 'Report', text: `<p>See <a href="/files/${digestOf(report)}/report.pdf">the report</a>.</p>` } }] }
   };
   const item = { id: uuidv4(), type: 'text', data: { text: `/files/${digestOf(report)}/annual report.pdf` } };
 

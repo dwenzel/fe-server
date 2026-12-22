@@ -1,21 +1,32 @@
 /**
- * References to managed files in submitted documents: strings that begin with
- * /files/<64 hexadecimal digits>/, as the repository indexes them (see sqlite-repository.js).
+ * References to managed files in submitted documents. A reference is the address
+ * /files/<64 hexadecimal digits>/ at the start of a string, or inside a string after a quote, `=`,
+ * `(`, a comma or white space, as in rich text (`<a href="/files/…">`), `srcset` or CSS `url(…)`.
+ * The path of an address on another host (`https://example.org/files/…`) is not a reference.
+ * The repository indexes references with the same rule (see sqlite-repository.js).
  */
-export const FILE_REFERENCE = /^\/files\/([0-9a-f]{64})\//;
+const FILE_ADDRESS = /(?<![^\s"'=(,])\/files\/([0-9a-f]{64})\//g;
 
 const escape = segment => String(segment).replace(/~/g, '~0').replace(/\//g, '~1');
 
 /**
- * The file references in a JSON value, with their location as a JSON Pointer.
+ * The digests of the managed files a text refers to, each once.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function digestsIn(text) {
+  return [...new Set(Array.from(text.matchAll(FILE_ADDRESS), match => match[1]))];
+}
+
+/**
+ * The file references in a JSON value, with the location of their string as a JSON Pointer.
  * @param {*} value
  * @param {string} [location]
  * @returns {Array<{ digest: string, location: string }>}
  */
 export function fileReferences(value, location = '') {
   if (typeof value === 'string') {
-    const match = FILE_REFERENCE.exec(value);
-    return match ? [{ digest: match[1], location }] : [];
+    return digestsIn(value).map(digest => ({ digest, location }));
   }
   if (Array.isArray(value)) {
     return value.flatMap((element, index) => fileReferences(element, `${location}/${index}`));
@@ -24,6 +35,22 @@ export function fileReferences(value, location = '') {
     return Object.entries(value).flatMap(([key, element]) => fileReferences(element, `${location}/${escape(key)}`));
   }
   return [];
+}
+
+/**
+ * The digests of the managed files a stored JSON document refers to, each once, as a JSON list;
+ * registered as the SQL function file_digests of the content database.
+ * @param {string} json
+ * @returns {string}
+ */
+export function fileDigestsOfJson(json) {
+  let document;
+  try {
+    document = JSON.parse(json);
+  } catch {
+    return '[]';
+  }
+  return JSON.stringify([...new Set(fileReferences(document).map(reference => reference.digest))]);
 }
 
 /**

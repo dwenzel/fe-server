@@ -295,7 +295,7 @@ Content stored before the server recorded publications is listed with `null` for
 
 Published data refers to a file in one of two ways: by an **external address**, or as a **file uploaded** to the server.
 
-**Uploaded files.** A source uploads the content of a file as it is, named by the SHA-256 of that content, and refers to it as `/files/<digest>/<name>`, a path string wherever an address goes. Templates receive the string unchanged. The name is free: the digest alone selects the file, so the same file may appear under several names.
+**Uploaded files.** A source uploads the content of a file as it is, named by the SHA-256 of that content, and refers to it as `/files/<digest>/<name>`, a path string wherever an address goes, also inside rich text (`<a href="/files/<digest>/report.pdf">`), `srcset` or CSS `url(…)`. Templates receive the string unchanged. The path of an address on another host is not taken for a file of the server. The name is free: the digest alone selects the file, so the same file may appear under several names.
 
 1. Ask which files are missing: `POST /api/v1/backend/files/missing` with `{ "digests": ["9f86…", …] }` answers `{ "missing": [ … ] }`.
 2. Upload each missing file: `PUT /api/v1/backend/files/<digest>` with the content as body and its media type in `Content-Type`. The server checks the content against the digest and answers `201` for a new file, `200` for one it holds, `400` if the content does not match, `413` above `FILE_MAX_SIZE`, `415` for a media type not in `FILE_TYPES`. `HEAD` on the same path answers `200` or `404`.

@@ -31,7 +31,7 @@ Alternative, the source uploads originals and the server cuts the sizes the temp
 Alternative, the server fetches files from the source when needed: contradicts the principle that a publishing action carries everything and that the server does not call back.
 
 ### References are addresses on the server
-Published data refers to a managed file by its path on the server, `/files/<digest>/<name>`, as a string wherever the schema allows an address. Templates receive it unchanged, so they need no change and no lookup happens at rendering. The server recognises a reference by the form of the path: a string that starts with `/files/`, followed by 64 lowercase hexadecimal digits and `/`. The name after the digest is free; it gives the address a readable ending and a file extension, and is not checked against the upload.
+Published data refers to a managed file by its path on the server, `/files/<digest>/<name>`, as a string wherever the schema allows an address. Templates receive it unchanged, so they need no change and no lookup happens at rendering. The server recognises a reference by the form of the path: `/files/`, followed by 64 lowercase hexadecimal digits and `/`, at the start of a string or inside one after a quote, `=`, `(`, a comma or white space. So links and images in rich text (`<a href="/files/…">`), `srcset` and CSS `url(…)` count, while the path of an address on another host (`https://example.org/files/…`) does not. The same rule serves the completeness check and the reference index; the index uses it through a SQL function the server registers on the database. The name after the digest is free; it gives the address a readable ending and a file extension, and is not checked against the upload.
 
 Alternative, an object such as `{ "file": "<digest>" }` resolved at rendering: needs every schema and template to know the shape, and a lookup per file on every render.
 
@@ -60,7 +60,8 @@ A file that no document refers to is removed when the retention period (`FILE_RE
 
 - [Every size of an image is uploaded and stored] → Storage grows with the number of sizes, as it does in the CMS. Identical files are stored once, and unreferenced files are removed.
 - [Sizes stay defined in the source] → A changed breakpoint needs the images published again. Accepted for now; the later server-side cutting removes it.
-- [A string that happens to start with `/files/` and a digest is taken for a reference] → Such strings do not occur by chance; the form is fixed and documented.
+- [A string that happens to contain `/files/` and a digest after a quote, `=` or white space is taken for a reference] → Such text does not occur by chance; the form is fixed and documented. At worst a document is refused until the file is uploaded, or a file is kept longer.
+- [The reference index depends on a SQL function of the server] → A tool that writes documents into the database directly would fail on the triggers; content is written only through the server.
 - [Large uploads hold a request open] → Streamed to disk, limited by `FILE_MAX_SIZE`.
 - [The publisher must change before any of this is used] → Its change is proposed in its own project; until then, external addresses keep working unchanged.
 
