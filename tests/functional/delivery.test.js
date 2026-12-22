@@ -160,6 +160,31 @@ describe('Delivery of the item tree', () => {
       const alone = (await deliver(`/items/${list.id}`)).body.selected.selection;
       expect(alone.entries.map(page => page.id)).toEqual([english.id, german.id]);
     });
+
+    test('listed pages are picked in the listed order, without the page itself and regardless of locale', async () => {
+      const section = await createPage({ id: uuidv4(), slug: `picked-${uuidv4()}` });
+      const de = await createPage({ id: uuidv4(), parent: section.id, slug: 'de', locale: 'de-DE' });
+      const en = await createPage({ id: uuidv4(), parent: section.id, slug: 'en', locale: 'en-US' });
+      const article = (parent, slug, date) => createPage({ id: uuidv4(), parent: parent.id, slug, type: 'list', data: { description: date } });
+      const first = await article(en, 'first', '2026-01-01');
+      const fallback = await article(de, 'fallback', '2026-02-01');
+      const holderId = uuidv4();
+      const picked = { pick: 'pages', ids: [fallback.id, holderId, uuidv4(), first.id] };
+      const holder = await createPage({ id: holderId, parent: en.id, slug: 'start', slots: { main: [{ id: uuidv4(), type: 'collection', data: { selection: picked } }] } });
+
+      const delivered = (await deliver(`/pages/${holder.id}`)).body;
+      expectDocumented(validate.page, delivered);
+      const selected = delivered.slots.main[0].selected.selection;
+      expect(selected.total).toBe(2);
+      expect(selected.entries.map(page => page.path)).toEqual([`/${section.slug}/de/fallback`, `/${section.slug}/en/first`]);
+    });
+
+    test('a selection without type or with an id that is not a UUID is refused', async () => {
+      for (const selection of [{ pick: 'pages' }, { pick: 'pages', ids: ['page-1'] }]) {
+        const response = await backend.post('/items', { id: uuidv4(), type: 'collection', data: { selection } });
+        expect({ selection, status: response.status }).toEqual({ selection, status: 400 });
+      }
+    });
   });
 
   test('an item of delivery mode data is delivered as JSON by id, also when HTML is asked for', async () => {

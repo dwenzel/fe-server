@@ -5,6 +5,8 @@
  *   {
  *     "pick": "items" | "pages",
  *     "type": "news",                       // or ["news", "event"]; each includes the types derived from it
+ *     "ids": ["<id>", ...],                 // the entries to pick, in this order; type, filters and below
+ *                                           // restrict them, an order replaces the listed order
  *     "filter": [                           // every filter must hold
  *       { "property": "category", "equals": "sport" },
  *       { "property": "category", "in": ["sport", "culture"] },
@@ -16,8 +18,9 @@
  *     "below": "<page id>"                  // pages only: limit to the pages below this page
  *   }
  *
- * A property names a property of the data, nested properties separated by dots. A filter on a
- * property that holds a list holds if one of its values matches.
+ * A selection states a type, ids or both. A property names a property of the data, nested
+ * properties separated by dots. A filter on a property that holds a list holds if one of its
+ * values matches. Listed ids the repository does not hold are left out.
  */
 
 export const SELECTION_SCHEMA_ID = 'selection';
@@ -25,7 +28,8 @@ export const SELECTION_SCHEMA_ID = 'selection';
 export const SELECTION_SCHEMA = {
   $id: SELECTION_SCHEMA_ID,
   type: 'object',
-  required: ['pick', 'type'],
+  required: ['pick'],
+  anyOf: [{ required: ['type'] }, { required: ['ids'] }],
   additionalProperties: false,
   properties: {
     pick: { enum: ['items', 'pages'] },
@@ -35,6 +39,7 @@ export const SELECTION_SCHEMA = {
         { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', minLength: 1 } }
       ]
     },
+    ids: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', format: 'uuid' } },
     filter: {
       type: 'array',
       items: {
@@ -70,8 +75,11 @@ export const SELECTION_SCHEMA = {
 
 const KIND_OF_PICK = { items: 'item', pages: 'page' };
 
-/** The type names of a selection: its type, or its list of types. */
+/** The type names of a selection: its type, its list of types, or none. */
 export function typeNamesOf(selection) {
+  if (selection.type === undefined) {
+    return [];
+  }
   return Array.isArray(selection.type) ? selection.type : [selection.type];
 }
 
@@ -253,16 +261,22 @@ function holds(filter, data) {
 }
 
 /**
- * Filters, orders and pages candidates.
+ * Filters, orders and pages candidates. With ids, only the listed candidates, in the listed order
+ * unless the selection states an ordering.
  * @param {Array<{id: string, data: Object}>} candidates
  * @returns {{ total: number, entries: Array }}
  */
 export function applySelection(selection, candidates) {
   const filters = selection.filter || [];
   const order = selection.order || [];
+  const listed = selection.ids === undefined ? null : new Map(selection.ids.map((id, index) => [id, index]));
   const matches = candidates
+    .filter(candidate => listed === null || listed.has(candidate.id))
     .filter(candidate => filters.every(filter => holds(filter, candidate.data || {})))
     .sort((a, b) => {
+      if (listed !== null && order.length === 0) {
+        return listed.get(a.id) - listed.get(b.id);
+      }
       for (const { property, direction } of order) {
         const result = compareValues(valueAt(a.data || {}, property), valueAt(b.data || {}, property));
         if (result !== 0) {
@@ -295,16 +309,20 @@ export class SelectionResolver {
   /**
    * @param {Object} selection - a valid selection
    * @param {{ id?: string, locale?: string }} [holder] - the page the selection is delivered in: a
-   *   selection of pages does not pick it, and keeps to its locale if it has one. The public query
-   *   passes only a locale.
+   *   selection of pages does not pick it, and keeps to its locale if it has one, unless it lists
+   *   ids (the publisher chose the language version of listed pages). The public query passes only
+   *   a locale.
    * @returns {Promise<{ total: number, entries: Array }>}
    */
   async resolve(selection, holder) {
     return selection.pick === 'pages' ? this.resolvePages(selection, holder) : this.resolveItems(selection);
   }
 
-  /** The selected types and every type derived from one of them. */
+  /** The selected types and every type derived from one of them; without a type, every type of the kind. */
   typesOf(kind, names) {
+    if (names === undefined) {
+      return this.typeRegistry.list(kind).map(type => type.name);
+    }
     const wanted = Array.isArray(names) ? names : [names];
     return this.typeRegistry.list(kind)
       .map(type => type.name)
@@ -348,7 +366,7 @@ export class SelectionResolver {
     if (holder && holder.id !== undefined) {
       options.exclude = holder.id;
     }
-    if (holder && holder.locale !== undefined) {
+    if (holder && holder.locale !== undefined && selection.ids === undefined) {
       options.locale = holder.locale;
     }
     const result = await this.contentStore.repository.selectPages(selection, types, this.plainKindsOf('page', types, selection), options);
