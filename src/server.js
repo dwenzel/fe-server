@@ -37,6 +37,9 @@ import { PageCache } from './services/cache/page-cache.js';
 import { MemoryCacheBackend } from './services/cache/memory-backend.js';
 import { notifyingChanges } from './services/storage/change-notifying-repository.js';
 import { createPageCacheMiddleware } from './middleware/pageCache.js';
+import { endpointsFrom, ENDPOINT_PREFIX } from './config/endpoints.js';
+import { EndpointProxy } from './services/endpoints/endpoint-proxy.js';
+import { createEndpointsRouter } from './routers/endpointsRouter.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -95,6 +98,19 @@ try {
   logger.info(pageCacheSettings.backend === 'off'
     ? 'Page cache: off'
     : `Page cache: ${pageCacheSettings.backend}, lifetime ${pageCacheSettings.lifetime} s, at most ${pageCacheSettings.maxSize / 1024 / 1024} MB`);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
+// Endpoints of other systems served under /endpoints/<name> (ENDPOINTS=jobs=https://cms.example.org/?type=100)
+let endpointProxy = null;
+try {
+  const endpointSettings = endpointsFrom(process.env);
+  if (endpointSettings.endpoints.size) {
+    endpointProxy = new EndpointProxy(endpointSettings, { backend: new MemoryCacheBackend(pageCacheSettings.maxSize), logger });
+    endpointSettings.endpoints.forEach((address, name) => logger.info(`Endpoint ${ENDPOINT_PREFIX}${name} -> ${address}`));
+  }
 } catch (error) {
   logger.error(error.message);
   process.exit(1);
@@ -216,6 +232,7 @@ logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
 app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(createFileRedirectsRouter(fileRedirects));
+app.use(createEndpointsRouter(endpointProxy));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
 app.use('/', createPageCacheMiddleware(pageCache, logger), (req, res, next) => active.pagesRouter(req, res, next));
 
