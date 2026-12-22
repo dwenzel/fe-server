@@ -1,7 +1,7 @@
 ---
 layout: home
 hero:
-  name: Frontend Server
+  name: Frontend Server Fortlet
   text: Pages from published data
   tagline: A content source publishes data, a frontend project deploys templates, and the server delivers HTML and JSON.
   actions:

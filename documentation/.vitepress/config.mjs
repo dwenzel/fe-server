@@ -8,8 +8,8 @@ const section = (text, items) => ({
 });
 
 export default defineConfig({
-  title: 'Frontend Server',
-  description: 'Documentation of the Frontend Server: operation, template sets, publishing and development',
+  title: 'Frontend Server Fortlet',
+  description: 'Documentation of the Frontend Server Fortlet: operation, template sets, publishing and development',
   lang: 'en',
   // The site is served from https://dwenzel.github.io/fe-server/
   base: '/fe-server/',

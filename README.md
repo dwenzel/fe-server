@@ -1,15 +1,40 @@
-# Frontend Server
+# Frontend Server Fortlet
+
+```
+                 |>
+                 |
+   _   _   _     |     _   _   _
+  | |_| |_| |    |    | |_| |_| |
+  |         |_   _   _|         |
+  |   []    | |_| |_| |   []    |
+  |         |   ___   |         |
+  |   []    |  /|||\  |   []    |
+  |         |  |||||  |         |
+ _|_________|__|||||__|_________|_
+```
 
 [![Test](https://github.com/dwenzel/fe-server/actions/workflows/test.yml/badge.svg)](https://github.com/dwenzel/fe-server/actions/workflows/test.yml)
 [![Matrix Testing](https://github.com/dwenzel/fe-server/actions/workflows/test-matrix.yml/badge.svg)](https://github.com/dwenzel/fe-server/actions/workflows/test-matrix.yml)
 [![Docker Testing](https://github.com/dwenzel/fe-server/actions/workflows/docker-test.yml/badge.svg)](https://github.com/dwenzel/fe-server/actions/workflows/docker-test.yml)
 [![Node.js Version](https://img.shields.io/badge/node-%5E22.13%20%7C%7C%20%3E%3D24-brightgreen.svg)](https://nodejs.org)
 
+**fortlet**, *noun*: a small fort. Too small for a legion, just right for a website.
+
+## Why?
+
+A content management system is a fine place to manage content. It is less fond of being visited by the entire internet, and yet that is what we usually make it do.
+
+Fortlet stands in front. The CMS hands over its content at the gate, as plain data, and may then go back to sleep, be updated, or have one of its days. The frontend team brings the templates and never has to learn what a content element is. The guard at the gate checks everyone's papers against a JSON Schema and cannot be bribed.
+
+The garrison consists of one Node.js process and one SQLite file. There is no moat, no drawbridge and no cluster of catapults. If you need to defend an empire, you may want a bigger fort. For the rest of us, there is Fortlet.
+
+## What it does
+
 A server that delivers websites from published data. A content source, such as a CMS, publishes pages and items as JSON. A frontend project deploys a template set with templates and type definitions. The server checks the content against the types and delivers it as HTML or JSON. Source and frontend do not need to know each other's internals.
 
 ```
 content source (CMS)  --- publish: data --->  +-----------------+
-                                              | Frontend Server |  --- HTML / JSON --->  visitor
+                                              |     Fortlet     |  --- HTML / JSON --->  visitor
 frontend project  --- deploy: templates --->  +-----------------+
 ```
 
