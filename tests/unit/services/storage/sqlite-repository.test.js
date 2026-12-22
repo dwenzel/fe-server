@@ -74,12 +74,7 @@ describe('SqliteRepository', () => {
     again.close();
   });
 
-  test('fills the effective locale of a database created without it, and keeps it current afterwards', async () => {
-    const location = fileLocation();
-    const old = new DatabaseSync(location);
-    old.exec(`CREATE TABLE pages (id TEXT PRIMARY KEY, parent TEXT, slug TEXT, is_root INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL, doc TEXT NOT NULL) STRICT;
-      ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL`);
-    const insert = old.prepare('INSERT INTO pages (id, parent, slug, is_root, type, doc) VALUES (?, ?, ?, ?, ?, ?)');
+  describe('effective locale in page_locales', () => {
     const pages = [
       { id: 'root', isRoot: true, slug: '' },
       { id: 'de', parent: 'root', slug: 'de', locale: 'de-DE' },
@@ -90,26 +85,94 @@ describe('SqliteRepository', () => {
       { id: 'own', parent: 'de', slug: 'own', type: 'article', locale: 'en-GB' },
       { id: 'orphan', parent: 'missing', slug: 'orphan', type: 'article' }
     ];
-    for (const page of pages) {
-      insert.run(page.id, page.parent ?? null, page.slug, page.isRoot ? 1 : 0, page.type ?? 'default', JSON.stringify(page));
-    }
-    old.close();
+    const expected = { root: null, de: 'de-DE', en: 'en-US', d1: 'de-DE', d2: 'de-DE', e1: 'en-US', own: 'en-GB', orphan: null };
     const articles = async (repository, locale) =>
       (await repository.selectPages({ pick: 'pages', type: 'article' }, ['article'], {}, { locale })).entries.map(page => page.id).sort();
+    const stored = repository => Object.fromEntries(repository.db.prepare('SELECT id, effective_locale FROM page_locales').all()
+      .map(row => [row.id, row.effective_locale]));
+    const schemaNames = repository => repository.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%effective%' OR name LIKE 'page_locales%' ORDER BY name").all()
+      .map(row => row.name);
 
-    const repository = new SqliteRepository({ location });
-    const stored = Object.fromEntries(repository.db.prepare('SELECT id, effective_locale FROM pages').all().map(row => [row.id, row.effective_locale]));
-    expect(stored).toEqual({ root: null, de: 'de-DE', en: 'en-US', d1: 'de-DE', d2: 'de-DE', e1: 'en-US', own: 'en-GB', orphan: null });
-    expect(await articles(repository, 'de-DE')).toEqual(['d1', 'd2']);
-    await repository.replacePage({ ...pages[3], parent: 'en' }, null);
-    expect(await articles(repository, 'en-US')).toEqual(['d1', 'd2', 'e1']);
-    repository.close();
+    /** A file as an earlier version left it: with the virtual locale column, and optionally with the stored column of version 1. */
+    const earlierFile = (withColumn) => {
+      const location = fileLocation();
+      const old = new DatabaseSync(location);
+      old.exec(`CREATE TABLE pages (id TEXT PRIMARY KEY, parent TEXT, slug TEXT, is_root INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL, doc TEXT NOT NULL) STRICT;
+        ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL`);
+      const insert = old.prepare('INSERT INTO pages (id, parent, slug, is_root, type, doc) VALUES (?, ?, ?, ?, ?, ?)');
+      for (const page of pages) {
+        insert.run(page.id, page.parent ?? null, page.slug, page.isRoot ? 1 : 0, page.type ?? 'default', JSON.stringify(page));
+      }
+      if (withColumn) {
+        old.exec(`ALTER TABLE pages ADD COLUMN effective_locale TEXT;
+          UPDATE pages SET effective_locale = 'stale';
+          CREATE INDEX pages_effective_locale ON pages (effective_locale, type);
+          CREATE TRIGGER pages_effective_locale_insert_v1 AFTER INSERT ON pages BEGIN UPDATE pages SET effective_locale = 'stale' WHERE id = NEW.id; END;
+          CREATE TRIGGER pages_effective_locale_update_v1 AFTER UPDATE OF doc, parent ON pages BEGIN UPDATE pages SET effective_locale = 'stale' WHERE id = NEW.id; END;`);
+      }
+      old.close();
+      return location;
+    };
 
-    // Opened again, nothing is added twice and the content is kept
-    const again = new SqliteRepository({ location });
-    expect(await articles(again, 'en-US')).toEqual(['d1', 'd2', 'e1']);
-    expect(again.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'pages_effective_locale_%'").get().n).toBe(4);
-    again.close();
+    for (const [name, withColumn] of [['created before the effective locale', false], ['with the stored column of version 1', true]]) {
+      test(`fills page_locales of a file ${name}, and keeps it current afterwards`, async () => {
+        const location = earlierFile(withColumn);
+
+        const repository = new SqliteRepository({ location });
+        expect(stored(repository)).toEqual(expected);
+        expect(repository.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name)).not.toContain('effective_locale');
+        expect(schemaNames(repository)).toEqual([
+          'page_locales', 'page_locales_adopt_v2', 'page_locales_delete_v2', 'page_locales_effective', 'page_locales_inherit_v2',
+          'page_locales_insert_v2', 'page_locales_orphan_v2', 'page_locales_parent', 'page_locales_update_v2'
+        ]);
+        expect(await articles(repository, 'de-DE')).toEqual(['d1', 'd2']);
+        await repository.replacePage({ ...pages[3], parent: 'en' }, null);
+        expect(await articles(repository, 'en-US')).toEqual(['d1', 'd2', 'e1']);
+        repository.close();
+
+        // Opened again, nothing is added twice and the content is kept
+        const again = new SqliteRepository({ location });
+        expect(await articles(again, 'en-US')).toEqual(['d1', 'd2', 'e1']);
+        expect(schemaNames(again)).toHaveLength(9);
+        again.close();
+      });
+    }
+
+    test('removes the column of version 1 again when it reappears after a rollback, keeping page_locales', async () => {
+      const location = fileLocation();
+      const first = new SqliteRepository({ location });
+      for (const page of pages) {
+        await first.replacePage(page, null);
+      }
+      // As the earlier version does on open: it adds its column and triggers next to the table
+      first.db.exec(`ALTER TABLE pages ADD COLUMN effective_locale TEXT;
+        CREATE TRIGGER pages_effective_locale_update_v1 AFTER UPDATE OF doc, parent ON pages BEGIN UPDATE pages SET effective_locale = 'x' WHERE id = NEW.id; END;`);
+      await first.replacePage({ ...pages[4], parent: 'en' }, null);
+      first.close();
+
+      const again = new SqliteRepository({ location });
+      expect(again.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name)).not.toContain('effective_locale');
+      expect(schemaNames(again)).toHaveLength(9);
+      expect(stored(again)).toEqual({ ...expected, d2: 'en-US' });
+      again.close();
+    });
+
+    test('leaves the row of a page untouched when a write changes neither its parent nor its locale', async () => {
+      const repository = new SqliteRepository();
+      for (const page of pages) {
+        await repository.replacePage(page, null);
+      }
+      repository.db.prepare("UPDATE page_locales SET effective_locale = 'marker' WHERE id = 'd2'").run();
+
+      await repository.replacePage({ ...pages[4], name: 'changed', data: { x: 1 } }, null);
+      expect(stored(repository).d2).toBe('marker');
+
+      await repository.replacePage({ ...pages[4], locale: 'fr-FR' }, null);
+      expect(stored(repository).d2).toBe('fr-FR');
+      await repository.replacePage(pages[4], null);
+      expect(stored(repository).d2).toBe('de-DE');
+      repository.close();
+    });
   });
 
   test('keeps the effective locale current for a writer that does not know about it', async () => {
