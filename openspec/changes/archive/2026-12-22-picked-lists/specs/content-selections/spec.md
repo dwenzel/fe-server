@@ -95,3 +95,31 @@ When a selection of pages is delivered as part of a page, the system SHALL NOT p
 - **GIVEN** a page below the `en-US` branch holding a selection that lists the ids of an `en-US` page and of a `de-DE` page
 - **WHEN** the page is delivered
 - **THEN** both pages are picked, in the listed order
+
+## ADDED Requirements
+
+### Requirement: Entries named by id
+When a selection lists ids, the system SHALL pick only the listed entries that it holds and that pass the other rules of the selection. Without a stated type, entries of any type of the picked kind SHALL be picked. The entries SHALL be returned in the listed order unless the selection states an ordering. Limit and offset SHALL apply to that order, and the total SHALL count the picked entries before them.
+
+#### Scenario: Entries in the listed order
+- **GIVEN** pages A, B and C of different types
+- **WHEN** a selection of pages listing the ids of C, A and B is resolved
+- **THEN** the pages C, A and B are picked in this order, and the total is three
+
+#### Scenario: Listed entry not held
+- **GIVEN** a selection listing the ids of pages A and B, and no page B is stored
+- **WHEN** the selection is resolved
+- **THEN** only page A is picked, the total is one, and the content holding the selection is delivered
+
+#### Scenario: Listed entries with a type and a limit
+- **GIVEN** a selection listing the ids of an article page, an event page and a second article page, stating the type `article` and a limit of one
+- **WHEN** the selection is resolved
+- **THEN** only the first listed article page is picked, and the total is two
+
+#### Scenario: Listed entries with an ordering
+- **WHEN** a selection lists the ids of three article pages and states an ordering by date descending
+- **THEN** the three pages are picked, ordered by date and not in the listed order
+
+#### Scenario: Listed embedded item
+- **WHEN** a selection of items lists the id of an item embedded in a page
+- **THEN** that item is not picked
