@@ -23,13 +23,13 @@ All commands run in the DDEV node container, from the worktree (`/app/.worktrees
 
 ## 4. Ordering per type
 
-- [ ] 4.1 Write plain order terms as `(p IS NULL) ASC, p dir`, and create an index on (type, the order terms, id) for each ordering on first use. Verify with a unit test that the plan of the per-type query uses the index and no temporary sort for both directions.
-- [ ] 4.2 Select the rows per type with limit plus offset, merged with `UNION ALL` and ordered outside, when every ordered property is plain and a limit is given. Verify the contract cases of 1.3 and the functional tests.
+- [x] 4.1 Write plain order terms as `(p IS NULL) ASC, p dir`, and create an index on (type, the order terms, id) for each ordering on first use. Verify with a unit test that the plan of the per-type query uses the index and no temporary sort for both directions.
+- [x] 4.2 Select the rows per type with limit plus offset, merged with `UNION ALL` and ordered outside, when every ordered property is plain and a limit is given. Verify the contract cases of 1.3 and the functional tests.
 
 ## 5. Measurement
 
-- [ ] 5.1 Run `bench/selections.mjs` at 1,000, 5,000 and 20,000 pages and record the selection and write figures in design.md, section "Measurement after the change". Verify the target: under 50 ms per selection at 20,000 pages in all three columns. If `branch` misses it, file a follow-up on the board.
-- [ ] 5.2 Validate the specs with `npx -y @fission-ai/openspec validate --all --strict`, and verify it passes.
+- [x] 5.1 Run `bench/selections.mjs` at 1,000, 5,000 and 20,000 pages and record the selection and write figures in design.md, section "Measurement after the change". Verify the target: under 50 ms per selection at 20,000 pages in all three columns. If `branch` misses it, file a follow-up on the board.
+- [x] 5.2 Validate the specs with `npx -y @fission-ai/openspec validate --all --strict`, and verify it passes.
 
 ## Workflow follow-up
 

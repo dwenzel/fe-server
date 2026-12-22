@@ -193,6 +193,33 @@ describe('SqliteRepository', () => {
     repository.close();
   });
 
+  test('picks the rows of several types each through the index of the ordering, sorting only the merged rows', async () => {
+    const repository = new SqliteRepository();
+    const captured = [];
+    const prepare = repository.db.prepare.bind(repository.db);
+    repository.db.prepare = sql => {
+      if (sql.includes('UNION ALL')) {
+        captured.push(sql);
+      }
+      return prepare(sql);
+    };
+    for (const direction of ['asc', 'desc']) {
+      captured.length = 0;
+      const selection = { pick: 'pages', type: ['article', 'event'], filter: [{ property: 'categories', equals: 'a' }], order: [{ property: 'date', direction }], limit: 6 };
+      await repository.selectPages(selection, ['article', 'event'], { date: 'string' }, { locale: 'de-DE' });
+      expect(captured).toHaveLength(1);
+
+      const perType = ['de-DE', 'page', 'categories', 'a', 6];
+      const plan = prepare(`EXPLAIN QUERY PLAN ${captured[0]}`).all(perType[0], 'article', ...perType.slice(1), perType[0], 'event', ...perType.slice(1), 6, 0);
+      const details = plan.map(row => row.detail);
+      expect({ direction, searches: details.filter(detail => /SEARCH pages USING INDEX pages_order_/.test(detail)).length })
+        .toEqual({ direction, searches: 2 });
+      expect(plan.filter(row => row.detail.includes('TEMP B-TREE')).map(row => row.parent)).toEqual([0]);
+    }
+    expect(repository.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'index' AND name LIKE 'pages_order_%'").get().n).toBe(2);
+    repository.close();
+  });
+
   test('creates no index for a property without a plain kind', async () => {
     const repository = new SqliteRepository();
     await repository.selectItems({ pick: 'items', type: 'news', order: [{ property: 'tags' }] }, ['news']);

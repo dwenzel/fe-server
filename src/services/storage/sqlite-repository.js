@@ -401,12 +401,12 @@ export class SqliteRepository extends ContentRepository {
   /* Selections -------------------------------------------------------------------------------- */
 
   async selectItems(selection, types, plainKinds = {}) {
-    return this.select('items', selection, ['holder_kind IS NULL', `type IN (${types.map(() => '?').join(', ') || 'NULL'})`], types, plainKinds);
+    return this.select('items', selection, types, ['holder_kind IS NULL'], [], plainKinds);
   }
 
   async selectPages(selection, types, plainKinds = {}, { exclude, locale } = {}) {
-    const where = [`type IN (${types.map(() => '?').join(', ') || 'NULL'})`];
-    const params = [...types];
+    const where = [];
+    const params = [];
     if (exclude !== undefined) {
       where.push('id <> ?');
       params.push(exclude);
@@ -423,23 +423,28 @@ export class SqliteRepository extends ContentRepository {
         ) SELECT id FROM below)`);
       params.push(selection.below);
     }
-    return this.select('pages', selection, where, params, plainKinds);
+    return this.select('pages', selection, types, where, params, plainKinds);
   }
 
   /**
-   * Counts and picks the rows of a table that satisfy a selection.
+   * Counts and picks the rows of a table of the given types that satisfy a selection and the given
+   * conditions.
+   *
+   * With a limit and an ordering by plain properties only, the rows are picked per type, each through
+   * the index of the ordering and limited to limit plus offset, and merged in SQL, so that values
+   * compare as before. Otherwise they are picked in one query.
    */
-  select(table, selection, where, params, plainKinds) {
-    const conditions = [...where];
-    const values = [...params];
+  select(table, selection, types, where, params, plainKinds) {
     const plain = property => Object.hasOwn(plainKinds, property) ? plainKinds[property] : null;
-    for (const { property } of [...(selection.filter || []), ...(selection.order || [])]) {
+    for (const { property } of selection.filter || []) {
       if (plain(property)) {
         this.ensureIndex(table, property);
       }
     }
     // The conditions of the rows differ from those of the count only in how a value table is consulted
-    const rowConditions = [...where];
+    const conditions = [];
+    const rowConditions = [];
+    const filterParams = [];
     for (const filter of selection.filter || []) {
       let condition;
       if (plain(filter.property)) {
@@ -451,21 +456,60 @@ export class SqliteRepository extends ContentRepository {
       }
       conditions.push(condition.sql);
       rowConditions.push(condition.rowSql ?? condition.sql);
-      values.push(...condition.params);
+      filterParams.push(...condition.params);
     }
-    const whereSql = conditions.join(' AND ');
-    const rowWhereSql = rowConditions.join(' AND ');
-    const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`).get(...values).total;
+    const typesSql = `type IN (${types.map(() => '?').join(', ') || 'NULL'})`;
+    const whereSql = [...where, typesSql, ...conditions].join(' AND ');
+    const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`)
+      .get(...params, ...types, ...filterParams).total;
 
-    const orderSql = [
-      ...(selection.order || []).flatMap(order => (plain(order.property) ? plainOrderTerms(order) : orderTerms(order))),
-      'id ASC'
-    ].join(', ');
-    const limit = selection.limit === undefined ? -1 : selection.limit;
+    const order = selection.order || [];
     const offset = selection.offset || 0;
-    const rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${rowWhereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
-      .all(...values, limit, offset);
+    const allPlain = order.length > 0 && order.every(entry => plain(entry.property));
+    let rows;
+    if (selection.limit !== undefined && allPlain && types.length > 0) {
+      this.ensureOrderIndex(table, order);
+      const keys = order.map((entry, index) => ({ ...entry, column: `k${index}` }));
+      const inner = [...order.flatMap(plainOrderTerms), 'id ASC'].join(', ');
+      const outer = [...keys.flatMap(key => keyOrderTerms(key)), 'id ASC'].join(', ');
+      const columns = ['doc', 'id', ...keys.map(key => `${valueExpression(key.property)} AS ${key.column}`)].join(', ');
+      const rowWhere = [...where, 'type = ?', ...rowConditions].join(' AND ');
+      const perType = `SELECT * FROM (SELECT ${columns} FROM ${table} WHERE ${rowWhere} ORDER BY ${inner} LIMIT ?)`;
+      const sql = `SELECT doc FROM (${types.map(() => perType).join(' UNION ALL ')}) ORDER BY ${outer} LIMIT ? OFFSET ?`;
+      rows = this.db.prepare(sql).all(
+        ...types.flatMap(type => [...params, type, ...filterParams, selection.limit + offset]),
+        selection.limit,
+        offset
+      );
+    } else {
+      const orderSql = [
+        ...order.flatMap(entry => (plain(entry.property) ? plainOrderTerms(entry) : orderTerms(entry))),
+        'id ASC'
+      ].join(', ');
+      const rowWhereSql = [...where, typesSql, ...rowConditions].join(' AND ');
+      rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${rowWhereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
+        .all(...params, ...types, ...filterParams, selection.limit === undefined ? -1 : selection.limit, offset);
+    }
     return { total, entries: rows.map(row => JSON.parse(row.doc)) };
+  }
+
+  /**
+   * Creates the index for an ordering by plain properties: type, the order terms, id. Once; a
+   * selection that cannot create it runs without it and tries again next time.
+   */
+  ensureOrderIndex(table, order) {
+    const key = JSON.stringify(order.map(({ property, direction }) => [property, direction === 'desc' ? 'desc' : 'asc']));
+    const name = `${table}_order_${createHash('sha1').update(key).digest('hex').slice(0, 12)}`;
+    if (this.indexes.has(name)) {
+      return;
+    }
+    const partial = table === 'items' ? ' WHERE holder_kind IS NULL' : '';
+    try {
+      this.db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${table} (type, ${order.flatMap(plainOrderTerms).join(', ')}, id)${partial}`);
+      this.indexes.add(name);
+    } catch {
+      // the selection is answered without the index
+    }
   }
 
   /**
@@ -714,12 +758,37 @@ function filterCondition(filter) {
  */
 function valuesFilterCondition(table, filter) {
   const element = valueCondition(filter, 'v.type', 'v.value');
-  const match = `v.kind = ? AND v.property = ? AND ${element.sql}`;
+  // For a value or a set, the stored values that can match, so that they are looked up by key
+  const expected = filter.equals !== undefined ? [filter.equals] : filter.in;
+  const candidates = expected === undefined ? [] : [...new Set(expected.flatMap(storedCandidates))];
+  const lookup = expected === undefined ? '' : `v.value IN (${candidates.map(() => '?').join(', ') || 'NULL'}) AND `;
+  const match = `v.kind = ? AND v.property = ? AND ${lookup}${element.sql}`;
   return {
     sql: `id IN (SELECT v.id FROM selection_values v WHERE ${match})`,
     rowSql: `EXISTS (SELECT 1 FROM selection_values v WHERE v.id = ${table}.id AND ${match})`,
-    params: [KIND_OF_TABLE[table], filter.property, ...element.params]
+    params: [KIND_OF_TABLE[table], filter.property, ...candidates, ...element.params]
   };
+}
+
+/**
+ * The stored values (as json_each gives them: booleans as 1 and 0) that a value from a query can
+ * equal, as in valueCondition: text also as a number or a boolean.
+ */
+function storedCandidates(expected) {
+  if (typeof expected === 'boolean') {
+    return [expected ? 1 : 0];
+  }
+  if (typeof expected !== 'string') {
+    return typeof expected === 'number' ? [expected] : [];
+  }
+  const candidates = [expected];
+  if (expected.trim() !== '' && !Number.isNaN(Number(expected))) {
+    candidates.push(Number(expected));
+  }
+  if (expected === 'true' || expected === 'false') {
+    candidates.push(expected === 'true' ? 1 : 0);
+  }
+  return candidates;
 }
 
 /** The value of a data property, written as in the index on it, so that SQLite can use the index. */
@@ -780,7 +849,17 @@ function plainFilterCondition(filter, kind) {
 
 /** Order by a property that holds a plain value of a known kind: missing values last in both directions. */
 function plainOrderTerms({ property, direction }) {
-  return [`${valueExpression(property)} ${direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`];
+  return orderOf(valueExpression(property), direction);
+}
+
+/** Order by a column holding the value of a plain property, as plainOrderTerms. */
+function keyOrderTerms({ column, direction }) {
+  return orderOf(column, direction);
+}
+
+/** Missing values last, written so that an index on the same terms gives this order in both directions. */
+function orderOf(value, direction) {
+  return [`(${value} IS NULL) ASC`, `${value} ${direction === 'desc' ? 'DESC' : 'ASC'}`];
 }
 
 /**
