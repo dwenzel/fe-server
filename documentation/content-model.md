@@ -46,6 +46,10 @@ An item type is delivered in one of two modes: `template` items are rendered as 
 
 **Shared documents** hold data every page needs, such as interface labels, optionally per locale. They are published once and are available to every template.
 
+## Files
+
+Data refers to images and documents for download by address. A source can [upload](/publishers/files) them to the server, which then delivers them under `/files/`, or name files on another host.
+
 ## Targets
 
 A server instance serves one **target**, for example `preview` or `production`. A source publishes to each target separately.

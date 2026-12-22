@@ -10,7 +10,7 @@ The server is configured with environment variables, read once at start.
 | `HOST` | `0.0.0.0` | Address the server listens on |
 | `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the backend API |
 | `TARGET_NAME` | none | Name of the [target](/publishers/targets) this server serves; a write stating another target is refused |
-| `BODY_LIMIT` | `10mb` | Largest request body; a larger one is answered with 413 |
+| `BODY_LIMIT` | `10mb` | Largest JSON request body; a larger one is answered with 413. File uploads have their own limit, `FILE_MAX_SIZE` |
 | `LOG_LEVEL` | `info` | Lowest level that is logged: `error`, `warn`, `info` or `debug` |
 | `LOG_FORMAT` | `json` | Format of the log files: `json`, any other value for plain text |
 
@@ -49,9 +49,15 @@ The server is configured with environment variables, read once at start.
 
 ## Files
 
+See [Images and other files](/operators/files).
+
 | Variable | Default | Purpose |
 |---|---|---|
-| `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, see [Images and other files](/operators/files) |
+| `FILES_DIRECTORY` | `files` next to `CONTENT_DATABASE` | Directory of the uploaded files |
+| `FILE_MAX_SIZE` | `100` | Megabytes an uploaded file may have |
+| `FILE_TYPES` | images, PDF, office documents, ZIP, audio, video | Comma-separated media types that may be uploaded, such as `image/jpeg,application/pdf`, see [Allowed types](/operators/files#allowed-types) |
+| `FILE_RETENTION` | `7` | Days a file is kept that no document refers to |
+| `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, see [Redirecting file paths](/operators/files#redirecting-file-paths) |
 
 ## Tests
 
@@ -61,4 +67,4 @@ The server is configured with environment variables, read once at start.
 
 ## Invalid values
 
-The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE`, `FILE_REDIRECTS` or one of the `PAGE_CACHE` and `ENDPOINT` settings has a value it cannot use. Numbers in these settings are positive whole numbers.
+The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `ENDPOINT` and `FILE` settings has a value it cannot use. Numbers in these settings are positive whole numbers.

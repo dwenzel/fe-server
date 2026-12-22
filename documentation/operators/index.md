@@ -17,7 +17,7 @@ docker run -d --name my-site -p 8080:8080 \
   frontend-server
 ```
 
-- **`/app/data`** holds the content database. Without a volume, the content is lost when the container is removed.
+- **`/app/data`** holds the content database and the uploaded files. Without a volume, they are lost when the container is removed.
 - **`/set`** is the project's [template set](/operators/template-sets). It is not part of the image.
 - **`API_KEY`** protects the backend API. The image sets the known value `test-api-key`; always replace it.
 
@@ -51,7 +51,7 @@ An empty server answers 404 for every page until a source has [published](/publi
 
 - Set `API_KEY` to a secret of its own for each target.
 - Set `TARGET_NAME`, so that a source cannot write to the wrong server by mistake.
-- Keep the database on a persistent volume and [back it up](/operators/running#backup).
+- Keep the database and the uploaded files on a persistent volume and [back it up](/operators/running#backup).
 - Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only.
 - Restrict `/api/v1/backend/` to the content sources in the proxy, if they have known addresses.
 - Leave `TEST_RESET` unset.

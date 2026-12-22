@@ -55,4 +55,4 @@ A branch of the site can therefore be published or removed in one batch.
 
 The request must not exceed `BODY_LIMIT` of the server, 10 MB by default. A larger one is answered with 413, and nothing is applied.
 
-A source that splits a publication into several batches takes care of the order between them: send independent items first, and parent pages in the same or an earlier batch than their children.
+A source that splits a publication into several batches takes care of the order between them: upload files and send independent items first, and parent pages in the same or an earlier batch than their children.

@@ -7,18 +7,20 @@ The server is an Express application in one process. It keeps content in an SQLi
 `src/server.js` mounts the parts in this order. The first one that applies answers:
 
 1. activation of the template set (`/api/v1/backend/template-set`);
-2. static files of the active set, under its public path;
-3. file redirects;
-4. endpoints of other systems (`/endpoints/`);
-5. the API (`/api/v1`);
-6. the page cache;
-7. pages by path, and the public pages and items by id.
+2. upload of files (`/api/v1/backend/files`);
+3. static files of the active set, under its public path;
+4. file redirects;
+5. endpoints of other systems (`/endpoints/`);
+6. delivery of uploaded files (`/files/`);
+7. the API (`/api/v1`);
+8. the page cache;
+9. pages by path, and the public pages and items by id.
 
 ## The active set
 
 Everything that depends on the template set is built together by `buildActive()`: the type registry, the content store, the middleware, the renderers and the routers for static files, API and pages. Activation builds a second one and replaces the first in a single assignment. A request is handled by the routers that were active when it arrived, so no response mixes two sets.
 
-The database, the write lock, the page cache and the page tree cache outlive an activation.
+The database, the file store, the write lock, the page cache and the page tree cache outlive an activation.
 
 ## Parts
 
@@ -33,12 +35,13 @@ The database, the write lock, the page cache and the page tree cache outlive an 
 | `src/services/templates/` | template sets, rendering, helpers, menus, email protection |
 | `src/services/cache/` | page cache and its memory backend |
 | `src/services/endpoints/` | endpoints of other systems |
+| `src/services/files/` | store of uploaded files, references to them in documents |
 
 ## Writing
 
 1. The middleware checks the key and the target.
 2. The write runs under the **write lock**, so that validation and change form one step and writes do not overlap.
-3. The page or item is validated completely: structure, type, data, slots, references. `ContentStore` turns the slots into a plan of what is to be stored.
+3. The page or item is validated completely: structure, type, data, slots, references, uploaded files. `ContentStore` turns the slots into a plan of what is to be stored.
 4. The repository applies the plan in one transaction, together with the time and fingerprint of the publication.
 5. The page cache is cleared. `notifyingChanges()` wraps the repository, so that every write does this, whichever way it came. A write of a page also invalidates the page tree used for menus.
 
@@ -47,6 +50,12 @@ A batch orders its entries and sends each through the same steps as a single req
 ## Storage
 
 `ContentRepository` defines the operations on stored content. `SqliteRepository` implements them for the server with Node's `node:sqlite`; `MemoryRepository` is used by unit tests. Its methods are asynchronous, so that a database that answers asynchronously could take its place. `node:sqlite` itself is synchronous: each query blocks the process while it runs.
+
+### Files
+
+`FileStore` streams an upload to a temporary file while it computes the digest, and moves it into place if the digest matches. The table `files` holds type, size and times.
+
+The table `file_refs` records which document refers to which file. Triggers on the tables of pages, items and shared documents keep it current. They call the SQL function `file_digests`, which `SqliteRepository` registers when it opens the database and which applies the same rule as the check on writing (`file-references.js`). `sweep()` removes files without references after the retention period.
 
 ## Delivering a page
 

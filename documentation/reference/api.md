@@ -2,7 +2,7 @@
 
 This page gives an overview. Requests, answers and schemas are described in the [OpenAPI document](https://github.com/dwenzel/fe-server/blob/main/spec/feServerAPI.yaml) `spec/feServerAPI.yaml`.
 
-All API paths begin with `/api/v1`. Bodies are JSON with `Content-Type: application/json`.
+All API paths begin with `/api/v1`. Bodies are JSON with `Content-Type: application/json`, except for file uploads.
 
 ## Public endpoints
 
@@ -18,6 +18,7 @@ These need no key.
 | `GET /api/v1/types/{kind}/{name}` | one type definition with its schema |
 | `GET /api/v1/version` | API version, target and active template set |
 | `GET /api/v1/health` | `{"status":"healthy"}` |
+| `GET /files/{digest}/{name}` | an [uploaded file](/operators/files#uploaded-files) |
 | `GET /endpoints/{name}` | JSON of a configured [endpoint of another system](/operators/endpoints) |
 
 [HTML or JSON](/content-model#html-or-json) explains how the format is chosen.
@@ -40,6 +41,9 @@ These need the header `X-Api-Key`. Writes accept the header [`X-Target`](/publis
 | `GET /api/v1/backend/status` | [publication status](/publishers/targets#publication-status) of everything stored |
 | `GET /api/v1/backend/shared` | names and locales of the shared documents |
 | `GET`, `PUT`, `DELETE` `/api/v1/backend/shared/{name}` | read, publish or remove a [shared document](/templates/shared-data), optionally `?locale=de-DE` |
+| `POST /api/v1/backend/files/missing` | which of a list of [files](/publishers/files) the server does not hold |
+| `HEAD /api/v1/backend/files/{digest}` | whether the server holds a file: 200 or 404 |
+| `PUT /api/v1/backend/files/{digest}` | [upload a file](/publishers/files#_2-upload-the-missing-files) |
 | `POST /api/v1/backend/template-set/activate` | [activate the template set](/operators/template-sets#activating-a-new-version) |
 
 ## Query

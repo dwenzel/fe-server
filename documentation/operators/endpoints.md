@@ -30,6 +30,10 @@ Other answers, such as a 404 with JSON, are returned but not kept.
 
 Kept answers live in memory. Their size is limited by `PAGE_CACHE_MAX_SIZE`, counted separately from the page cache. Publishing content does not clear them.
 
+## File paths in answers
+
+The server returns an answer as it receives it. Relative file paths in it, such as `/uploads/photo.jpg`, then point to the server instead of the source. Until the server handles them, they can be [redirected](/operators/files#redirecting-file-paths).
+
 ## What the source receives
 
 Only the headers `Accept` and `Accept-Language` are passed on, no cookies or credentials. Endpoints that need a login are therefore not supported.

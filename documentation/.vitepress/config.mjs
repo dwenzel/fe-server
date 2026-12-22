@@ -59,6 +59,7 @@ export default defineConfig({
         ['Pages', '/publishers/pages'],
         ['Items and slots', '/publishers/items'],
         ['Selections', '/publishers/selections'],
+        ['Files', '/publishers/files'],
         ['Batches', '/publishers/batches'],
         ['Targets and status', '/publishers/targets']
       ]),

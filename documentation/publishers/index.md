@@ -16,10 +16,11 @@ All requests go to `/api/v1/backend/` and carry the key of the server in the hea
 ## Order of work
 
 1. **Read the types.** `GET /api/v1/types` lists the page and item types of the active template set, `GET /api/v1/types/{kind}/{name}` gives the JSON Schema of one. A publisher can validate content against it before sending.
-2. **Publish [shared data](/templates/shared-data)** the templates need, such as labels.
-3. **Publish the root page**, then the pages below it. A parent must be stored before its children, or be part of the same [batch](/publishers/batches).
-4. **Publish [independent items](/publishers/items#independent-items)** before the pages that refer to them, or in the same batch.
-5. **Keep up to date.** Publish what changes, remove what is deleted, and compare with the [publication status](/publishers/targets#publication-status) from time to time.
+2. **Upload the [files](/publishers/files)** the content refers to, if the server is to deliver them.
+3. **Publish [shared data](/templates/shared-data)** the templates need, such as labels.
+4. **Publish the root page**, then the pages below it. A parent must be stored before its children, or be part of the same [batch](/publishers/batches).
+5. **Publish [independent items](/publishers/items#independent-items)** before the pages that refer to them, or in the same batch.
+6. **Keep up to date.** Publish what changes, remove what is deleted, and compare with the [publication status](/publishers/targets#publication-status) from time to time.
 
 ## Success and rejection
 
@@ -42,7 +43,7 @@ A rejected publication is answered with 400:
 
 - `location` is a JSON Pointer into the document sent.
 - `id` names the page or item concerned, which can be an item deep in the tree.
-- Violations of type, data, slots, parent, locale, assets and navigation are listed together. A few basic errors, such as a missing or malformed page id or an invalid slug, are answered on their own with `error` only.
+- Violations of type, data, slots, parent, locale, assets, navigation and missing files are listed together. A few basic errors, such as a missing or malformed page id or an invalid slug, are answered on their own with `error` only.
 
 | Status | Meaning |
 |---|---|
@@ -53,5 +54,6 @@ A rejected publication is answered with 400:
 | 404 | PUT or DELETE of something that is not stored |
 | 409 | The item is embedded elsewhere, or the write is meant for another [target](/publishers/targets) |
 | 413 | The body is larger than the server accepts |
+| 415 | The server does not accept [files](/publishers/files) of this type |
 
 A change is visible on the next request; the server clears its page cache on every write.

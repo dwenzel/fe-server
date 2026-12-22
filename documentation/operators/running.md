@@ -15,20 +15,25 @@ The server logs to the console and to two files in its `logs/` directory: `combi
 
 ## Backup
 
-All content lies in the file named by `CONTENT_DATABASE`. SQLite keeps recent changes in two further files beside it, with the endings `-wal` and `-shm`. To make a copy, stop the server and copy all files that begin with the name of the database.
+The content lies in two places, which belong together:
 
-The content can also be restored by publishing everything again from the content source.
+- the file named by `CONTENT_DATABASE`. SQLite keeps recent changes in two further files beside it, with the endings `-wal` and `-shm`;
+- the [uploaded files](/operators/files#storage) in `FILES_DIRECTORY`.
+
+To make a copy, stop the server and copy all files that begin with the name of the database, and the directory.
+
+The content can also be restored by uploading the files and publishing everything again from the content source.
 
 ## Updating
 
-1. Stop the server and back up the database.
-2. Start the new version with the same settings, database and template set.
+1. Stop the server and back up the content.
+2. Start the new version with the same settings, database, files and template set.
 3. Check `/api/v1/version` for the active template set and the log for problems.
 
 ## Access
 
 - The backend API (`/api/v1/backend/`) requires the header `X-Api-Key`. There is one key per server instance.
-- Everything else is public: pages, items, the query endpoints and the type definitions. Do not publish data that must not be read by everyone, even if no template shows it.
+- Everything else is public: pages, items, uploaded files, the query endpoints and the type definitions. Do not publish data that must not be read by everyone, even if no template shows it.
 - Every response allows requests from other origins (`Access-Control-Allow-Origin: *`).
 
 ## Common problems
@@ -39,5 +44,7 @@ The content can also be restored by publishing everything again from the content
 | Publications are rejected with `undefined … type` | The configured template set is not active; see the log at start and `/api/v1/version` |
 | A write answers 409 and names a target | The source is configured for another target than `TARGET_NAME` |
 | A batch answers 413 | The request is larger than `BODY_LIMIT` |
+| An upload answers 413 or 415 | The file is larger than `FILE_MAX_SIZE`, or its type is not among `FILE_TYPES`. A 413 can also come from a proxy in front of the server |
+| Publications are rejected with `file … is not held by the server` | The source did not [upload](/publishers/files) the file first, or it was removed after `FILE_RETENTION` |
 | New content does not show | `X-Cache: HIT` on a server with several processes, see [Page cache](/operators/page-cache#several-server-processes) |
 | The process ends right after the start | A setting is not valid; the last error in the log names it |

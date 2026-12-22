@@ -99,14 +99,16 @@ Only properties at the top level of the data can be selections.
 
 ## Images and files
 
-The schema decides what a file address may look like. This accepts only absolute addresses:
+Data refers to a file by an address: an absolute one on another host, or `/files/<digest>/<name>` for a file [uploaded](/publishers/files) to the server. Templates receive the address unchanged and print it like any other value, for example `<img src="{{image.src}}">`.
+
+The schema decides what an address may look like. This accepts both kinds:
 
 ```json
 "image": {
   "type": "object",
   "required": ["src"],
   "properties": {
-    "src": { "type": "string", "pattern": "^(https?:)?//" },
+    "src": { "type": "string", "pattern": "^(https?://|/files/[0-9a-f]{64}/)" },
     "alt": { "type": "string" }
   }
 }
