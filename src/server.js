@@ -43,7 +43,7 @@ import { createEndpointsRouter } from './routers/endpointsRouter.js';
 import { filesFrom } from './config/files.js';
 import { createTargetGuard } from './middleware/target.js';
 import { FileStore } from './services/files/file-store.js';
-import { createFilesBackendRouter, createFilesDeliveryRouter } from './routers/filesRouter.js';
+import { createFilesBackendRouter, createFilesDeliveryRouter, exceptFileUploads } from './routers/filesRouter.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -63,7 +63,9 @@ const HOST = config.server.host;
 
 // Apply global middleware
 app.use(cors());
-app.use(bodyParser.json({ limit: config.server.bodyLimit }));
+// JSON bodies are parsed for the API, except the content of an uploaded file, which the files
+// router reads as it is, whatever its media type
+app.use(exceptFileUploads(bodyParser.json({ limit: config.server.bodyLimit }), `/api/${config.api.version}/backend/files`));
 
 // Get API version from config
 const apiVersion = config.api.version;

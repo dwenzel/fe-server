@@ -32,7 +32,7 @@ The record of references is kept by database triggers that call a function the s
 - audio: `audio/mpeg`, `audio/mp4`, `audio/ogg`, `audio/wav`
 - video: `video/mp4`, `video/webm`
 
-The server relies on the type the source states and does not examine the content. JSON files (`application/json`) cannot be uploaded at present, even if the type is listed. `FILE_MAX_SIZE` limits the size of a file; `BODY_LIMIT` does not apply to uploads. A reverse proxy in front of the server may have a limit of its own.
+The server relies on the type the source states and does not examine the content. `FILE_MAX_SIZE` limits the size of a file; `BODY_LIMIT` does not apply to uploads. A reverse proxy in front of the server may have a limit of its own.
 
 ### Delivery
 
@@ -40,7 +40,7 @@ The server relies on the type the source states and does not examine the content
 - `ETag` with the digest; a request with a matching `If-None-Match` is answered with 304.
 - `X-Content-Type-Options: nosniff`.
 - SVG files, which can contain scripts, carry a `Content-Security-Policy` that blocks scripts and external resources when the file is opened directly.
-- Requests for a part of a file (`Range`) are answered with the whole file. This can matter for longer videos.
+- `Accept-Ranges: bytes`: a request for one byte range (`Range: bytes=…`) is answered with 206 and that part, so browsers can seek in videos. A range beyond the end of the file is answered with 416; `If-Range` with the ETag is respected; several ranges in one request are answered with the whole file.
 
 ### Removal
 

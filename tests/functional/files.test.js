@@ -88,4 +88,12 @@ describe('Managed files', () => {
     expect(Buffer.from(response.body).toString()).toBe(report);
     expect((await request(API_URL).get(`/files/${digestOf(`never ${run}`)}/x.pdf`)).status).toBe(404);
   });
+
+  test('a part of a file is delivered on request', async () => {
+    const response = await request(API_URL).get(`/files/${digestOf(report)}/report.pdf`).set('Range', 'bytes=0-5');
+
+    expect(response.status).toBe(206);
+    expect(response.headers['content-range']).toBe(`bytes 0-5/${report.length}`);
+    expect(Buffer.from(response.body).toString()).toBe(report.slice(0, 6));
+  });
 });

@@ -8,7 +8,7 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { createFilesBackendRouter, createFilesDeliveryRouter, FILE_CACHE_CONTROL } from '../../../src/routers/filesRouter.js';
+import { createFilesBackendRouter, createFilesDeliveryRouter, exceptFileUploads, byteRange, UNSATISFIABLE, FILE_CACHE_CONTROL } from '../../../src/routers/filesRouter.js';
 import { FileStore } from '../../../src/services/files/file-store.js';
 import { SqliteRepository } from '../../../src/services/storage/sqlite-repository.js';
 import config from '../../../src/config.js';
@@ -24,9 +24,9 @@ describe('Files routers', () => {
   beforeEach(async () => {
     directory = await mkdtemp(path.join(os.tmpdir(), 'files-router-'));
     repository = new SqliteRepository();
-    const store = new FileStore({ db: repository.db, directory, maxSize: 64, types: new Set(['image/jpeg', 'image/svg+xml']), retention: 1000 });
+    const store = new FileStore({ db: repository.db, directory, maxSize: 64, types: new Set(['image/jpeg', 'image/svg+xml', 'application/json', 'video/mp4']), retention: 1000 });
     app = express();
-    app.use(express.json());
+    app.use(exceptFileUploads(express.json(), '/api/v1/backend/files'));
     app.use('/api/v1/backend/files', createFilesBackendRouter(store));
     app.use(createFilesDeliveryRouter(store));
     app.use((req, res) => res.status(200).type('text').send('next'));
@@ -98,5 +98,57 @@ describe('Files routers', () => {
     }
     expect((await request(app).get('/about')).text).toBe('next');
     expect((await request(app).post(`/files/${digestOf('a')}/x`)).text).toBe('next');
+  });
+
+  test('a JSON file is uploaded as it is, while the list of missing files is still read as JSON', async () => {
+    const content = '{"jobs":[1,2,3]}';
+
+    // a string, as the test client would serialise a Buffer to JSON for this type
+    const response = await request(app).put(`/api/v1/backend/files/${digestOf(content)}`).set('X-Api-Key', key).set('Content-Type', 'application/json').send(content);
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({ digest: digestOf(content), type: 'application/json', size: content.length });
+    expect((await request(app).get(`/files/${digestOf(content)}/jobs.json`)).text).toBe(content);
+    const asked = await request(app).post('/api/v1/backend/files/missing').set('X-Api-Key', key).send({ digests: [digestOf(content)] });
+    expect(asked.body).toEqual({ missing: [] });
+  });
+
+  test('a single byte range is answered with 206 and that part', async () => {
+    const content = '0123456789abcdef';
+    await put(content, 'video/mp4');
+    const address = `/files/${digestOf(content)}/clip.mp4`;
+    const ranged = header => request(app).get(address).set('Range', header);
+
+    const part = await ranged('bytes=2-5');
+    expect(part.status).toBe(206);
+    expect(part.headers['content-range']).toBe('bytes 2-5/16');
+    expect(part.headers['content-length']).toBe('4');
+    expect(part.body.toString()).toBe('2345');
+    expect((await ranged('bytes=10-')).body.toString()).toBe('abcdef');
+    expect((await ranged('bytes=-3')).body.toString()).toBe('def');
+    expect((await ranged('bytes=14-99')).body.toString()).toBe('ef');
+    expect((await request(app).get(address)).headers['accept-ranges']).toBe('bytes');
+
+    const beyond = await ranged('bytes=16-');
+    expect(beyond.status).toBe(416);
+    expect(beyond.headers['content-range']).toBe('bytes */16');
+
+    expect((await ranged('bytes=0-1,4-5')).status).toBe(200);
+    expect((await request(app).get(address).set('Range', 'bytes=2-5').set('If-Range', '"other"')).status).toBe(200);
+    expect((await request(app).get(address).set('Range', 'bytes=2-5').set('If-Range', `"${digestOf(content)}"`)).status).toBe(206);
+    const head = await request(app).head(address).set('Range', 'bytes=0-9');
+    expect(head.status).toBe(206);
+    expect(head.headers['content-length']).toBe('10');
+  });
+
+  test('byte ranges as RFC 9110 defines them for one range', () => {
+    expect(byteRange(undefined, 10)).toBeNull();
+    expect(byteRange('bytes=0-0', 10)).toEqual({ start: 0, end: 0 });
+    expect(byteRange('bytes=5-2', 10)).toBeNull();
+    expect(byteRange('bytes=-', 10)).toBeNull();
+    expect(byteRange('items=0-1', 10)).toBeNull();
+    expect(byteRange('bytes=-20', 10)).toEqual({ start: 0, end: 9 });
+    expect(byteRange('bytes=-0', 10)).toBe(UNSATISFIABLE);
+    expect(byteRange('bytes=10-', 10)).toBe(UNSATISFIABLE);
   });
 });

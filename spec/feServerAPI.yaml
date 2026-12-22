@@ -602,10 +602,17 @@ paths:
       responses:
         '200':
           description: The content of the file, with ETag and Cache-Control public, max-age=31536000, immutable
+        '206':
+          description: >-
+            The byte range the request asked for (Range: bytes=start-end, start- or -suffix), with
+            Content-Range. Several ranges in one request are answered with the whole file; If-Range
+            with the file's ETag is respected.
         '304':
           description: The client's copy is current (If-None-Match)
         '404':
           description: The server does not hold the file
+        '416':
+          description: The range begins beyond the end of the file; Content-Range states its size
   /api/v1/pages:
     get:
       summary: Get all pages (public)
