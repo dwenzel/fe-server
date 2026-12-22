@@ -179,6 +179,35 @@ describe('Delivery of the item tree', () => {
       expect(selected.entries.map(page => page.path)).toEqual([`/${section.slug}/de/fallback`, `/${section.slug}/en/first`]);
     });
 
+    test('a bound relative to today picks the entries of today and later, as of the day of delivery', async () => {
+      // The day as the server sees it: in its time zone (TIME_ZONE, default UTC), which the test shares
+      const day = (offset) => {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: process.env.TIME_ZONE || 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' })
+          .formatToParts(new Date()).map(part => [part.type, part.value]));
+        return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + offset)).toISOString().slice(0, 10);
+      };
+      const section = await createPage({ id: uuidv4(), slug: `upcoming-${uuidv4()}` });
+      const event = (slug, start) => createPage({ id: uuidv4(), parent: section.id, slug, type: 'list', data: { description: start } });
+      await event('yesterday', `${day(-1)}T18:00:00`);
+      const today = await event('today', `${day(0)}T18:00:00`);
+      const tomorrow = await event('tomorrow', day(1));
+      const upcoming = { pick: 'pages', type: 'list', below: section.id, filter: [{ property: 'description', from: { today: 0 } }], order: [{ property: 'description' }] };
+      const holder = await createPage({ id: uuidv4(), parent: section.id, slug: 'start', slots: { main: [{ id: uuidv4(), type: 'collection', data: { selection: upcoming } }] } });
+
+      const delivered = (await deliver(`/pages/${holder.id}`)).body;
+      expectDocumented(validate.page, delivered);
+      const selected = delivered.slots.main[0].selected.selection;
+      expect(selected.entries.map(page => page.id)).toEqual([today.id, tomorrow.id]);
+      expect(delivered.slots.main[0].data.selection.filter[0].from).toEqual({ today: 0 });
+    });
+
+    test('a relative date outside a range bound is refused', async () => {
+      for (const filter of [{ property: 'description', equals: { today: 0 } }, { property: 'description', from: { today: 1.5 } }]) {
+        const response = await backend.post('/items', { id: uuidv4(), type: 'collection', data: { selection: { pick: 'pages', type: 'list', filter: [filter] } } });
+        expect({ filter, status: response.status }).toEqual({ filter, status: 400 });
+      }
+    });
+
     test('a selection without type or with an id that is not a UUID is refused', async () => {
       for (const selection of [{ pick: 'pages' }, { pick: 'pages', ids: ['page-1'] }]) {
         const response = await backend.post('/items', { id: uuidv4(), type: 'collection', data: { selection } });

@@ -332,6 +332,13 @@ A type can declare a data property as a selection (`{ "$ref": "selection" }`). T
 - `type` is one type or a list of types; each includes the types derived from it.
 - A filter compares with `equals`, `in` or a range (`from`, `to`). A filter on a list property holds if one of its values matches.
 - `below` (pages only) limits the pages to those below a page, at any depth.
+- **A range bound may be relative to the day of delivery:** `{ "today": 0 }` is today, `{ "today": -30 }` thirty days ago. The server keeps the bound as given and resolves it each time it delivers the content, to the date in its time zone (`TIME_ZONE`, default UTC), so a list of upcoming events stays current without publishing again:
+
+  ```json
+  "entries": { "pick": "pages", "type": "event", "filter": [{ "property": "startDate", "from": { "today": 0 } }], "order": [{ "property": "startDate" }], "limit": 4 }
+  ```
+
+  A relative `from` admits dates and date-times of that day and later, a relative `to` those of that day and earlier; numbers and booleans never match. Relative dates are allowed only as `from` and `to`, with a whole number of days, and not in the public query. The server keeps no cache of delivered pages; a future cache must not keep a result past the end of the day.
 - **A selection of pages in a page** never picks that page, and picks only pages with the page's effective locale (its own, or that of its nearest ancestor). A page without locale does not restrict. Both rules apply before `total`, `limit` and `offset`.
 - **An item delivered on its own**, by its id, picks without either rule.
 
