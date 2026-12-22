@@ -252,6 +252,70 @@ export function dataPath(property) {
 const NUMERIC = "('integer', 'real')";
 const BOOLEAN = "('true', 'false')";
 
+/**
+ * Managed files (see services/files/file-store.js): a row per stored file, and the index of which
+ * document refers to which file. A document refers to a file by a string of the form
+ * /files/<64 hexadecimal digits>/<name> anywhere in its JSON. Triggers keep file_refs current for
+ * any writer: a written page, item or shared document gets its references anew, a removed one loses
+ * them. When a reference goes, the file's released_at is set, from which its retention is counted.
+ */
+const FILE_REFERENCE_GLOB = `'/files/${'[0-9a-f]'.repeat(64)}/*'`;
+
+const fileReferencesOf = (doc, kind, key) => `
+  DELETE FROM file_refs WHERE kind = '${kind}' AND doc_key = ${key};
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT DISTINCT '${kind}', ${key}, substr(value, 8, 64) FROM json_tree(${doc})
+    WHERE type = 'text' AND value GLOB ${FILE_REFERENCE_GLOB};`;
+
+const fileTriggers = (table, kind, key) => `
+  CREATE TRIGGER IF NOT EXISTS ${table}_file_refs_insert AFTER INSERT ON ${table} BEGIN
+    ${fileReferencesOf('NEW.doc', kind, key('NEW'))}
+  END;
+  CREATE TRIGGER IF NOT EXISTS ${table}_file_refs_update AFTER UPDATE OF doc ON ${table} BEGIN
+    ${fileReferencesOf('NEW.doc', kind, key('NEW'))}
+  END;
+  CREATE TRIGGER IF NOT EXISTS ${table}_file_refs_delete AFTER DELETE ON ${table} BEGIN
+    DELETE FROM file_refs WHERE kind = '${kind}' AND doc_key = ${key('OLD')};
+  END;`;
+
+const FILES_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS files (
+    digest TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    uploaded_at INTEGER NOT NULL,
+    released_at INTEGER
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS file_refs (
+    kind TEXT NOT NULL,
+    doc_key TEXT NOT NULL,
+    digest TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS file_refs_digest ON file_refs (digest);
+  CREATE INDEX IF NOT EXISTS file_refs_doc ON file_refs (kind, doc_key);
+
+  CREATE TRIGGER IF NOT EXISTS file_refs_released AFTER DELETE ON file_refs BEGIN
+    UPDATE files SET released_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE digest = OLD.digest;
+  END;
+  ${fileTriggers('pages', 'page', row => `${row}.id`)}
+  ${fileTriggers('items', 'item', row => `${row}.id`)}
+  ${fileTriggers('shared', 'shared', row => `${row}.name || '|' || ${row}.locale`)}
+`;
+
+/** References of documents stored before the index existed. */
+const FILL_FILE_REFS = `
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT DISTINCT 'page', p.id, substr(t.value, 8, 64) FROM pages p, json_tree(p.doc) t
+    WHERE t.type = 'text' AND t.value GLOB ${FILE_REFERENCE_GLOB};
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT DISTINCT 'item', i.id, substr(t.value, 8, 64) FROM items i, json_tree(i.doc) t
+    WHERE t.type = 'text' AND t.value GLOB ${FILE_REFERENCE_GLOB};
+  INSERT INTO file_refs (kind, doc_key, digest)
+    SELECT DISTINCT 'shared', s.name || '|' || s.locale, substr(t.value, 8, 64) FROM shared s, json_tree(s.doc) t
+    WHERE t.type = 'text' AND t.value GLOB ${FILE_REFERENCE_GLOB};
+`;
+
 export class SqliteRepository extends ContentRepository {
   /**
    * @param {Object} [options]
@@ -269,9 +333,21 @@ export class SqliteRepository extends ContentRepository {
     this.db.exec(SCHEMA);
     this.addLocaleColumns();
     this.db.exec(VALUES_SCHEMA);
+    this.addFileTables();
     this.statements = new Map();
     this.indexes = new Set();
     this.valueProperties = new Set();
+  }
+
+  /** The tables of managed files; on first open, the references of documents already stored. */
+  addFileTables() {
+    const hadIndex = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'file_refs'").get() !== undefined;
+    this.transaction(() => {
+      this.db.exec(FILES_SCHEMA);
+      if (!hadIndex) {
+        this.db.exec(FILL_FILE_REFS);
+      }
+    });
   }
 
   /**

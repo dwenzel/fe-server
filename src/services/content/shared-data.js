@@ -5,17 +5,25 @@
  * its effective locale, else the one without locale, else an empty object.
  */
 import { LocalePolicy } from './locales.js';
+import { missingFileViolations } from '../files/file-references.js';
 
 export class SharedData {
   /**
    * @param {import('../storage/content-repository.js').ContentRepository} repository
    * @param {Array<string>} names - the names the active template set lists as shared
    * @param {LocalePolicy} [localePolicy] - the locales documents may be published for
+   * @param {import('../files/file-store.js').FileStore} [files] - managed files a document may refer to
    */
-  constructor(repository, names = [], localePolicy = new LocalePolicy()) {
+  constructor(repository, names = [], localePolicy = new LocalePolicy(), files = null) {
     this.repository = repository;
     this.names = names;
     this.localePolicy = localePolicy;
+    this.files = files;
+  }
+
+  /** A violation for every managed file a document refers to that the server does not hold. */
+  checkFiles(document) {
+    return missingFileViolations(document, this.files);
   }
 
   /**

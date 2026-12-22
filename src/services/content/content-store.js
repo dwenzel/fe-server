@@ -17,6 +17,7 @@ import { isValidUUID } from '../../middleware/utils.js';
 import { checkSelectionsInData } from './selections.js';
 import { MemoryRepository } from '../storage/memory-repository.js';
 import { WriteLock } from '../storage/write-lock.js';
+import { missingFileViolations } from '../files/file-references.js';
 
 const RETIRED_ITEM_PROPERTIES = {
   parent: 'parent is no longer supported: the page or item that holds an item states it in its slots',
@@ -35,12 +36,20 @@ export class ContentStore {
    * @param {Object} [options]
    * @param {WriteLock} [options.writeLock] - shared by every store on the same repository, so that
    *   writes stay serialised when a new template set brings a new store
+   * @param {import('../files/file-store.js').FileStore} [options.files] - managed files documents may refer to
    */
   constructor(typeRegistry, repository = new MemoryRepository(), options = {}) {
     this.typeRegistry = typeRegistry;
     this.repository = repository;
     // Writes to pages and items of this store run one after another
     this.writeLock = options.writeLock || new WriteLock();
+    // Managed files that documents may refer to
+    this.files = options.files || null;
+  }
+
+  /** A violation for every managed file a submitted page or item refers to that the server does not hold. */
+  checkFiles(document) {
+    return missingFileViolations(document, this.files);
   }
 
   /* ----------------------------------------------------------------------------------------------

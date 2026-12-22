@@ -65,6 +65,11 @@ export class SharedMiddleware {
     if (!isPlainObject(req.body)) {
       return res.status(400).json({ error: 'a shared document must be a JSON object' });
     }
+    const violations = this.sharedData.checkFiles(req.body);
+    if (violations.length) {
+      this.logger.warn(`Invalid shared document ${describe(name, locale)}: ${violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
+      return res.status(400).json({ error: 'Invalid shared document', violations });
+    }
     const created = await this.sharedData.repository.putShared(name, locale, req.body);
     this.logger.info(`Shared document ${describe(name, locale)} ${created ? 'published' : 'replaced'}`);
     res.status(created ? 201 : 200).json(locale === null ? { name } : { name, locale });

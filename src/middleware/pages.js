@@ -239,7 +239,7 @@ class PagesMiddleware {
     if (this.contentStore) {
       const type = page.type === undefined ? 'default' : page.type;
       const typeViolations = this.checkType(type, page.data);
-      violations.push(...typeViolations);
+      violations.push(...typeViolations, ...this.contentStore.checkFiles(page));
       if (!typeViolations.some(v => v.location === '/type')) {
         const result = await this.contentStore.preparePageSlots({ id: page.id, type, slots: page.slots });
         violations.push(...result.violations);

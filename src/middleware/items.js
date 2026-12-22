@@ -65,9 +65,10 @@ class ItemsMiddleware {
       this.conflict(res, req.body.id, result.conflict.holder);
       return false;
     }
-    if (result.violations.length) {
-      this.logger.warn(`Invalid item ${req.body && req.body.id}: ${result.violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
-      res.status(400).json({ error: 'Invalid item', violations: withIds(req.body, result.violations) });
+    const violations = [...result.violations, ...this.contentStore.checkFiles(req.body)];
+    if (violations.length) {
+      this.logger.warn(`Invalid item ${req.body && req.body.id}: ${violations.map(v => `${v.location} ${v.message}`).join('; ')}`);
+      res.status(400).json({ error: 'Invalid item', violations: withIds(req.body, violations) });
       return false;
     }
     const publication = publicationOf(req.body);

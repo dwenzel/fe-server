@@ -28,7 +28,7 @@ paths:
         '201':
           description: Page stored
         '400':
-          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
+          description: Invalid input, including references to files the server does not hold; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -66,7 +66,7 @@ paths:
         '200':
           description: Page updated
         '400':
-          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
+          description: Invalid input, including references to files the server does not hold; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -133,7 +133,7 @@ paths:
         '201':
           description: Item stored
         '400':
-          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
+          description: Invalid input, including references to files the server does not hold; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -169,7 +169,7 @@ paths:
         '200':
           description: Item updated
         '400':
-          description: Invalid input; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
+          description: Invalid input, including references to files the server does not hold; nothing is changed. Every violation is listed with its location and the id of the page or item concerned
           content:
             application/json:
               schema:
@@ -331,7 +331,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/SharedDocumentIdentity'
         '400':
-          description: The name is not listed by the active template set, the locale is invalid, or the body is not a JSON object
+          description: >-
+            The name is not listed by the active template set, the locale is invalid, the body is not a
+            JSON object, or the document refers to files the server does not hold (violations name each)
         '401':
           description: Unauthorized
         '409':
@@ -467,6 +469,143 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TargetConflict'
+  /api/v1/backend/files/missing:
+    post:
+      summary: Name the files the server does not hold
+      description: >-
+        Before publishing, a source asks which of the files its documents refer to are missing and
+        uploads only those. A document that refers to a file the server does not hold is refused.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Target'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [digests]
+              properties:
+                digests:
+                  type: array
+                  items:
+                    type: string
+                    example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+      responses:
+        '200':
+          description: The digests of the list the server does not hold, each once, in the order given
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  missing:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          description: The body is not a list of digests
+        '401':
+          description: Unauthorized
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
+  /api/v1/backend/files/{digest}:
+    parameters:
+      - name: digest
+        in: path
+        required: true
+        description: The SHA-256 of the file's content in 64 lowercase hexadecimal digits
+        schema:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+    put:
+      summary: Upload a file
+      description: >-
+        The body is the content of the file as it is, its media type in Content-Type. The server
+        checks the content against the digest and stores it once; documents refer to it as
+        `/files/{digest}/{name}` with any name. A file no document refers to is removed after the
+        retention period (FILE_RETENTION) since its upload or since the last change of a document
+        that referred to it.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Target'
+      requestBody:
+        required: true
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: The file is stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+        '200':
+          description: The server already held the file; its retention starts again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+        '400':
+          description: The digest is malformed, or the content does not match it
+        '401':
+          description: Unauthorized
+        '409':
+          description: The request states another target than this server's (X-Target); nothing is applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetConflict'
+        '413':
+          description: The file is larger than FILE_MAX_SIZE
+        '415':
+          description: The media type is not among FILE_TYPES
+    head:
+      summary: Whether the server holds a file
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The server holds the file
+        '401':
+          description: Unauthorized
+        '404':
+          description: The server does not hold the file
+  /files/{digest}/{name}:
+    get:
+      summary: Deliver a file
+      description: >-
+        Delivers an uploaded file with its stored media type. The name is free; the digest alone
+        selects the file. Clients may keep the answer, as the address changes with the content. SVG
+        is delivered with a content security policy that blocks scripts.
+      parameters:
+        - name: digest
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The content of the file, with ETag and Cache-Control public, max-age=31536000, immutable
+        '304':
+          description: The client's copy is current (If-None-Match)
+        '404':
+          description: The server does not hold the file
   /api/v1/pages:
     get:
       summary: Get all pages (public)
@@ -1168,6 +1307,17 @@ components:
           type: array
           items:
             type: object
+    StoredFile:
+      type: object
+      properties:
+        digest:
+          type: string
+        type:
+          type: string
+          description: The media type the file is delivered with
+        size:
+          type: integer
+          description: Bytes
     TargetConflict:
       type: object
       required: [error, target]
