@@ -15,10 +15,13 @@
  * it. Any other property may hold lists and values of mixed kinds; it is evaluated per candidate.
  *
  * Derived data, kept current by triggers in the database, so that any writer keeps it correct:
- * - pages.effective_locale: the page's own locale, or that of its nearest ancestor that has one
- *   (NULL if none, also on a cycle of parents). A written page gets it by walking up; when it
- *   changes, or the page is removed, the pages below that inherit it follow. Selections by locale
- *   compare this column. Added and filled on open when missing.
+ * - page_locales: per page its parent, its own locale and its effective locale, the own locale or
+ *   that of its nearest ancestor that has one (NULL if none, also on a cycle of parents). Small rows
+ *   without the document, so that keeping them costs little on writes: a written page gets its row
+ *   by walking up page_locales, and the row changes only when the parent or the own locale changes;
+ *   when an effective locale changes, or a page is removed, the pages below that inherit it follow.
+ *   Selections by locale check this table. Added and filled on open when missing; the column that
+ *   an earlier version kept on the page row is removed.
  * - selection_values: for each property in selection_properties, one row per plain value of a page
  *   or independent item (per element of a list; none for objects). A property is listed, and its
  *   values filled, when a selection first filters on it without a plain kind; filters then read
@@ -82,45 +85,93 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-/** Pages below a page (NEW or OLD in a trigger) that have no locale of their own; ends on cycles. */
+/**
+ * The rows of page_locales below a page (NEW or OLD in a trigger) that have no locale of their own;
+ * ends on cycles.
+ */
 const inheritingBelow = page => `
   WITH RECURSIVE below(id) AS (
-    SELECT id FROM pages WHERE parent = ${page}.id AND locale IS NULL
-    UNION SELECT pages.id FROM pages JOIN below ON pages.parent = below.id WHERE pages.locale IS NULL
+    SELECT id FROM page_locales WHERE parent = ${page}.id AND locale IS NULL
+    UNION SELECT l.id FROM page_locales l JOIN below ON l.parent = below.id WHERE l.locale IS NULL
   ) SELECT id FROM below`;
 
 /**
- * The effective locale of a page: its own locale, or that of its nearest ancestor that has one;
- * NULL if there is none, also on a cycle of parents. Walks up, which ends on cycles by UNION.
+ * The effective locale of a written page (NEW in a trigger on pages): its own locale, or that of its
+ * nearest ancestor that has one; NULL if there is none, also on a cycle of parents. Walks up
+ * page_locales from the new values, never through the page's own previous row, and ends on cycles.
  */
 const effectiveLocaleOf = page => `(
   WITH RECURSIVE up(id, parent, locale) AS (
-    SELECT id, parent, locale FROM pages WHERE id = ${page}.id
-    UNION SELECT pages.id, pages.parent, pages.locale FROM pages JOIN up ON pages.id = up.parent WHERE up.locale IS NULL
+    SELECT ${page}.id, ${page}.parent, ${page}.locale
+    UNION SELECT l.id, l.parent, l.locale FROM page_locales l JOIN up ON l.id = up.parent
+    WHERE up.locale IS NULL AND l.id <> ${page}.id
   ) SELECT locale FROM up WHERE locale IS NOT NULL)`;
 
 /**
- * Triggers that keep the effective locale of pages current, for any writer of the database. A
- * written page gets its effective locale; when it changes, the pages below that inherit it follow;
- * when a page is removed, the pages below that inherited from it have none. The descendants are
- * updated in one statement, so the result is the same with recursive triggers on or off.
+ * The effective locale of pages in a table of its own, small rows without the document, kept current
+ * by triggers for any writer of the database. A written page gets its row; the row changes only when
+ * the parent or the page's own locale changes. When an effective locale changes, the pages below
+ * that inherit it follow; when a page is removed, the pages below that inherited from it have none.
+ * Descendants are updated in one statement, so the result is the same with recursive triggers on or off.
  */
-const EFFECTIVE_LOCALE_SCHEMA = `
-  CREATE INDEX IF NOT EXISTS pages_effective_locale ON pages (effective_locale, type);
-  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_insert_v1 AFTER INSERT ON pages BEGIN
-    UPDATE pages SET effective_locale = ${effectiveLocaleOf('NEW')} WHERE id = NEW.id;
+const PAGE_LOCALES_TABLE = `
+  CREATE TABLE page_locales (
+    id TEXT PRIMARY KEY,
+    parent TEXT,
+    locale TEXT,
+    effective_locale TEXT
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX page_locales_parent ON page_locales (parent, locale);
+  CREATE INDEX page_locales_effective ON page_locales (effective_locale);
+`;
+
+const PAGE_LOCALES_TRIGGERS = `
+  CREATE TRIGGER IF NOT EXISTS page_locales_insert_v2 AFTER INSERT ON pages BEGIN
+    INSERT OR REPLACE INTO page_locales (id, parent, locale, effective_locale)
+    VALUES (NEW.id, NEW.parent, NEW.locale, ${effectiveLocaleOf('NEW')});
   END;
-  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_update_v1 AFTER UPDATE OF doc, parent ON pages BEGIN
-    UPDATE pages SET effective_locale = ${effectiveLocaleOf('NEW')} WHERE id = NEW.id;
+  CREATE TRIGGER IF NOT EXISTS page_locales_update_v2 AFTER UPDATE OF id, doc, parent ON pages
+  WHEN OLD.id IS NOT NEW.id OR OLD.parent IS NOT NEW.parent OR OLD.locale IS NOT NEW.locale BEGIN
+    DELETE FROM page_locales WHERE id = OLD.id AND OLD.id IS NOT NEW.id;
+    INSERT OR REPLACE INTO page_locales (id, parent, locale, effective_locale)
+    SELECT NEW.id, NEW.parent, NEW.locale, ${effectiveLocaleOf('NEW')} WHERE OLD.id IS NOT NEW.id;
+    UPDATE page_locales SET parent = NEW.parent, locale = NEW.locale, effective_locale = ${effectiveLocaleOf('NEW')}
+    WHERE id = NEW.id AND OLD.id IS NEW.id;
   END;
-  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_inherit_v1 AFTER UPDATE OF effective_locale ON pages
+  CREATE TRIGGER IF NOT EXISTS page_locales_delete_v2 AFTER DELETE ON pages BEGIN
+    DELETE FROM page_locales WHERE id = OLD.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS page_locales_inherit_v2 AFTER UPDATE OF effective_locale ON page_locales
   WHEN OLD.effective_locale IS NOT NEW.effective_locale BEGIN
-    UPDATE pages SET effective_locale = NEW.effective_locale
+    UPDATE page_locales SET effective_locale = NEW.effective_locale
     WHERE id IN (${inheritingBelow('NEW')}) AND effective_locale IS NOT NEW.effective_locale;
   END;
-  CREATE TRIGGER IF NOT EXISTS pages_effective_locale_delete_v1 AFTER DELETE ON pages BEGIN
-    UPDATE pages SET effective_locale = NULL WHERE id IN (${inheritingBelow('OLD')}) AND effective_locale IS NOT NULL;
+  CREATE TRIGGER IF NOT EXISTS page_locales_adopt_v2 AFTER INSERT ON page_locales
+  WHEN EXISTS (SELECT 1 FROM page_locales WHERE parent = NEW.id) BEGIN
+    UPDATE page_locales SET effective_locale = NEW.effective_locale
+    WHERE id IN (${inheritingBelow('NEW')}) AND effective_locale IS NOT NEW.effective_locale;
   END;
+  CREATE TRIGGER IF NOT EXISTS page_locales_orphan_v2 AFTER DELETE ON page_locales BEGIN
+    UPDATE page_locales SET effective_locale = NULL WHERE id IN (${inheritingBelow('OLD')}) AND effective_locale IS NOT NULL;
+  END;
+`;
+
+/** Fills page_locales from all pages: own locales, then the effective locale walking down. Before the triggers exist. */
+const FILL_PAGE_LOCALES = `
+  INSERT INTO page_locales (id, parent, locale) SELECT id, parent, locale FROM pages;
+  WITH RECURSIVE inherited(id, locale) AS (
+    SELECT id, locale FROM page_locales WHERE locale IS NOT NULL
+    UNION SELECT l.id, inherited.locale FROM page_locales l JOIN inherited ON l.parent = inherited.id WHERE l.locale IS NULL
+  ) UPDATE page_locales SET effective_locale = inherited.locale FROM inherited WHERE inherited.id = page_locales.id;
+`;
+
+/** What version 1 kept on the page row; removed on open. */
+const DROP_EFFECTIVE_LOCALE_V1 = `
+  DROP TRIGGER IF EXISTS pages_effective_locale_insert_v1;
+  DROP TRIGGER IF EXISTS pages_effective_locale_update_v1;
+  DROP TRIGGER IF EXISTS pages_effective_locale_inherit_v1;
+  DROP TRIGGER IF EXISTS pages_effective_locale_delete_v1;
+  DROP INDEX IF EXISTS pages_effective_locale;
 `;
 
 const KIND_OF_TABLE = { pages: 'page', items: 'item' };
@@ -177,14 +228,6 @@ const VALUES_SCHEMA = `
   END;
 `;
 
-/** Fills the effective locale of all pages, walking down from the pages that have a locale. */
-const FILL_EFFECTIVE_LOCALE = `
-  WITH RECURSIVE inherited(id, locale) AS (
-    SELECT id, locale FROM pages WHERE locale IS NOT NULL
-    UNION SELECT pages.id, inherited.locale FROM pages JOIN inherited ON pages.parent = inherited.id WHERE pages.locale IS NULL
-  ) UPDATE pages SET effective_locale = inherited.locale FROM inherited WHERE inherited.id = pages.id
-`;
-
 /** JSON path of a data property, e.g. date -> $.data."date", link.href -> $.data."link"."href" */
 export function dataPath(property) {
   return `$.data.${property.split('.').map(key => `"${key.replace(/["\\]/g, '\\$&')}"`).join('.')}`;
@@ -216,22 +259,31 @@ export class SqliteRepository extends ContentRepository {
   }
 
   /**
-   * The locale of a page as a virtual generated column, and its effective locale as a stored column
-   * kept current by triggers. Added on open when missing; the effective locale is then filled once.
+   * The locale of a page as a virtual generated column, and the effective locale of pages in
+   * page_locales, kept current by triggers. Added on open when missing and then filled once; what an
+   * earlier version kept on the page row for this is removed, also after a rollback to it.
    */
   addLocaleColumns() {
-    const columns = this.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
+    let columns = this.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
     if (!columns.includes('locale')) {
       this.db.exec("ALTER TABLE pages ADD COLUMN locale TEXT GENERATED ALWAYS AS (json_extract(doc, '$.locale')) VIRTUAL");
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS pages_locale ON pages (locale) WHERE locale IS NOT NULL');
-    if (!columns.includes('effective_locale')) {
+    const hasTable = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'page_locales'").get() !== undefined;
+    columns = this.db.prepare('PRAGMA table_xinfo(pages)').all().map(column => column.name);
+    if (!hasTable || columns.includes('effective_locale')) {
       this.transaction(() => {
-        this.db.exec('ALTER TABLE pages ADD COLUMN effective_locale TEXT');
-        this.db.exec(FILL_EFFECTIVE_LOCALE);
+        this.db.exec(DROP_EFFECTIVE_LOCALE_V1);
+        if (columns.includes('effective_locale')) {
+          this.db.exec('ALTER TABLE pages DROP COLUMN effective_locale');
+        }
+        if (!hasTable) {
+          this.db.exec(PAGE_LOCALES_TABLE);
+          this.db.exec(FILL_PAGE_LOCALES);
+        }
       });
     }
-    this.db.exec(EFFECTIVE_LOCALE_SCHEMA);
+    this.db.exec(PAGE_LOCALES_TRIGGERS);
   }
 
   /** A prepared statement, prepared once. */
@@ -412,7 +464,7 @@ export class SqliteRepository extends ContentRepository {
       params.push(exclude);
     }
     if (locale !== undefined) {
-      where.push('effective_locale = ?');
+      where.push('EXISTS (SELECT 1 FROM page_locales l WHERE l.id = pages.id AND l.effective_locale = ?)');
       params.push(locale);
     }
     if (selection.below !== undefined) {
