@@ -19,6 +19,10 @@
  *   (NULL if none, also on a cycle of parents). A written page gets it by walking up; when it
  *   changes, or the page is removed, the pages below that inherit it follow. Selections by locale
  *   compare this column. Added and filled on open when missing.
+ * - selection_values: for each property in selection_properties, one row per plain value of a page
+ *   or independent item (per element of a list; none for objects). A property is listed, and its
+ *   values filled, when a selection first filters on it without a plain kind; filters then read
+ *   this table instead of each candidate's JSON.
  */
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -119,6 +123,60 @@ const EFFECTIVE_LOCALE_SCHEMA = `
   END;
 `;
 
+const KIND_OF_TABLE = { pages: 'page', items: 'item' };
+
+/** The values of a property in a document (NEW in a trigger, or a table row) as rows of selection_values. */
+const valueRows = (kind, document) => `
+  SELECT '${kind}', r.property, je.type, je.atom, ${document}.id
+  FROM selection_properties r, json_each(${document}.doc, r.path) je
+  WHERE r.kind = '${kind}' AND json_type(${document}.doc, r.path) <> 'object' AND je.atom IS NOT NULL`;
+
+/**
+ * The values of data properties that selections filter on without a plain kind, one row per value
+ * (per element of a list), for pages and independent items. The properties are listed in
+ * selection_properties when a selection first uses them; triggers keep the values current.
+ */
+const VALUES_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS selection_properties (
+    kind TEXT NOT NULL,
+    property TEXT NOT NULL,
+    path TEXT NOT NULL,
+    PRIMARY KEY (kind, property)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS selection_values (
+    kind TEXT NOT NULL,
+    property TEXT NOT NULL,
+    type TEXT NOT NULL,
+    value ANY NOT NULL,
+    id TEXT NOT NULL,
+    PRIMARY KEY (kind, property, value, type, id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS selection_values_id ON selection_values (kind, id);
+
+  CREATE TRIGGER IF NOT EXISTS pages_selection_values_insert_v1 AFTER INSERT ON pages BEGIN
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id) ${valueRows('page', 'NEW')};
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_selection_values_update_v1 AFTER UPDATE OF id, doc ON pages BEGIN
+    DELETE FROM selection_values WHERE kind = 'page' AND id = OLD.id;
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id) ${valueRows('page', 'NEW')};
+  END;
+  CREATE TRIGGER IF NOT EXISTS pages_selection_values_delete_v1 AFTER DELETE ON pages BEGIN
+    DELETE FROM selection_values WHERE kind = 'page' AND id = OLD.id;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS items_selection_values_insert_v1 AFTER INSERT ON items WHEN NEW.holder_kind IS NULL BEGIN
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id) ${valueRows('item', 'NEW')};
+  END;
+  CREATE TRIGGER IF NOT EXISTS items_selection_values_update_v1 AFTER UPDATE OF id, doc, holder_kind ON items BEGIN
+    DELETE FROM selection_values WHERE kind = 'item' AND id = OLD.id;
+    INSERT OR IGNORE INTO selection_values (kind, property, type, value, id)
+      SELECT * FROM (${valueRows('item', 'NEW')}) WHERE NEW.holder_kind IS NULL;
+  END;
+  CREATE TRIGGER IF NOT EXISTS items_selection_values_delete_v1 AFTER DELETE ON items BEGIN
+    DELETE FROM selection_values WHERE kind = 'item' AND id = OLD.id;
+  END;
+`;
+
 /** Fills the effective locale of all pages, walking down from the pages that have a locale. */
 const FILL_EFFECTIVE_LOCALE = `
   WITH RECURSIVE inherited(id, locale) AS (
@@ -151,8 +209,10 @@ export class SqliteRepository extends ContentRepository {
     }
     this.db.exec(SCHEMA);
     this.addLocaleColumns();
+    this.db.exec(VALUES_SCHEMA);
     this.statements = new Map();
     this.indexes = new Set();
+    this.valueProperties = new Set();
   }
 
   /**
@@ -378,12 +438,23 @@ export class SqliteRepository extends ContentRepository {
         this.ensureIndex(table, property);
       }
     }
+    // The conditions of the rows differ from those of the count only in how a value table is consulted
+    const rowConditions = [...where];
     for (const filter of selection.filter || []) {
-      const condition = plain(filter.property) ? plainFilterCondition(filter, plain(filter.property)) : filterCondition(filter);
+      let condition;
+      if (plain(filter.property)) {
+        condition = plainFilterCondition(filter, plain(filter.property));
+      } else if (this.ensureValues(table, filter.property)) {
+        condition = valuesFilterCondition(table, filter);
+      } else {
+        condition = filterCondition(filter);
+      }
       conditions.push(condition.sql);
+      rowConditions.push(condition.rowSql ?? condition.sql);
       values.push(...condition.params);
     }
     const whereSql = conditions.join(' AND ');
+    const rowWhereSql = rowConditions.join(' AND ');
     const total = this.db.prepare(`SELECT count(*) AS total FROM ${table} WHERE ${whereSql}`).get(...values).total;
 
     const orderSql = [
@@ -392,7 +463,7 @@ export class SqliteRepository extends ContentRepository {
     ].join(', ');
     const limit = selection.limit === undefined ? -1 : selection.limit;
     const offset = selection.offset || 0;
-    const rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
+    const rows = this.db.prepare(`SELECT doc FROM ${table} WHERE ${rowWhereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`)
       .all(...values, limit, offset);
     return { total, entries: rows.map(row => JSON.parse(row.doc)) };
   }
@@ -412,6 +483,38 @@ export class SqliteRepository extends ContentRepository {
       this.indexes.add(name);
     } catch {
       // the selection is answered without the index
+    }
+  }
+
+  /**
+   * Lists a property without a plain kind in selection_properties and fills its values, once. A
+   * selection that cannot do so, for instance while another connection writes, is answered without
+   * the values and tries again next time.
+   * @returns {boolean} whether the values of the property can be used
+   */
+  ensureValues(table, property) {
+    const kind = KIND_OF_TABLE[table];
+    const key = `${kind} ${property}`;
+    if (this.valueProperties.has(key)) {
+      return true;
+    }
+    try {
+      this.transaction(() => {
+        if (this.statement('SELECT 1 FROM selection_properties WHERE kind = ? AND property = ?').get(kind, property)) {
+          return;
+        }
+        this.statement('INSERT INTO selection_properties (kind, property, path) VALUES (?, ?, ?)').run(kind, property, dataPath(property));
+        const independent = table === 'items' ? 'AND t.holder_kind IS NULL' : '';
+        this.statement(`
+          INSERT OR IGNORE INTO selection_values (kind, property, type, value, id)
+          SELECT ?, ?, je.type, je.atom, t.id FROM ${table} t, json_each(t.doc, ?) je
+          WHERE json_type(t.doc, ?) <> 'object' AND je.atom IS NOT NULL ${independent}
+        `).run(kind, property, dataPath(property), dataPath(property));
+      });
+      this.valueProperties.add(key);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -602,6 +705,20 @@ function filterCondition(filter) {
   return {
     sql: `(json_type(doc, ?) IS NOT NULL AND json_type(doc, ?) <> 'object' AND EXISTS (SELECT 1 FROM json_each(doc, ?) AS je WHERE ${element.sql}))`,
     params: [path, path, path, ...element.params]
+  };
+}
+
+/**
+ * A filter on a property listed in selection_values: as a set of ids for the count, and as a check per
+ * row for the limited rows, which reads only the rows scanned. Both take the same parameters.
+ */
+function valuesFilterCondition(table, filter) {
+  const element = valueCondition(filter, 'v.type', 'v.value');
+  const match = `v.kind = ? AND v.property = ? AND ${element.sql}`;
+  return {
+    sql: `id IN (SELECT v.id FROM selection_values v WHERE ${match})`,
+    rowSql: `EXISTS (SELECT 1 FROM selection_values v WHERE v.id = ${table}.id AND ${match})`,
+    params: [KIND_OF_TABLE[table], filter.property, ...element.params]
   };
 }
 

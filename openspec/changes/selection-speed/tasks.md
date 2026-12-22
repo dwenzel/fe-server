@@ -17,9 +17,9 @@ All commands run in the DDEV node container, from the worktree (`/app/.worktrees
 
 ## 3. Value table for properties without a plain kind
 
-- [ ] 3.1 Add the tables `selection_properties` and `selection_values` and the versioned triggers on `pages` and `items` (independent items only). Verify with unit tests that writes, updates and removals keep the rows of a registered property current.
-- [ ] 3.2 Register a property and fill its values on the first selection that filters on it, falling back to `json_each` if that fails. Translate the filter to `IN` for the count and `EXISTS` for the rows. Verify the contract cases of 1.2, a unit test for the fallback, and the functional tests.
-- [ ] 3.3 Describe the value table in the repository's header comment, and verify lint passes.
+- [x] 3.1 Add the tables `selection_properties` and `selection_values` and the versioned triggers on `pages` and `items` (independent items only). Verify with unit tests that writes, updates and removals keep the rows of a registered property current.
+- [x] 3.2 Register a property and fill its values on the first selection that filters on it, falling back to `json_each` if that fails. Translate the filter to `IN` for the count and `EXISTS` for the rows. Verify the contract cases of 1.2, a unit test for the fallback, and the functional tests.
+- [x] 3.3 Describe the value table in the repository's header comment, and verify lint passes.
 
 ## 4. Ordering per type
 
