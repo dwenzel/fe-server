@@ -1,0 +1,26 @@
+.fortlet {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  color: var(--vp-c-brand-1);
+  font-family: var(--vp-font-family-mono);
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+  white-space: pre;
+}
+
+/* beside the title, with little room */
+@media (min-width: 960px) {
+  .fortlet {
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 1152px) {
+  .fortlet {
+    font-size: 18px;
+  }
+}
