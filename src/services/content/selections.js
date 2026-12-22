@@ -24,7 +24,7 @@
  * values matches. Listed ids the repository does not hold are left out.
  */
 
-import { configuredTimeZone } from '../../config/time.js';
+import { configuredTimeZone, dateInTimeZone } from '../../config/time.js';
 
 export const SELECTION_SCHEMA_ID = 'selection';
 
@@ -278,14 +278,6 @@ function holds(filter, data) {
  * @param {Array<{id: string, data: Object}>} candidates
  * @returns {{ total: number, entries: Array }}
  */
-/** The date of an instant in a time zone, plus a number of days, as YYYY-MM-DD. */
-function dateIn(now, timeZone, days) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' })
-    .formatToParts(now)
-    .map(part => [part.type, part.value]));
-  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + days)).toISOString().slice(0, 10);
-}
-
 const isRelative = bound => bound !== null && typeof bound === 'object';
 
 /**
@@ -309,10 +301,10 @@ export function resolveRelativeBounds(selection, now, timeZone) {
     filter: filters.map(filter => {
       const resolved = { ...filter };
       if (isRelative(filter.from)) {
-        resolved.from = dateIn(now, timeZone, filter.from.today);
+        resolved.from = dateInTimeZone(now, timeZone, filter.from.today);
       }
       if (isRelative(filter.to)) {
-        resolved.to = `${dateIn(now, timeZone, filter.to.today)}~`;
+        resolved.to = `${dateInTimeZone(now, timeZone, filter.to.today)}~`;
       }
       return resolved;
     })

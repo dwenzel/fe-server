@@ -32,6 +32,11 @@ import { DocumentRenderer } from './services/templates/document-renderer.js';
 import { createApiRouter, createPagesRouter } from './routers/index.js';
 import { createTemplateSetRouter } from './routers/templateSetRouter.js';
 import { createFileRedirectsRouter } from './routers/fileRedirectsRouter.js';
+import { pageCacheFrom } from './config/page-cache.js';
+import { PageCache } from './services/cache/page-cache.js';
+import { MemoryCacheBackend } from './services/cache/memory-backend.js';
+import { notifyingChanges } from './services/storage/change-notifying-repository.js';
+import { createPageCacheMiddleware } from './middleware/pageCache.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -83,6 +88,18 @@ try {
   process.exit(1);
 }
 
+// The page cache (PAGE_CACHE=memory|off, PAGE_CACHE_LIFETIME seconds, PAGE_CACHE_MAX_SIZE megabytes)
+let pageCacheSettings;
+try {
+  pageCacheSettings = pageCacheFrom(process.env);
+  logger.info(pageCacheSettings.backend === 'off'
+    ? 'Page cache: off'
+    : `Page cache: ${pageCacheSettings.backend}, lifetime ${pageCacheSettings.lifetime} s, at most ${pageCacheSettings.maxSize / 1024 / 1024} MB`);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
 // Provisional redirects of file paths to a file host (FILE_REDIRECTS=/fileadmin/=https://cms.example.org),
 // until the server manages files itself
 let fileRedirects;
@@ -94,13 +111,18 @@ try {
   process.exit(1);
 }
 
-// Open the content database of this target
+// Rendered pages kept between requests; cleared by every content write and set activation
+const pageCache = pageCacheSettings.backend === 'off'
+  ? null
+  : new PageCache(new MemoryCacheBackend(pageCacheSettings.maxSize), { lifetime: pageCacheSettings.lifetime });
+
+// Open the content database of this target; every content write clears the page cache
 let repository;
 try {
   if (storageConfig.location !== ':memory:') {
     fs.mkdirSync(path.dirname(storageConfig.location), { recursive: true });
   }
-  repository = new SqliteRepository({ location: storageConfig.location });
+  repository = notifyingChanges(new SqliteRepository({ location: storageConfig.location }), () => pageCache?.clear());
   logger.info(`Content database: ${storageConfig.location}`);
 } catch (error) {
   logger.error(`Failed to open the content database ${storageConfig.location}: ${error.message}`);
@@ -186,6 +208,7 @@ async function activateConfiguredSet() {
   }
   const candidate = buildActive(prepared);
   active = candidate;
+  await pageCache?.clear();
   return { manifest: candidate.manifest, incompatible: await reportCompatibility(candidate) };
 }
 
@@ -194,7 +217,7 @@ app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activ
 app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(createFileRedirectsRouter(fileRedirects));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
-app.use('/', (req, res, next) => active.pagesRouter(req, res, next));
+app.use('/', createPageCacheMiddleware(pageCache, logger), (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
 if (config.testing.reset) {

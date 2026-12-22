@@ -7,6 +7,7 @@ import { createSlugResolver } from '../middleware/pages/index.js';
 import { determineResponseFormat } from '../utils/content-negotiation.js';
 import { buildMenus, MenuTree } from '../services/templates/menus.js';
 import { menuValuePaths } from '../services/templates/page-tree-cache.js';
+import { markPageResponse } from '../middleware/pageCache.js';
 
 /**
  * Creates and configures the Pages router
@@ -289,6 +290,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       try {
         const html = documents ? documents.page(page, { shared: await sharedFor(page) }) : await renderWithEngine(page, req);
 
+        markPageResponse(res);
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
@@ -296,6 +298,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     } else {
       // Default to JSON response
+      markPageResponse(res);
       res.status(200).json(page);
     }
   };

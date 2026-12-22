@@ -43,3 +43,17 @@ export function configuredTimeZone() {
     return DEFAULT_TIME_ZONE;
   }
 }
+
+/**
+ * The date of an instant in a time zone, plus a number of days, as YYYY-MM-DD.
+ * @param {Date} now
+ * @param {string} timeZone - an IANA time zone
+ * @param {number} [days] - whole days to add, may be negative
+ * @returns {string}
+ */
+export function dateInTimeZone(now, timeZone, days = 0) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(now)
+    .map(part => [part.type, part.value]));
+  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + days)).toISOString().slice(0, 10);
+}
