@@ -21,7 +21,6 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import fetch from 'node-fetch';
 
 // Get the directory name for ES module
 const __filename = fileURLToPath(import.meta.url);

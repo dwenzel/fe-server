@@ -13,6 +13,10 @@
 - The server stops on SIGTERM and SIGINT: requests in flight finish for up to 8 seconds, then the database is closed and the process exits with status 0.
 - The directory `data/` in the server's directory is no longer created at start unless the content database is kept there.
 
+### Development
+
+- Fewer runtime dependencies: axios, swagger-ui-express and body-parser removed (none was used, or Express's own JSON parsing does the same), uuid moved to the development dependencies, node-fetch replaced by Node's built-in fetch in the import tool. Production installs and the container image hold 156 packages instead of 180.
+
 ## 0.2.0 – 2026-12-23
 
 Adds the full text search. Template sets without a search section and servers without `SEARCH_ENGINE` behave as in 0.1.0.
