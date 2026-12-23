@@ -8,6 +8,7 @@ import { describe, test, expect, beforeEach, jest } from '@jest/globals';
 import { createPageCacheMiddleware, markPageResponse } from '../../../src/middleware/pageCache.js';
 import { PageCache } from '../../../src/services/cache/page-cache.js';
 import { MemoryCacheBackend } from '../../../src/services/cache/memory-backend.js';
+import { record } from '../../../src/services/cache/dependencies.js';
 
 // The logger (used by content negotiation) is an ES module Jest loads only on recent Node versions
 jest.mock('../../../src/services/logger.js', () => ({ __esModule: true, default: { info() {}, warn() {}, error() {}, debug() {} } }));
@@ -16,12 +17,18 @@ describe('Page cache middleware', () => {
   let renders;
   let pageCache;
 
-  /** An app whose route renders pages, counting renders; /missing answers 404, /list is not marked. */
+  /**
+   * An app whose route renders pages, counting renders; /missing answers 404, /list is not marked.
+   * A page reads page:<path>, after a moment, and the tags in the query of a test (deps).
+   */
+  let reads;
   const appWith = (cache) => {
     const app = express();
     app.post('/about', createPageCacheMiddleware(cache), (req, res) => res.status(200).send('posted'));
-    app.use('/', createPageCacheMiddleware(cache), (req, res) => {
+    app.use('/', createPageCacheMiddleware(cache), async (req, res) => {
       renders += 1;
+      await new Promise(resolve => setImmediate(resolve));
+      record(`page:${req.path}`, ...(reads[req.path] || []));
       if (req.path === '/missing') {
         return res.status(404).type('html').send('<p>not found</p>');
       }
@@ -39,6 +46,7 @@ describe('Page cache middleware', () => {
 
   beforeEach(() => {
     renders = 0;
+    reads = {};
     pageCache = new PageCache(new MemoryCacheBackend(1024 * 1024), { lifetime: 60 });
   });
 
@@ -112,6 +120,57 @@ describe('Page cache middleware', () => {
     expect(renders).toBe(2);
   });
 
+  test('a page is kept with what it read; a write removes it and keeps the others', async () => {
+    const app = appWith(pageCache);
+    reads['/news'] = ['items:news'];
+    await request(app).get('/about');
+    await request(app).get('/news');
+    await request(app).get('/contact');
+
+    await pageCache.invalidate({ all: false, tags: ['items:news', 'page:/about'] });
+
+    expect((await request(app).get('/contact')).headers['x-cache']).toBe('HIT');
+    expect((await request(app).get('/news')).headers['x-cache']).toBe('MISS');
+    expect((await request(app).get('/about')).headers['x-cache']).toBe('MISS');
+  });
+
+  test('a write during rendering keeps out the pages that depend on it only', async () => {
+    const app = appWith(pageCache);
+    reads['/news'] = ['items:news'];
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const slowApp = express();
+    slowApp.use('/', createPageCacheMiddleware(pageCache), async (req, res) => {
+      await gate;
+      record(`page:${req.path}`, ...(req.path === '/slow-news' ? ['items:news'] : []));
+      markPageResponse(res);
+      res.status(200).type('html').send(`<p>${req.path}</p>`);
+    });
+
+    const dependent = request(slowApp).get('/slow-news').then();
+    const independent = request(slowApp).get('/slow-other').then();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await pageCache.invalidate({ all: false, tags: ['items:news'] });
+    release();
+    await Promise.all([dependent, independent]);
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    expect(await pageCache.lookup(PageCache.key('html', '/slow-news'))).toBeUndefined();
+    expect(await pageCache.lookup(PageCache.key('html', '/slow-other'))).toBeDefined();
+    expect((await request(app).get('/slow-other')).headers['x-cache']).toBe('HIT');
+  });
+
+  test('a response that recorded no read is not kept', async () => {
+    const app = express();
+    app.use('/', createPageCacheMiddleware(pageCache), (req, res) => {
+      markPageResponse(res);
+      res.status(200).type('html').send('<p>nothing read</p>');
+    });
+    await request(app).get('/x');
+
+    expect((await request(app).get('/x')).headers['x-cache']).toBe('MISS');
+  });
+
   describe('compressed copies', () => {
     const long = `<p>${'Energy efficiency. '.repeat(200)}</p>`;
     const on = { enabled: true, threshold: 1024 };
@@ -120,6 +179,7 @@ describe('Page cache middleware', () => {
       const app = express();
       app.use('/', createPageCacheMiddleware(cache, null, compression), (req, res) => {
         renders += 1;
+        record(`page:${req.path}`);
         markPageResponse(res);
         return res.status(200).type('html').send(req.path === '/short' ? '<p>short</p>' : long);
       });

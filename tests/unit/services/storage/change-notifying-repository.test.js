@@ -42,11 +42,22 @@ describe('Repository reporting content writes', () => {
     ]);
     expect(changes[0]).toEqual({ method: 'replacePage', args: [{ id, slug: 'first' }, emptyPlan], before: null });
     expect(changes[1].before).toEqual(expect.objectContaining({ id, slug: 'first' }));
-    expect(changes[2]).toEqual({ method: 'replaceIndependentItem', args: [item] });
-    expect(changes[3].args).toEqual([item.item.id]);
+    expect(changes[2]).toEqual({ method: 'replaceIndependentItem', args: [item], before: null });
+    expect(changes[3]).toEqual({ method: 'removeIndependentItem', args: [item.item.id], before: expect.objectContaining({ id: item.item.id, type: 'news' }) });
     expect(changes[4].args).toEqual(['footer', 'de-DE', { text: 'x' }]);
     expect(changes[5]).toEqual({ method: 'removePage', args: [id], before: expect.objectContaining({ id, slug: 'second' }) });
     expect(changes[6]).toEqual({ method: 'clear', args: [] });
+  });
+
+  test('an item write carries the item as stored before, so that a changed type is known', async () => {
+    const changes = [];
+    const repository = notifyingChanges(new MemoryRepository(), change => changes.push(change));
+    const id = uuidv4();
+    await repository.replaceIndependentItem({ item: { id, type: 'news', data: {} }, slots: {}, embedded: [] });
+    await repository.replaceIndependentItem({ item: { id, type: 'event', data: {} }, slots: {}, embedded: [] });
+
+    expect(changes[1].before).toEqual(expect.objectContaining({ id, type: 'news' }));
+    expect(changes[1].args[0].item.type).toBe('event');
   });
 
   test('covers the item writes too', () => {

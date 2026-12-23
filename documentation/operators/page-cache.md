@@ -7,9 +7,24 @@ The server keeps the pages it renders in memory and answers later requests for t
 - **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200, as HTML and JSON separately.
 - **Not kept:** requests with a query string, such as searches on [results pages](/templates/search#results-pages), other methods, error pages, the API and static files.
 
-## When it is cleared
+## What a write removes
 
-The whole cache is cleared after every write that can change a page: pages, independent items and shared documents, sent singly or in a batch, and the activation of a template set. A page rendered while such a write happens is not kept.
+While a page is rendered, the server notes what it reads: the page and its items, the items and pages it shows by id, the types its selections pick, the menus it shows and the shared documents it uses. A write removes only the kept pages that read something the write changed, before it is answered; the others stay.
+
+| Write | Removed |
+|---|---|
+| A page's content, with the same navigation and place in the tree | The page, and the pages that show it: by id, or in a selection of its type |
+| A page's navigation: menu title, position, hidden, section, list menus, the name or title used as menu title, or a value the set's menus show | As above, and the pages whose menus or breadcrumbs show the page, including the pages below it |
+| A page created, removed or moved, a changed address segment or locale, a changed root page | All pages, as addresses, menus and the locale of the pages below can change anywhere |
+| An independent item | The pages that show it by reference, and the pages whose selections can pick items of its type, old and new |
+| A shared document | The pages that used that document in that locale; a document without locale also reaches the pages whose locale has none of its own |
+| Activating a template set | All pages |
+
+Writes count the same whether sent singly or in a batch. A page rendered while a write happens is not kept if it read something that write changed; pages that did not are kept.
+
+With `LOG_LEVEL=debug`, every write logs how many pages it removed, for example `Page cache: replacePage removed 3 entries (4 tags)`; `all` stands for a write that removes everything.
+
+## When an entry expires
 
 An entry also expires after `PAGE_CACHE_LIFETIME` seconds, and at midnight in `TIME_ZONE` at the latest, so that lists relative to the current day stay correct.
 
@@ -17,7 +32,7 @@ When the cache reaches `PAGE_CACHE_MAX_SIZE` megabytes, the pages used least rec
 
 ## Compressed copies
 
-With [compression](/operators/compression) on, a page is also kept in compressed form, one copy per encoding that clients ask for. The copies count towards `PAGE_CACHE_MAX_SIZE` and are cleared and dropped with their page.
+With [compression](/operators/compression) on, a page is also kept in compressed form, one copy per encoding that clients ask for. The copies count towards `PAGE_CACHE_MAX_SIZE` and are removed and dropped with their page. So does what a page read, a few bytes per page or item it shows.
 
 ## Checking and switching off
 

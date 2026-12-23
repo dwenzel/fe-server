@@ -26,7 +26,8 @@ A cached entry carries a set of tags; a write produces a set of tags to invalida
 - `page:<id>`: content of a page (read by `getPage`, by its item tree, or shown by id in a teaser, a page selection hit or a list menu entry).
 - `item:<id>`: an independent item read by id.
 - `items:<type>` / `pages:<type>`: a selection that can pick items or pages of that type (all types of the selection; a selection without a type filter tags `items:*`/`pages:*`).
-- `nav:<sectionId>`: a tree menu of that section (the root counts as a section); `navpage:<id>`: a breadcrumb or list menu showing that page.
+- `nav:<id>`: a tree menu that lists the children of that page; `navpage:<id>`: a breadcrumb or list menu entry showing that page, or a page on the line from the root to the rendered page (its section and active flags come from there).
+  *Revised during implementation:* tags per section (`nav:<sectionId>`) miss nested sections: a tree menu starting at a section also lists pages of a section inside it, whose own section differs. Tagging the lists of children is exact and covers that.
 - `shared:<name>:<locale>`: a shared document.
 - `tree`: anything that resolved an address or the tree's shape; every rendered page carries it, since it resolved its own path.
 
@@ -37,11 +38,11 @@ A request-scoped recorder (`AsyncLocalStorage`) is started by the page cache mid
 ### 3. Tags of a write
 The change notification gets the method, its arguments and, for page writes, the stored page before the write (read inside the write lock):
 - `replacePage` of an existing page: compare before and after.
-  - parent or slug changed → `tree` (clears all).
-  - navigation (`title`, `hidden`, `position`, `section`, `menus`) or the page name used as menu title changed → `page:<id>`, `navpage:<id>`, `nav:<section of the page before>` and `nav:<section after>`.
-  - otherwise → `page:<id>` and `pages:<type>` (lists showing it).
+  - parent, slug, root flag or locale changed → `tree` (clears all). The locale is part of the tree, as the pages below inherit it (their shared documents and locale selections).
+  - anything menus show changed (the page reduced to what the page tree keeps: `navigation`, `name`, `metadata.title`, `type` and the values the set's menus put into their entries) → as below, plus `navpage:<id>` and `nav:<parent>`.
+  - otherwise → `page:<id>`, `pages:<type before>`, `pages:<type after>` and `pages:*` (lists showing it).
 - `replacePage` of a new page, `removePage` → `tree`.
-- `replaceIndependentItem`/`removeIndependentItem` → `item:<id>`, `items:<type>`, `items:*` (and the old type if it changed).
+- `replaceIndependentItem`/`removeIndependentItem` → `item:<id>`, `items:<type>`, `items:*` (and the old type if it changed; the change carries the item as stored before, like a page).
 - `putShared`/`removeShared` → `shared:<name>:<locale>`.
 - `clear` and set activation → everything.
 `tree` matches every entry, so it is handled as a full clear.
@@ -53,7 +54,7 @@ The global generation counter becomes a write log: each write gets a sequence nu
 `set(key, entry, tags)`, `get(key)`, `invalidate(tags)`, `clear()`. The memory backend keeps a map from tag to keys, updated on set, eviction (least recently used) and invalidate; `invalidate` takes the union and deletes each key once. The size accounting includes the tag index roughly (tag strings per entry).
 
 ### 6. Observability
-The cache status (and debug log per write) reports how many entries a write removed and why (full clear or tags), so the effect can be checked in the test project and in the load test.
+The cache status (and debug log per write) reports how many entries a write removed and why (full clear or tags), so the effect can be checked in the test project and in the load test. `PageCache.status()` returns the figures; exposing them over HTTP is left to the backend status (a separate task), so the debug log is the way to read them for now.
 
 ## Risks / Trade-offs
 

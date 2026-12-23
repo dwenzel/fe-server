@@ -2,8 +2,10 @@
  * Serves page responses from the page cache and keeps new ones (see services/cache/page-cache.js).
  *
  * Placed in front of the pages router. Only GET and HEAD requests without a query string are
- * looked up. On a miss, the response is kept only if the page route marked it as a page delivered
- * with status 200 (markPageResponse), so error pages, lists and items stay out of the cache.
+ * looked up. On a miss, the request is handled in a recording of what it reads (see
+ * services/cache/dependencies.js), and the response is kept with those tags, only if the page
+ * route marked it as a page delivered with status 200 (markPageResponse), so error pages, lists
+ * and items stay out of the cache.
  *
  * With compression on, a hit is sent compressed when the client accepts brotli or gzip. The
  * compressed copy is made once per entry and encoding, on the first hit in that encoding, and kept
@@ -13,6 +15,7 @@
 import zlib from 'zlib';
 import { promisify } from 'util';
 import { PageCache } from '../services/cache/page-cache.js';
+import { recording } from '../services/cache/dependencies.js';
 import { determineResponseFormat } from '../utils/content-negotiation.js';
 import { chosenEncoding } from './compression.js';
 
@@ -47,12 +50,12 @@ const cacheable = req => (req.method === 'GET' || req.method === 'HEAD') && !req
  */
 export function createPageCacheMiddleware(pageCache, logger = null, compression = { enabled: false, threshold: 0 }) {
   /** The kept copy in an encoding, or a new one, which is added to the entry. */
-  const copyOf = async (req, key, kept, encoding, generation) => {
+  const copyOf = async (req, key, kept, encoding) => {
     if (kept.encoded[encoding]) {
       return kept.encoded[encoding];
     }
     const copy = { body: await COMPRESS[encoding](kept.body), etag: weakTagOf(req, kept.body) };
-    pageCache.addCopy(key, encoding, copy, generation)
+    pageCache.addCopy(key, encoding, copy, kept.version)
       .catch(error => logger && logger.error(`Page cache copy failed: ${error.message}`));
     return copy;
   };
@@ -63,7 +66,7 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
       return next();
     }
     const key = PageCache.key(determineResponseFormat(req), req.path);
-    const generation = pageCache.generation;
+    const started = pageCache.sequence;
     let kept;
     try {
       kept = await pageCache.lookup(key);
@@ -77,7 +80,7 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
       const encoding = req.method === 'GET' ? chosenEncoding(req, byteLength(kept.body), compression) : null;
       if (encoding) {
         try {
-          const copy = await copyOf(req, key, kept, encoding, generation);
+          const copy = await copyOf(req, key, kept, encoding);
           res.vary('Accept-Encoding').set('Content-Encoding', encoding);
           if (copy.etag) {
             res.set('ETag', copy.etag);
@@ -92,14 +95,17 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
       return res.status(200).type(kept.contentType).send(kept.body);
     }
     const send = res.send.bind(res);
+    const read = new Set();
     res.send = (body) => {
       res.send = send;
-      if (res.locals.pageCacheable && res.statusCode === 200 && (typeof body === 'string' || Buffer.isBuffer(body))) {
-        pageCache.store(key, { body, contentType: res.get('Content-Type') }, generation)
+      // A response that recorded no read could not be removed by any write, so it is not kept
+      if (res.locals.pageCacheable && res.statusCode === 200 && read.size > 0 && (typeof body === 'string' || Buffer.isBuffer(body))) {
+        pageCache.store(key, { body, contentType: res.get('Content-Type') }, started, read)
           .catch(error => logger && logger.error(`Page cache store failed: ${error.message}`));
       }
       return send(body);
     };
-    return next();
+    recording(() => next(), read);
+    return undefined;
   };
 }
