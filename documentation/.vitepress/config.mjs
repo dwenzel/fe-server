@@ -41,6 +41,7 @@ export default defineConfig({
         ['Settings', '/operators/settings'],
         ['Deploying a template set', '/operators/template-sets'],
         ['Page cache', '/operators/page-cache'],
+        ['Compression', '/operators/compression'],
         ['Endpoints of other systems', '/operators/endpoints'],
         ['Images and other files', '/operators/files'],
         ['Running the server', '/operators/running']

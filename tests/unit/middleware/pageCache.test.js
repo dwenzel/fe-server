@@ -3,6 +3,7 @@
  */
 import express from 'express';
 import request from 'supertest';
+import zlib from 'zlib';
 import { describe, test, expect, beforeEach, jest } from '@jest/globals';
 import { createPageCacheMiddleware, markPageResponse } from '../../../src/middleware/pageCache.js';
 import { PageCache } from '../../../src/services/cache/page-cache.js';
@@ -109,5 +110,93 @@ describe('Page cache middleware', () => {
 
     expect([first.headers['x-cache'], second.headers['x-cache']]).toEqual(['MISS', 'MISS']);
     expect(renders).toBe(2);
+  });
+
+  describe('compressed copies', () => {
+    const long = `<p>${'Energy efficiency. '.repeat(200)}</p>`;
+    const on = { enabled: true, threshold: 1024 };
+    /** An app whose pages are long enough to be compressed, counting renders. */
+    const compressingApp = (cache, compression) => {
+      const app = express();
+      app.use('/', createPageCacheMiddleware(cache, null, compression), (req, res) => {
+        renders += 1;
+        markPageResponse(res);
+        return res.status(200).type('html').send(req.path === '/short' ? '<p>short</p>' : long);
+      });
+      return app;
+    };
+    /** Requests with an encoding and keeps the raw bytes. */
+    const get = (app, path, encoding) => request(app).get(path).set('Accept', 'text/html').set('Accept-Encoding', encoding)
+      .buffer(true).parse((res, done) => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+
+    test('a hit is sent from a brotli copy, made once, with Vary and a weak entity tag', async () => {
+      const compress = jest.spyOn(zlib, 'brotliCompress');
+      const app = compressingApp(pageCache, on);
+      const miss = await request(app).get('/about').set('Accept', 'text/html').set('Accept-Encoding', 'identity');
+
+      const first = await get(app, '/about', 'gzip, deflate, br');
+      const second = await get(app, '/about', 'gzip, deflate, br');
+
+      for (const hit of [first, second]) {
+        expect(hit.headers['x-cache']).toBe('HIT');
+        expect(hit.headers['content-encoding']).toBe('br');
+        expect(hit.headers.vary).toMatch(/Accept-Encoding/);
+        expect(hit.headers['content-type']).toBe(miss.headers['content-type']);
+        expect(hit.headers.etag).toBe(miss.headers.etag.startsWith('W/') ? miss.headers.etag : `W/${miss.headers.etag}`);
+        expect(zlib.brotliDecompressSync(hit.body).toString()).toBe(long);
+      }
+      expect(compress).toHaveBeenCalledTimes(1);
+      expect(renders).toBe(1);
+      expect((await pageCache.lookup(PageCache.key('html', '/about'))).encoded.br).toBeDefined();
+      compress.mockRestore();
+    });
+
+    test('gzip for clients that accept only gzip; conditional requests match the copy', async () => {
+      const app = compressingApp(pageCache, on);
+      await request(app).get('/about').set('Accept', 'text/html');
+
+      const hit = await get(app, '/about', 'gzip');
+      expect(hit.headers['content-encoding']).toBe('gzip');
+      // supertest decodes gzip by itself
+      expect(hit.body.toString()).toBe(long);
+
+      const again = await request(app).get('/about').set('Accept', 'text/html').set('Accept-Encoding', 'gzip').set('If-None-Match', hit.headers.etag);
+      expect(again.status).toBe(304);
+    });
+
+    test('uncompressed without an accepted encoding, below the threshold, for HEAD and when off', async () => {
+      const app = compressingApp(pageCache, on);
+      await request(app).get('/about').set('Accept', 'text/html');
+      await request(app).get('/short').set('Accept', 'text/html');
+
+      for (const response of [
+        await get(app, '/about', 'identity'),
+        await get(app, '/short', 'br'),
+        await request(app).head('/about').set('Accept', 'text/html').set('Accept-Encoding', 'br')
+      ]) {
+        expect(response.headers['x-cache']).toBe('HIT');
+        expect(response.headers['content-encoding']).toBeUndefined();
+      }
+
+      const off = compressingApp(pageCache, { enabled: false, threshold: 1024 });
+      expect((await get(off, '/about', 'br')).headers['content-encoding']).toBeUndefined();
+      expect((await pageCache.lookup(PageCache.key('html', '/about'))).encoded).toEqual({});
+    });
+
+    test('a failed compression sends the page uncompressed', async () => {
+      const compress = jest.spyOn(zlib, 'brotliCompress').mockImplementation((body, options, callback) => callback(new Error('out of memory')));
+      const app = compressingApp(pageCache, on);
+      await request(app).get('/about').set('Accept', 'text/html');
+
+      const hit = await get(app, '/about', 'br');
+
+      expect(hit.headers['content-encoding']).toBeUndefined();
+      expect(hit.body.toString()).toBe(long);
+      compress.mockRestore();
+    });
   });
 });

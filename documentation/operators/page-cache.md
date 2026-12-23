@@ -15,6 +15,10 @@ An entry also expires after `PAGE_CACHE_LIFETIME` seconds, and at midnight in `T
 
 When the cache reaches `PAGE_CACHE_MAX_SIZE` megabytes, the pages used least recently are dropped.
 
+## Compressed copies
+
+With [compression](/operators/compression) on, a page is also kept in compressed form, one copy per encoding that clients ask for. The copies count towards `PAGE_CACHE_MAX_SIZE` and are cleared and dropped with their page.
+
 ## Checking and switching off
 
 Page responses carry the header `X-Cache` with `HIT` or `MISS`. `PAGE_CACHE=off` switches the cache off; every page response then carries `MISS`.

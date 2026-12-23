@@ -6,6 +6,8 @@
  *   time zone, so content that depends on the day is rendered again.
  * - A response rendered while the cache was cleared is not stored: a request notes the generation
  *   when it starts, and a clear raises it.
+ * - An entry may hold compressed copies of its body, one per encoding (see middleware/pageCache.js).
+ *   They belong to the entry: they are cleared, expire and are dropped with it.
  */
 import { configuredTimeZone, dateInTimeZone } from '../../config/time.js';
 
@@ -31,7 +33,8 @@ export class PageCache {
   }
 
   /**
-   * @returns {Promise<{ body: string|Buffer, contentType: string }|undefined>} a kept response that has not expired
+   * @returns {Promise<{ body: string|Buffer, contentType: string, encoded: Object<string, { body: Buffer, etag: string }> }|undefined>}
+   *   a kept response that has not expired, with its compressed copies by encoding
    */
   async lookup(key) {
     const entry = await this.backend.get(key);
@@ -42,7 +45,7 @@ export class PageCache {
     if (now.getTime() >= entry.expiresAt || dateInTimeZone(now, this.timeZone()) !== entry.day) {
       return undefined;
     }
-    return { body: entry.body, contentType: entry.contentType };
+    return { body: entry.body, contentType: entry.contentType, encoded: entry.encoded || {} };
   }
 
   /**
@@ -62,6 +65,25 @@ export class PageCache {
       day: dateInTimeZone(now, this.timeZone()),
       expiresAt: now.getTime() + this.lifetime * 1000
     });
+  }
+
+  /**
+   * Adds a compressed copy to a kept entry, unless the cache was cleared since the request started
+   * or the entry is gone.
+   * @param {string} key
+   * @param {string} encoding - e.g. br or gzip
+   * @param {{ body: Buffer, etag: string }} copy
+   * @param {number} generation - this.generation when the request started
+   */
+  async addCopy(key, encoding, copy, generation) {
+    if (generation !== this.generation) {
+      return;
+    }
+    const entry = await this.backend.get(key);
+    if (entry === undefined || generation !== this.generation) {
+      return;
+    }
+    await this.backend.set(key, { ...entry, encoded: { ...entry.encoded, [encoding]: copy } });
   }
 
   async clear() {

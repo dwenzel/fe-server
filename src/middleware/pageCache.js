@@ -4,9 +4,33 @@
  * Placed in front of the pages router. Only GET and HEAD requests without a query string are
  * looked up. On a miss, the response is kept only if the page route marked it as a page delivered
  * with status 200 (markPageResponse), so error pages, lists and items stay out of the cache.
+ *
+ * With compression on, a hit is sent compressed when the client accepts brotli or gzip. The
+ * compressed copy is made once per entry and encoding, on the first hit in that encoding, and kept
+ * with the entry, so later hits are not compressed again. Misses are compressed as they are sent
+ * (see middleware/compression.js).
  */
+import zlib from 'zlib';
+import { promisify } from 'util';
 import { PageCache } from '../services/cache/page-cache.js';
 import { determineResponseFormat } from '../utils/content-negotiation.js';
+import { chosenEncoding } from './compression.js';
+
+// Copies are made once per entry, so they use high levels; brotli 11 would take about 50 times as
+// long as 9 for a few percent less
+const COMPRESS = {
+  br: body => promisify(zlib.brotliCompress)(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }),
+  gzip: body => promisify(zlib.gzip)(body, { level: 9 })
+};
+
+const byteLength = body => (Buffer.isBuffer(body) ? body.length : Buffer.byteLength(body));
+
+/** The entity tag of the uncompressed body, as Express would send it, made weak. */
+function weakTagOf(req, body) {
+  const generate = req.app.get('etag fn');
+  const tag = generate ? generate(body, 'utf8') : undefined;
+  return tag && !tag.startsWith('W/') ? `W/${tag}` : tag;
+}
 
 /** Marks the response of a request as a delivered page that may be kept. */
 export function markPageResponse(res) {
@@ -18,9 +42,21 @@ const cacheable = req => (req.method === 'GET' || req.method === 'HEAD') && !req
 /**
  * @param {PageCache|null} pageCache - null when the cache is off
  * @param {Object} [logger]
+ * @param {{ enabled: boolean, threshold: number }} [compression] - settings; default off
  * @returns {Function} express middleware
  */
-export function createPageCacheMiddleware(pageCache, logger = null) {
+export function createPageCacheMiddleware(pageCache, logger = null, compression = { enabled: false, threshold: 0 }) {
+  /** The kept copy in an encoding, or a new one, which is added to the entry. */
+  const copyOf = async (req, key, kept, encoding, generation) => {
+    if (kept.encoded[encoding]) {
+      return kept.encoded[encoding];
+    }
+    const copy = { body: await COMPRESS[encoding](kept.body), etag: weakTagOf(req, kept.body) };
+    pageCache.addCopy(key, encoding, copy, generation)
+      .catch(error => logger && logger.error(`Page cache copy failed: ${error.message}`));
+    return copy;
+  };
+
   return async (req, res, next) => {
     res.set('X-Cache', 'MISS');
     if (!pageCache || !cacheable(req)) {
@@ -38,6 +74,21 @@ export function createPageCacheMiddleware(pageCache, logger = null) {
     }
     if (kept) {
       res.set('X-Cache', 'HIT');
+      const encoding = req.method === 'GET' ? chosenEncoding(req, byteLength(kept.body), compression) : null;
+      if (encoding) {
+        try {
+          const copy = await copyOf(req, key, kept, encoding, generation);
+          res.vary('Accept-Encoding').set('Content-Encoding', encoding);
+          if (copy.etag) {
+            res.set('ETag', copy.etag);
+          }
+          return res.status(200).type(kept.contentType).send(copy.body);
+        } catch (error) {
+          if (logger) {
+            logger.error(`Page cache compression failed: ${error.message}`);
+          }
+        }
+      }
       return res.status(200).type(kept.contentType).send(kept.body);
     }
     const send = res.send.bind(res);

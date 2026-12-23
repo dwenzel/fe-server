@@ -53,5 +53,6 @@ An empty server answers 404 for every page until a source has [published](/publi
 - Set `TARGET_NAME`, so that a source cannot write to the wrong server by mistake.
 - Keep the database and the uploaded files on a persistent volume and [back it up](/operators/running#backup).
 - Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only.
+- If that proxy compresses responses, set `COMPRESSION=off`, see [Compression](/operators/compression).
 - Restrict `/api/v1/backend/` to the content sources in the proxy, if they have known addresses.
 - Leave `TEST_RESET` unset.

@@ -21,7 +21,7 @@ Some deployments compress in a reverse proxy in front of the server, so the serv
 - **Configuration**, global:
   - `COMPRESSION`: `on` (default) or `off`. With `off` the server sends everything uncompressed, for deployments where a reverse proxy compresses.
   - `COMPRESSION_THRESHOLD`: the smallest response, in bytes, that is compressed; default 1024.
-  - `COMPRESSION_LEVEL`: the gzip level for responses compressed as they are sent; 1–9, default 6. Cached copies are made once, with the best levels.
+  - `COMPRESSION_LEVEL`: the gzip level for responses compressed as they are sent; 1–9, default 6. Cached copies are made once, with brotli quality 9 and gzip level 9.
 
 ## Capabilities
 

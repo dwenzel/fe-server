@@ -54,7 +54,9 @@ A cache entry today is `{ body, contentType }`. It gets an optional map of copie
 
 On a hit, the middleware chooses the encoding from `Accept-Encoding` with the same preference as the package (brotli before gzip, and none below the threshold):
 - **Copy present:** the response is sent with `Content-Encoding`, `Vary: Accept-Encoding` and the copy as body. The `compression` middleware leaves it alone because of the `Content-Encoding`.
-- **Copy missing:** the page is compressed once, synchronously with `zlib` (brotli quality 11 or gzip level 9, since it happens once per entry). The copy is added to the entry and the response sent from it.
+- **Copy missing:** the page is compressed once with `zlib`, asynchronously in Node's thread pool, so the event loop is not blocked. It uses brotli quality 9 or gzip level 9. The copy is added to the entry and the response sent from it. If compressing fails, the page is sent uncompressed.
+
+  *As built:* brotli quality 11 was measured on a 74 KB start page at about 460 ms (emulated amd64 in the development container), quality 9 at 9 ms, for 10.4 KB against 11.4 KB. Quality 11 would block a request for far too long after every write, so quality 9 is used.
 - **No accepted encoding:** the uncompressed body is sent, as today.
 
 The miss itself (first rendering) is compressed on the fly by the middleware, like any other response. The cache stores the uncompressed body, as today.
@@ -66,7 +68,12 @@ The miss itself (first rendering) is compressed on the fly by the middleware, li
 **Alternative:** keep compressed copies as separate cache keys (`key + ':br'`). Simpler storage, but the copies would have to be cleared, aged and dropped separately from their page, and could outlive it.
 
 ### Entity tags
-Express sets a strong `ETag` from the uncompressed body. A compressed representation is a different set of bytes, so it must not carry the same strong tag. Compressed responses get the tag of the uncompressed body as a weak tag (`W/"…"`): the content is equivalent, but the bytes are not identical. Conditional requests keep working.
+Express sets an `ETag` from the uncompressed body. A compressed representation is a different set of bytes, so it must not carry the same strong tag. Compressed responses get the tag of the uncompressed body as a weak tag (`W/"…"`): the content is equivalent, but the bytes are not identical. Conditional requests keep working.
+
+*As built:* Express's default tags are weak already, so this changes something only where an application sets strong tags (`app.set('etag', 'strong')`). The copies in the page cache carry the weak tag of their uncompressed body.
+
+### Choosing the encoding for cached copies
+The page cache chooses the encoding the same way as the middleware: the highest quality in `Accept-Encoding`, and brotli before gzip on a tie. Express's `req.acceptsEncodings` breaks ties by the order in the header instead (`gzip, deflate, br` would give gzip), so the choice is made by a small function of its own (`chosenEncoding`).
 
 ## Risks / Trade-offs
 
