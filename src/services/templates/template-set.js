@@ -17,6 +17,7 @@ import Mustache from 'mustache';
 import pug from 'pug';
 import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
 import { checkMenus } from './menus.js';
+import { checkSearchSection, checkSearchTypes } from '../search/search-section.js';
 
 export const MANIFEST_FILE = 'template-set.json';
 
@@ -69,6 +70,15 @@ export function checkManifest(manifest) {
   }
   if (manifest.emailProtection !== undefined) {
     problems.push(...checkEmailProtection(manifest.emailProtection));
+  }
+  if (manifest.search !== undefined) {
+    problems.push(...checkSearchSection(manifest.search));
+    // The search data of results pages reaches the templates as shared data named search
+    const names = [...(isTextList(manifest.shared) ? manifest.shared : []),
+      ...(manifest.menus && typeof manifest.menus === 'object' ? Object.keys(manifest.menus) : [])];
+    if (names.includes('search')) {
+      problems.push('"search" names shared data or a menu, but holds the search data of results pages');
+    }
   }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
@@ -280,6 +290,10 @@ export function validateTemplateSet(set) {
 
   if (!handles.has(handleOfReference(set.manifest.shell))) {
     problems.push(`the shell template ${set.manifest.shell} is not in the set`);
+  }
+
+  if (types && set.manifest.search !== undefined) {
+    problems.push(...checkSearchTypes(set.manifest.search, types));
   }
 
   if (types) {

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Schema of the Fortlet search index (see src/services/search/engines/solr-engine.js).
+  The server checks the schema name at start; raise the number in name and in SCHEMA_NAME of the
+  adapter together when the fields change in a way older cores cannot serve.
+-->
+<schema name="fortlet-search-1" version="1.6">
+  <uniqueKey>id</uniqueKey>
+
+  <!-- Fields of every document -->
+  <field name="id" type="string" indexed="true" stored="true" required="true" docValues="true"/>
+  <field name="_version_" type="plong" indexed="false" stored="false" docValues="true"/>
+  <field name="kind" type="string" indexed="true" stored="true" docValues="true"/>
+  <field name="doc_id" type="string" indexed="true" stored="true"/>
+  <field name="type" type="string" indexed="true" stored="true" docValues="true"/>
+  <field name="locale" type="string" indexed="true" stored="true" docValues="true"/>
+  <field name="address" type="string" indexed="false" stored="true"/>
+  <field name="section" type="string" indexed="true" stored="true"/>
+
+  <!-- Values returned with hits -->
+  <field name="hit_title" type="string" indexed="false" stored="true"/>
+  <field name="hit_date" type="string" indexed="true" stored="true" docValues="true"/>
+  <field name="summary" type="string" indexed="false" stored="true"/>
+  <field name="image" type="string" indexed="false" stored="true"/>
+  <field name="fields_json" type="string" indexed="false" stored="true"/>
+  <field name="referrers_json" type="string" indexed="false" stored="true"/>
+
+  <!-- Searched text, per language of the document's locale -->
+  <field name="title_de" type="text_de" indexed="true" stored="false"/>
+  <field name="title_en" type="text_en" indexed="true" stored="false"/>
+  <field name="title_general" type="text_general" indexed="true" stored="false"/>
+  <field name="summary_de" type="text_de" indexed="true" stored="true"/>
+  <field name="summary_en" type="text_en" indexed="true" stored="true"/>
+  <field name="summary_general" type="text_general" indexed="true" stored="true"/>
+  <field name="text_de" type="text_de" indexed="true" stored="true" multiValued="true"/>
+  <field name="text_en" type="text_en" indexed="true" stored="true" multiValued="true"/>
+  <field name="text_general" type="text_general" indexed="true" stored="true" multiValued="true"/>
+
+  <!-- The filters a set names, e.g. filter_category -->
+  <dynamicField name="filter_*" type="string" indexed="true" stored="false" multiValued="true" docValues="true"/>
+
+  <!-- Metadata of extracted files that is not used -->
+  <dynamicField name="ignored_*" type="ignored" multiValued="true"/>
+
+  <fieldType name="string" class="solr.StrField" sortMissingLast="true"/>
+  <fieldType name="plong" class="solr.LongPointField"/>
+  <fieldType name="ignored" class="solr.StrField" indexed="false" stored="false" multiValued="true"/>
+
+  <fieldType name="text_de" class="solr.TextField" positionIncrementGap="100">
+    <analyzer>
+      <tokenizer name="standard"/>
+      <filter name="lowercase"/>
+      <filter name="germanNormalization"/>
+      <filter name="germanLightStem"/>
+    </analyzer>
+  </fieldType>
+
+  <fieldType name="text_en" class="solr.TextField" positionIncrementGap="100">
+    <analyzer>
+      <tokenizer name="standard"/>
+      <filter name="englishPossessive"/>
+      <filter name="lowercase"/>
+      <filter name="asciiFolding"/>
+      <filter name="porterStem"/>
+    </analyzer>
+  </fieldType>
+
+  <fieldType name="text_general" class="solr.TextField" positionIncrementGap="100">
+    <analyzer>
+      <tokenizer name="standard"/>
+      <filter name="lowercase"/>
+      <filter name="asciiFolding"/>
+    </analyzer>
+  </fieldType>
+</schema>

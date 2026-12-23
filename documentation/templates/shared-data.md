@@ -35,3 +35,4 @@ An item rendered by its own address gets the documents without a locale.
 - A document under a name the manifest does not list is rejected with 400.
 - A replaced document shows on the next request. Pages are not published again.
 - A value in the context of a template takes precedence over shared data of the same name. Choose names that data properties do not use.
+- In a set with a [search section](/templates/search), `search` is the search data of results pages and cannot name shared data.

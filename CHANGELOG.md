@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Search
+
+- Full text search of the published pages, independent items and files. The template set names in its manifest which types and fields are indexed; the server builds the documents itself and keeps the index up to date after every publication, through a queue that waits while the engine is down.
+- Engines: built in (SQLite FTS5, for small sites and tests) or Apache Solr 9 with German and English stemming and the text of PDF and other files (configset in `docker/solr/fortlet`).
+- Public query `GET /api/v1/search` and results pages rendered with the template set; the engine is never exposed.
+- Backend routes for the search status and a rebuild of the index.
+
 ## 0.1.0 – 2026-12-23
 
 First release. Fortlet has been tried with a real website of about 1,700 pages (see [Evaluation](https://dwenzel.github.io/fe-server/evaluation/)). The interface may still change before 1.0.

@@ -36,6 +36,7 @@ The database, the file store, the write lock, the page cache and the page tree c
 | `src/services/cache/` | page cache and its memory backend |
 | `src/services/endpoints/` | endpoints of other systems |
 | `src/services/files/` | store of uploaded files, references to them in documents |
+| `src/services/search/` | full text search: search section, documents, queue, worker, engines (built-in SQLite FTS5, Solr), results pages |
 
 ## Writing
 
@@ -44,6 +45,13 @@ The database, the file store, the write lock, the page cache and the page tree c
 3. The page or item is validated completely: structure, type, data, slots, references, uploaded files. `ContentStore` turns the slots into a plan of what is to be stored.
 4. The repository applies the plan in one transaction, together with the time and fingerprint of the publication.
 5. The page cache is cleared. `notifyingChanges()` wraps the repository, so that every write does this, whichever way it came. A write of a page also invalidates the page tree used for menus.
+6. With search on, `SearchIndexer` puts the keys of the search documents the write may change into the search queue (table `search_queue`) right after the write, and returns. It never calls the engine.
+
+### Search
+
+`SearchService` holds the parts and follows the active set. `SearchWorker` takes due queue entries in batches, has `DocumentBuilder` build the documents from the content as it is then, and sends them through the engine adapter (`SearchEngine`: `SqliteSearchEngine` or `SolrSearchEngine`). A failed entry stays with a growing retry delay. The files a document listed when it was last sent are kept in `search_listed`, so the documents of files are updated when a page stops listing them. The fingerprint of the search section and engine is kept in `search_state`; a change queues the rebuild entry `all`.
+
+Queries go through `SearchService.query()`: the public route (`searchRouter.js`) and results pages (`results-page.js`) check the parameters the same way, and the adapters turn them into the engine's query with the user's text quoted, never as engine syntax.
 
 A batch orders its entries and sends each through the same steps as a single request.
 

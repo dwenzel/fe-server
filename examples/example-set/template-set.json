@@ -49,5 +49,83 @@
         "path": "link"
       }
     }
+  },
+  "search": {
+    "results": "search-results",
+    "filters": [
+      "category"
+    ],
+    "pages": {
+      "default": {
+        "fields": {
+          "description": "summary"
+        }
+      },
+      "list": {
+        "fields": {
+          "description": "summary"
+        }
+      }
+    },
+    "items": {
+      "text": {
+        "fields": {
+          "headline": "title",
+          "text": "text",
+          "date": "date",
+          "category": "category"
+        },
+        "returned": [
+          "date"
+        ]
+      },
+      "news": {
+        "fields": {
+          "text": "text",
+          "date": "date",
+          "image": "image"
+        },
+        "returned": [
+          "date",
+          "author"
+        ]
+      },
+      "news-press": {
+        "fields": {
+          "text": "text",
+          "date": "date",
+          "contact": "text"
+        },
+        "returned": [
+          "date"
+        ]
+      },
+      "event": {
+        "fields": {
+          "text": "text",
+          "location": "text",
+          "date": "date"
+        },
+        "returned": [
+          "date",
+          "location"
+        ]
+      },
+      "project": {
+        "fields": {
+          "text": "text",
+          "client": "text"
+        },
+        "returned": [
+          "client",
+          "year"
+        ]
+      },
+      "teaser-list": {
+        "fields": {
+          "headline": "text"
+        }
+      }
+    }
   }
 }

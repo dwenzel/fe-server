@@ -113,6 +113,10 @@ describe('File store', () => {
         { kind: 'page', key: 'p3', digest: b },
         { kind: 'shared', key: 'footer|de-DE', digest: a }
       ]);
+      expect(store.referrers(a)).toEqual([{ kind: 'page', id: 'p1' }]);
+      expect(store.referrers(b)).toEqual([{ kind: 'item', id: 'i1' }, { kind: 'page', id: 'p1' }, { kind: 'page', id: 'p3' }]);
+      expect(store.referrers('0'.repeat(64))).toEqual([]);
+      expect(store.referrers('not a digest')).toEqual([]);
     });
 
     test('a file uploaded ahead of publication is kept for the retention period', async () => {

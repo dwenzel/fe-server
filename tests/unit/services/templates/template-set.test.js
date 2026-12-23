@@ -137,6 +137,16 @@ describe('Template sets', () => {
     expect(checkManifest(['name'])).toEqual(['the manifest must be a JSON object']);
   });
 
+  test('reports problems of the search section with the manifest', () => {
+    expect(checkManifest({ ...manifest, search: { items: { text: { fields: { headline: 'heading' } } } } })).toEqual([
+      'manifest entry "search": item type text: field headline fills the unknown index field "heading"; known are title, text, summary, date, image'
+    ]);
+    expect(checkManifest({ ...manifest, search: { items: { text: { fields: { headline: 'title' } } } } })).toEqual([]);
+    expect(checkManifest({ ...manifest, shared: ['search'], search: { items: { text: { fields: { headline: 'title' } } } } })).toEqual([
+      '"search" names shared data or a menu, but holds the search data of results pages'
+    ]);
+  });
+
   describe('handles', () => {
     test('a template is addressed by @ and its file name, wherever it is located', () => {
       const location = path.join(root, 'set');
@@ -201,6 +211,20 @@ describe('Template sets', () => {
       expect(types.get('item', 'teaser').template).toBe('@text--plain');
       expect([...handles.keys()].sort()).toEqual(['@page', '@shell', '@text']);
       expect(sources.size).toBe(3);
+    });
+
+    test('checks the search section against the types of the set', () => {
+      const search = { results: 'default', items: { text: { fields: { headline: 'title' } }, quote: { fields: { text: 'text' } } } };
+      const { problems } = validate({
+        ...validSet,
+        [MANIFEST_FILE]: { ...manifest, search },
+        'types/item-text.json': { name: 'text', kind: 'item', template: '@text--plain', schema: { type: 'object', properties: { body: { type: 'string' } } } }
+      });
+
+      expect(problems).toEqual([
+        'manifest entry "search": item type text defines no field headline',
+        'manifest entry "search": item type quote is not in the set'
+      ]);
     });
 
     test('names the type and the missing template', () => {

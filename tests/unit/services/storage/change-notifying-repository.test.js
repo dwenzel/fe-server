@@ -23,6 +23,32 @@ describe('Repository reporting content writes', () => {
     expect(onChange).toHaveBeenCalledTimes(5);
   });
 
+  test('passes the write method and its arguments; page writes carry the page as stored before', async () => {
+    const changes = [];
+    const repository = notifyingChanges(new MemoryRepository(), change => changes.push(change));
+    const id = uuidv4();
+    const item = { item: { id: uuidv4(), type: 'news', data: {} }, slots: {}, embedded: [] };
+
+    await repository.replacePage({ id, slug: 'first' }, emptyPlan);
+    await repository.replacePage({ id, slug: 'second' }, emptyPlan);
+    await repository.replaceIndependentItem(item);
+    await repository.removeIndependentItem(item.item.id);
+    await repository.putShared('footer', 'de-DE', { text: 'x' });
+    await repository.removePage(id);
+    await repository.clear();
+
+    expect(changes.map(change => change.method)).toEqual([
+      'replacePage', 'replacePage', 'replaceIndependentItem', 'removeIndependentItem', 'putShared', 'removePage', 'clear'
+    ]);
+    expect(changes[0]).toEqual({ method: 'replacePage', args: [{ id, slug: 'first' }, emptyPlan], before: null });
+    expect(changes[1].before).toEqual(expect.objectContaining({ id, slug: 'first' }));
+    expect(changes[2]).toEqual({ method: 'replaceIndependentItem', args: [item] });
+    expect(changes[3].args).toEqual([item.item.id]);
+    expect(changes[4].args).toEqual(['footer', 'de-DE', { text: 'x' }]);
+    expect(changes[5]).toEqual({ method: 'removePage', args: [id], before: expect.objectContaining({ id, slug: 'second' }) });
+    expect(changes[6]).toEqual({ method: 'clear', args: [] });
+  });
+
   test('covers the item writes too', () => {
     expect(WRITE_METHODS).toEqual(expect.arrayContaining(['replaceIndependentItem', 'removeIndependentItem']));
   });

@@ -46,6 +46,11 @@ import { filesFrom } from './config/files.js';
 import { createTargetGuard } from './middleware/target.js';
 import { FileStore } from './services/files/file-store.js';
 import { createFilesBackendRouter, createFilesDeliveryRouter, exceptFileUploads } from './routers/filesRouter.js';
+import { searchFrom, describeSearch } from './config/search.js';
+import { SearchService } from './services/search/search-service.js';
+import { createSearchBackendRouter } from './routers/searchBackendRouter.js';
+import { createSearchRouter } from './routers/searchRouter.js';
+import { resultsDataFor } from './services/search/results-page.js';
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -127,6 +132,16 @@ try {
   process.exit(1);
 }
 
+// Full text search (SEARCH_ENGINE=off|solr|sqlite and the settings in config/search.js)
+let searchSettings;
+try {
+  searchSettings = searchFrom(process.env);
+  logger.info(describeSearch(searchSettings));
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
 // Endpoints of other systems served under /endpoints/<name> (ENDPOINTS=jobs=https://cms.example.org/?type=100)
 let endpointProxy = null;
 try {
@@ -165,13 +180,20 @@ const pageCache = pageCacheSettings.backend === 'off'
   ? null
   : new PageCache(new MemoryCacheBackend(pageCacheSettings.maxSize), { lifetime: pageCacheSettings.lifetime });
 
-// Open the content database of this target; every content write clears the page cache
+// The full text search, created once the content database is open; until then no write happens
+let search = null;
+
+// Open the content database of this target; every content write clears the page cache and is
+// passed to the search, which queues the documents it may have changed
 let repository;
 try {
   if (storageConfig.location !== ':memory:') {
     fs.mkdirSync(path.dirname(storageConfig.location), { recursive: true });
   }
-  repository = notifyingChanges(new SqliteRepository({ location: storageConfig.location }), () => pageCache?.clear());
+  repository = notifyingChanges(new SqliteRepository({ location: storageConfig.location }), async change => {
+    await pageCache?.clear();
+    await search?.changed(change);
+  });
   logger.info(`Content database: ${storageConfig.location}`);
 } catch (error) {
   logger.error(`Failed to open the content database ${storageConfig.location}: ${error.message}`);
@@ -187,6 +209,8 @@ const sweepFiles = () => fileStore.sweep()
   .catch(error => logger.error(`Removing files without references failed: ${error.message}`));
 sweepFiles();
 setInterval(sweepFiles, 24 * 60 * 60 * 1000).unref();
+
+search = new SearchService({ settings: searchSettings, repository, db: repository.db, files: fileStore, logger });
 
 // Writes stay serialised across template sets
 const writeLock = new WriteLock();
@@ -223,8 +247,16 @@ function buildActive(prepared) {
     contentStore,
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData),
       new BatchMiddleware(logger, pagesMiddleware, itemsMiddleware)),
-    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData, pageTreeCache)
+    pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData, pageTreeCache,
+      (page, query) => resultsDataFor({ search, section: set.manifest.search, page, query, logger })),
+    pagesMiddleware
   };
+}
+
+/** Makes a built set the active one, and lets the search follow its search section. */
+function makeActive(candidate) {
+  active = candidate;
+  search.activate(candidate.manifest.search, candidate.pagesMiddleware);
 }
 
 /**
@@ -242,7 +274,8 @@ function createStaticRouter(set) {
 
 // The active set. A request is handed to the routers of the set active when it arrives, and
 // activation replaces the set in one assignment, so a response never mixes two sets.
-let active = buildActive(startSet);
+let active;
+makeActive(buildActive(startSet));
 
 /**
  * Lists the stored pages and items that are not valid against the types of a set. They stay as
@@ -266,7 +299,7 @@ async function activateConfiguredSet() {
     return { problems: prepared.problems };
   }
   const candidate = buildActive(prepared);
-  active = candidate;
+  makeActive(candidate);
   await pageCache?.clear();
   return { manifest: candidate.manifest, incompatible: await reportCompatibility(candidate) };
 }
@@ -274,10 +307,12 @@ async function activateConfiguredSet() {
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
 app.use(`/api/${apiVersion}/backend/files`, createTargetGuard(config.server.target), createFilesBackendRouter(fileStore));
+app.use(`/api/${apiVersion}/backend/search`, createTargetGuard(config.server.target), createSearchBackendRouter(search));
 app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(createFileRedirectsRouter(fileRedirects));
 app.use(createEndpointsRouter(endpointProxy));
 app.use(createFilesDeliveryRouter(fileStore));
+app.use(`/api/${apiVersion}/search`, createSearchRouter(search, logger));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
 app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings), (req, res, next) => active.pagesRouter(req, res, next));
 
@@ -306,7 +341,7 @@ if (config.testing.reset) {
           logger.error(`Failed to clear the content database: ${error.message}`, error);
         }
         pageTreeCache.invalidate();
-        active = buildActive(active.prepared);
+        makeActive(buildActive(active.prepared));
       }
     });
   } catch (error) {
@@ -320,11 +355,13 @@ app.use(createErrorHandler(logger));
 // Start server
 const server = app.listen(PORT, HOST, () => {
   logger.info(`Server running on ${HOST}:${PORT}`);
+  search.start().catch(error => logger.error(`Search: the worker did not start: ${error.message}`));
 });
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
   logger.info('SIGTERM signal received: closing HTTP server');
+  search.stop().catch(() => {});
   server.close(() => {
     logger.info('HTTP server closed');
     repository.close();

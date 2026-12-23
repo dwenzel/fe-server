@@ -7,7 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import { describe, test, expect, afterEach } from '@jest/globals';
+import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const API_KEY = process.env.API_KEY || 'test-api-key';
@@ -118,6 +118,39 @@ describe('Template set activation', () => {
     // The set active before the failed attempts still applies
     expect((await request(API_URL).get('/api/v1/types/item/quote')).status).toBe(200);
     expect((await request(API_URL).get('/api/v1/types/item/broken')).status).toBe(404);
+  });
+
+  describe('the search section of the manifest', () => {
+    const manifestFile = path.join(TYPES_DIRECTORY, '..', 'template-set.json');
+    let original;
+
+    const writeSearch = search => fs.writeFileSync(manifestFile, JSON.stringify({ ...JSON.parse(original), search }, null, 2));
+
+    beforeEach(() => {
+      original = fs.readFileSync(manifestFile, 'utf8');
+    });
+
+    afterEach(() => {
+      fs.writeFileSync(manifestFile, original);
+    });
+
+    test('a valid search section is activated', async () => {
+      writeSearch({ results: 'default', pages: { default: { fields: { description: 'summary' } } }, items: { text: { fields: { headline: 'text', text: 'text' } } } });
+
+      expect((await activate()).status).toBe(200);
+    });
+
+    test('a search section that names an unknown field is not activated; the type and the field are named', async () => {
+      writeSearch({ items: { text: { fields: { headline: 'title', body: 'text' } }, quote: { fields: { text: 'text' } } } });
+
+      const response = await activate();
+
+      expect(response.status).toBe(422);
+      expect(response.body.problems).toEqual([
+        'manifest entry "search": item type text defines no field body',
+        'manifest entry "search": item type quote is not in the set'
+      ]);
+    });
   });
 
   test('requests served during activation are answered completely', async () => {

@@ -42,7 +42,7 @@ These entries are required:
 | `shell` | Handle of the template that forms the HTML document around a page |
 | `shared` | Names of [shared data](/templates/shared-data); may be an empty list |
 
-Two entries are optional: [`menus`](/templates/menus) and [`emailProtection`](/templates/email-protection).
+Three entries are optional: [`menus`](/templates/menus), [`emailProtection`](/templates/email-protection) and [`search`](/templates/search).
 
 ## Template languages
 

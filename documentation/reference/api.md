@@ -14,6 +14,7 @@ These need no key.
 | `GET /api/v1/pages`, `GET /api/v1/items` | all pages, all items, as HTML or JSON |
 | `GET /api/v1/pages/{id}`, `GET /api/v1/items/{id}` | one page or item by id, as HTML or JSON |
 | `GET /api/v1/query/items`, `GET /api/v1/query/pages` | content picked by type, filter and order, see below |
+| `GET /api/v1/search` | hits of a [full text search](/operators/search), see below |
 | `GET /api/v1/types` | all type definitions, optionally `?kind=page` or `?kind=item` |
 | `GET /api/v1/types/{kind}/{name}` | one type definition with its schema |
 | `GET /api/v1/version` | API version, target and active template set |
@@ -45,6 +46,8 @@ These need the header `X-Api-Key`. Writes accept the header [`X-Target`](/publis
 | `HEAD /api/v1/backend/files/{digest}` | whether the server holds a file: 200 or 404 |
 | `PUT /api/v1/backend/files/{digest}` | [upload a file](/publishers/files#_2-upload-the-missing-files) |
 | `POST /api/v1/backend/template-set/activate` | [activate the template set](/operators/template-sets#activating-a-new-version) |
+| `GET /api/v1/backend/search/status` | [state of the search](/operators/search#status-and-rebuild): engine, backlog, last error |
+| `POST /api/v1/backend/search/rebuild` | [rebuild the search index](/operators/search#status-and-rebuild) |
 
 ## Query
 
@@ -73,6 +76,52 @@ GET /api/v1/query/pages?type=article,event&in.categories=energy&order=-date&limi
 `total` counts all matches. Entries are ordered by id if no order is given. Picking by `ids` and relative dates are available only in selections.
 
 An undefined type is answered with 404; an unknown parameter or a malformed value with 400.
+
+## Search
+
+The full text search is available when the operator has [configured an engine](/operators/search) and the template set has a [search section](/templates/search).
+
+```
+GET /api/v1/search?q=heat+pump&locale=de-DE&type=article&category=energy&page=2&size=10
+```
+
+| Parameter | Meaning |
+|---|---|
+| `q` | the search text; required |
+| `locale` | search in this locale and in content without one; default all locales |
+| `type` | only hits of this type; repeat the parameter for several |
+| `section` | only hits below this section start page, by its id |
+| `<filter>` | a filter the search section names, such as `category=energy` |
+| `page` | page of hits, from 1; default 1 |
+| `size` | hits per page; default 10, at most `SEARCH_MAX_PAGE_SIZE` (50) |
+
+```json
+{
+  "query": { "q": "heat pump", "locale": "de-DE", "type": ["article"], "section": null, "filters": { "category": "energy" } },
+  "total": 23,
+  "page": 2,
+  "size": 10,
+  "hits": [
+    {
+      "kind": "page",
+      "id": "…",
+      "type": "article",
+      "address": "/de/energie/waermepumpen",
+      "title": "Wärmepumpen",
+      "snippet": "Eine <mark>Wärmepumpe</mark> nutzt …",
+      "summary": "…",
+      "fields": { "date": "2026-12-01" }
+    }
+  ],
+  "counts": { "type": { "article": 20, "news": 3 }, "category": { "energy": 23 } }
+}
+```
+
+A hit's `kind` is `page`, `item` or `file`. Independent items have no address. The snippet is HTML with the found words in `<mark>`. `fields` holds the values the search section returns for the type, keyed by their paths (such as `teaser.date`), and file hits carry `referrers`, the pages and items that list the file. A count per value leaves out the filter on that same field, so the counts show what choosing another value would give.
+
+Words are searched as words; operators and syntax of the engine have no effect. The answers carry `Cache-Control: no-store`.
+
+An unknown parameter, a value that is too long, or a page size above the limit is answered with 400 and a message that names it. While search is off or the engine does not answer in time, the answer is 503 without details; the reason is in the server log.
 
 ## Errors
 

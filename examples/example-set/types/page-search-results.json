@@ -1,0 +1,16 @@
+{
+  "name": "search-results",
+  "kind": "page",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "intro": {
+        "type": "string"
+      }
+    }
+  },
+  "slots": {
+    "main": {}
+  },
+  "template": "@search-results"
+}
