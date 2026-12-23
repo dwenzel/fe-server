@@ -31,8 +31,8 @@ export default defineConfig({
     ],
     sidebar: [
       section('Introduction', [
-        ['Getting started', '/getting-started'],
         ['Why?', '/why'],
+        ['Getting started', '/getting-started'],
         ['Concept', '/concept'],
         ['Content model', '/content-model']
       ]),
