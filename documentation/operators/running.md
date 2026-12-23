@@ -9,7 +9,7 @@ Both endpoints need no key:
 
 ## Logs
 
-The server logs to the console and to two files in its `logs/` directory: `combined.log` with all messages and `error.log` with errors only. In the image this is `/app/logs`. The files are not rotated.
+The server logs to the console (standard output), where a container runtime or a process manager collects it. Log files are written only when `LOG_DIRECTORY` names a directory: `combined.log` with all messages and `error.log` with errors only. The server creates the directory if it is missing. The files are not rotated.
 
 `LOG_LEVEL` sets the lowest level that is logged. At `info`, the server logs its settings at start and every write.
 

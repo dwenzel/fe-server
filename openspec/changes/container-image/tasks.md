@@ -4,7 +4,7 @@
 
 - [x] 1.1 No default API key: `config.api.key` without fallback; the server refuses to start outside `NODE_ENV=test` without `API_KEY`, naming the setting; CI workflows, `docker-compose.yml` and `Dockerfile.test` set `API_KEY`; unit test for the start check, all existing tests pass
 - [x] 1.2 Shutdown on SIGTERM and SIGINT: close watchers and timers, stop accepting connections, finish requests in flight up to 8 s, close remaining connections and the repository, exit 0; second signal exits 1; functional test that starts the server as a child process, keeps a slow request open, sends SIGTERM, and checks the answer and the exit within 10 s (fixes #689)
-- [ ] 1.3 Logging: file transports only with `LOG_DIRECTORY`, no `logs/` directory created otherwise; unit test for both cases; README and operator docs updated
+- [x] 1.3 Logging: file transports only with `LOG_DIRECTORY`, no `logs/` directory created otherwise; unit test for both cases; README and operator docs updated
 
 ## 2. Image
 

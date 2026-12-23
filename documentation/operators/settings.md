@@ -13,6 +13,7 @@ The server is configured with environment variables, read once at start.
 | `BODY_LIMIT` | `10mb` | Largest JSON request body; a larger one is answered with 413. File uploads have their own limit, `FILE_MAX_SIZE` |
 | `LOG_LEVEL` | `info` | Lowest level that is logged: `error`, `warn`, `info` or `debug` |
 | `LOG_FORMAT` | `json` | Format of the log files: `json`, any other value for plain text |
+| `LOG_DIRECTORY` | none | Directory for the log files `combined.log` and `error.log`. Without it the server logs to the console only |
 
 ## Content
 
