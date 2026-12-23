@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The server no longer falls back to a built-in API key. Outside the test environment (`NODE_ENV=test`) it does not start without `API_KEY` and names the missing setting. Installations that relied on the fallback must set a key.
+- Log files are written only when `LOG_DIRECTORY` names a directory; by default the server logs to standard output only and no longer creates `logs/`. Installations that read `logs/combined.log` or `logs/error.log` set `LOG_DIRECTORY`.
+
+### Operation
+
+- Container image `ghcr.io/dwenzel/fortlet-server` for linux/amd64 and linux/arm64, published for each release tag as `<version>`, `<major>.<minor>` and `latest`. It runs as an unprivileged user, keeps content and files in the `/data` volume, takes the template set from `/srv/set` (mounted or copied into a derived image), and declares a health check.
+- The server stops on SIGTERM and SIGINT: requests in flight finish for up to 8 seconds, then the database is closed and the process exits with status 0.
+- The directory `data/` in the server's directory is no longer created at start unless the content database is kept there.
+
 ## 0.2.0 – 2026-12-23
 
 Adds the full text search. Template sets without a search section and servers without `SEARCH_ENGINE` behave as in 0.1.0.
