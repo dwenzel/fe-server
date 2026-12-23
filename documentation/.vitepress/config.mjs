@@ -38,6 +38,7 @@ export default defineConfig({
       ]),
       section('Operators', [
         ['Installation', '/operators/'],
+        ['Container image', '/operators/container'],
         ['Settings', '/operators/settings'],
         ['Deploying a template set', '/operators/template-sets'],
         ['Page cache', '/operators/page-cache'],

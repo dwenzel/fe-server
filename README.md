@@ -45,8 +45,8 @@ With Docker, using the example template set:
 ```bash
 docker build -t fortlet-server .
 docker run --rm -p 8080:8080 \
-  -v "$PWD/examples/example-set:/set:ro" \
-  -e TEMPLATE_SET=/set -e API_KEY=secret \
+  -v "$PWD/examples/example-set:/srv/set:ro" \
+  -e API_KEY=secret \
   fortlet-server
 ```
 
@@ -58,7 +58,9 @@ curl -X POST http://localhost:8080/api/v1/backend/pages \
   -d '{ "id": "11111111-1111-4111-8111-111111111111", "isRoot": true, "name": "Home", "data": { "description": "Welcome" } }'
 ```
 
-Without Docker, the server needs Node.js 22.13 or later: `npm ci`, then `npm start`.
+Released versions are published as the image `ghcr.io/dwenzel/fortlet-server`, see [Container image](https://dwenzel.github.io/fe-server/operators/container).
+
+Without Docker, the server needs Node.js 22.13 or later: `npm ci`, then `API_KEY=secret npm start`.
 
 ## Documentation
 

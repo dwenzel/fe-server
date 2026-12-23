@@ -9,6 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
+import { apiKeyProblem } from './config/api-key.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -51,6 +52,14 @@ import { SearchService } from './services/search/search-service.js';
 import { createSearchBackendRouter } from './routers/searchBackendRouter.js';
 import { createSearchRouter } from './routers/searchRouter.js';
 import { resultsDataFor } from './services/search/results-page.js';
+import { createShutdown } from './services/shutdown.js';
+
+// The backend API needs a configured key; there is no built-in one
+const keyProblem = apiKeyProblem(process.env);
+if (keyProblem) {
+  logger.error(keyProblem);
+  process.exit(1);
+}
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -58,8 +67,8 @@ const __dirname = path.dirname(__filename);
 const dataDir = path.join(__dirname, '../data');
 const resetMarkerPath = path.join(dataDir, 'reset-server.marker');
 
-// Create a data directory if it doesn't exist
-if (!fs.existsSync(dataDir)) {
+// The reset marker of the functional tests lives in data/; nothing else is written there by default
+if (config.testing.reset && !fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
@@ -317,6 +326,7 @@ app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, nex
 app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings), (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
+let resetWatcher = null;
 if (config.testing.reset) {
   logger.info('Test reset enabled: the reset marker clears all content');
   try {
@@ -326,7 +336,7 @@ if (config.testing.reset) {
     }
 
     // Watch the marker file for changes
-    fs.watch(resetMarkerPath, async (eventType) => {
+    resetWatcher = fs.watch(resetMarkerPath, async (eventType) => {
       if (eventType === 'change') {
         logger.info('Reset marker changed, reinitializing server state');
 
@@ -358,14 +368,17 @@ const server = app.listen(PORT, HOST, () => {
   search.start().catch(error => logger.error(`Search: the worker did not start: ${error.message}`));
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM signal received: closing HTTP server');
-  search.stop().catch(() => {});
-  server.close(() => {
-    logger.info('HTTP server closed');
-    repository.close();
-  });
+// Stop on SIGTERM and SIGINT: requests in flight finish, then the storage is closed (services/shutdown.js)
+const shutdown = createShutdown({
+  server,
+  before: [
+    () => resetWatcher?.close(),
+    () => search.stop()
+  ],
+  after: [() => repository.close()],
+  logger
 });
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 export default server;

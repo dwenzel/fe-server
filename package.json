@@ -26,7 +26,7 @@
     "test:functional:coverage": "TEST_TYPE=functional jest --config=jest.config.cjs --coverage",
     "lint": "eslint .",
     "docker:build": "docker build -t fortlet-server .",
-    "docker:run": "docker run -p 8080:8080 fortlet-server",
+    "docker:run": "docker run --rm -p 8080:8080 -e API_KEY fortlet-server",
     "import-data": "node tools/import-data.js"
   },
   "keywords": [

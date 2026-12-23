@@ -7,6 +7,20 @@ node_modules
 npm-debug.log
 npm-debug.log.*
 
+# Local data, worktrees and development environment
+data
+.worktrees
+.ddev
+ddev
+ddev-project.env
+.agents
+.claude
+
+# Documentation site build
+documentation/node_modules
+documentation/.vitepress/cache
+documentation/.vitepress/dist
+
 # Build artifacts
 build
 .build

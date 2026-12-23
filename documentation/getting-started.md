@@ -9,8 +9,7 @@ git clone https://github.com/dwenzel/fe-server.git
 cd fe-server
 docker build -t fortlet-server .
 docker run --rm -p 8080:8080 \
-  -v "$PWD/examples/example-set:/set:ro" \
-  -e TEMPLATE_SET=/set \
+  -v "$PWD/examples/example-set:/srv/set:ro" \
   -e API_KEY=secret \
   fortlet-server
 ```

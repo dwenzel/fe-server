@@ -13,8 +13,6 @@ services:
       # Full text search; with the profile "search" Solr and Tika run next to the server
       - SEARCH_ENGINE=${SEARCH_ENGINE:-off}
       - SEARCH_SOLR_URL=${SEARCH_SOLR_URL:-http://solr:8983/solr/fortlet}
-    volumes:
-      - ./logs:/app/logs
     restart: unless-stopped
 
   # Optional search engine: docker compose --profile search up, with SEARCH_ENGINE=solr

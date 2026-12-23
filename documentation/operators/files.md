@@ -15,7 +15,7 @@ All paths under `/files/` belong to these files. A top-level page with the slug 
 
 ### Storage
 
-Files lie in `FILES_DIRECTORY`, by default the directory `files` next to the content database, so `data/files`, or `/app/data/files` in the image. Each file is stored once, however many documents use it. The database holds the media type and size of every file and records which document refers to which file.
+Files lie in `FILES_DIRECTORY`, by default the directory `files` next to the content database, so `data/files`, or `/data/files` in the [container image](/operators/container). Each file is stored once, however many documents use it. The database holds the media type and size of every file and records which document refers to which file.
 
 Directory and database belong together: [back up](/operators/running#backup) and move both.
 

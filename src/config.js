@@ -1,6 +1,7 @@
 /**
  * Application configuration
  */
+import { apiKeyFrom } from './config/api-key.js';
 
 export default {
   // Server configuration
@@ -15,7 +16,8 @@ export default {
   
   // API configuration
   api: {
-    key: process.env.API_KEY || 'test-api-key',
+    // No built-in key: the server does not start without API_KEY outside tests (config/api-key.js)
+    key: apiKeyFrom(process.env),
     version: 'v1',
   },
   
@@ -23,6 +25,8 @@ export default {
   logging: {
     level: process.env.LOG_LEVEL || 'info',
     format: process.env.LOG_FORMAT || 'json',
+    // Log files only when set; otherwise the server logs to standard output only
+    directory: process.env.LOG_DIRECTORY || null,
   },
   
   // Tests: TEST_RESET=true lets the functional tests clear all content through the reset marker.

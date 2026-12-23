@@ -8,11 +8,12 @@ The server is configured with environment variables, read once at start.
 |---|---|---|
 | `PORT` | `8080` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Address the server listens on |
-| `API_KEY` | `test-api-key` | Key expected in the `X-Api-Key` header of the backend API |
+| `API_KEY` | none, required | Key expected in the `X-Api-Key` header of the backend API. The server does not start without it (except with `NODE_ENV=test`, where tests set their own) |
 | `TARGET_NAME` | none | Name of the [target](/publishers/targets) this server serves; a write stating another target is refused |
 | `BODY_LIMIT` | `10mb` | Largest JSON request body; a larger one is answered with 413. File uploads have their own limit, `FILE_MAX_SIZE` |
 | `LOG_LEVEL` | `info` | Lowest level that is logged: `error`, `warn`, `info` or `debug` |
 | `LOG_FORMAT` | `json` | Format of the log files: `json`, any other value for plain text |
+| `LOG_DIRECTORY` | none | Directory for the log files `combined.log` and `error.log`. Without it the server logs to the console only |
 
 ## Content
 

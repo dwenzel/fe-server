@@ -1,25 +1,41 @@
-FROM node:24-alpine
+# syntax=docker/dockerfile:1
+
+# Production dependencies only, exactly as in the lockfile. No install scripts are needed
+# (the only one is a usage report of a documentation dependency).
+FROM node:24-bookworm-slim AS dependencies
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
+
+FROM node:24-bookworm-slim
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="Fortlet server" \
+      org.opencontainers.image.description="Delivers pages published from a content source, rendered with a template set" \
+      org.opencontainers.image.source="https://github.com/dwenzel/fe-server" \
+      org.opencontainers.image.licenses="GPL-2.0-or-later" \
+      org.opencontainers.image.version="${VERSION}"
 
 WORKDIR /app
-
-# Install dependencies
-COPY package*.json ./
-RUN npm install --production
-
-# Copy application files
+# The application belongs to root and is read-only for the server's user
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY package.json ./
 COPY src/ ./src/
 COPY templates/ ./templates/
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/fortlet-entrypoint
 
-# Create logs directory
-RUN mkdir -p logs
+# Content database and files live in /data; the template set is expected at /srv/set
+RUN mkdir -p /data /srv && chown node:node /data
+ENV NODE_ENV=production \
+    PORT=8080 \
+    CONTENT_DATABASE=/data/content.sqlite \
+    FILES_DIRECTORY=/data/files
+VOLUME /data
 
-# Set environment variables
-ENV NODE_ENV=production
-ENV PORT=8080
-ENV API_KEY=test-api-key
-
-# Expose port
+USER node
 EXPOSE 8080
 
-# Run the server
-CMD ["node", "src/index.js"]
+# Asks the public health endpoint; the image has no curl
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --start-interval=2s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/api/v1/health').then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+
+ENTRYPOINT ["fortlet-entrypoint"]
