@@ -34,7 +34,7 @@ npm ci --omit=dev
 TEMPLATE_SET=/srv/my-site/set API_KEY="$API_KEY" TARGET_NAME=production npm start
 ```
 
-The server creates `data/` in its own directory and needs write access there. It logs to the console; set `LOG_DIRECTORY` for [log files](/operators/running#logs).
+By default the content database lies in `data/` in the server's directory, which then needs write access; `CONTENT_DATABASE` and `FILES_DIRECTORY` name other places. The server logs to the console; set `LOG_DIRECTORY` for [log files](/operators/running#logs).
 
 ## After the start
 

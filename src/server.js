@@ -67,8 +67,8 @@ const __dirname = path.dirname(__filename);
 const dataDir = path.join(__dirname, '../data');
 const resetMarkerPath = path.join(dataDir, 'reset-server.marker');
 
-// Create a data directory if it doesn't exist
-if (!fs.existsSync(dataDir)) {
+// The reset marker of the functional tests lives in data/; nothing else is written there by default
+if (config.testing.reset && !fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 

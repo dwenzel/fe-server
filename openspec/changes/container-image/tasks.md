@@ -8,9 +8,9 @@
 
 ## 2. Image
 
-- [ ] 2.1 Multi-stage `Dockerfile` on `node:24-bookworm-slim` with production dependencies only, `src/` and `package.json`, user `node`, `/data` volume, environment defaults, `EXPOSE 8080`, and a `.dockerignore`; `docker build` succeeds and the image size is reported in the PR
-- [ ] 2.2 Entrypoint: sets `TEMPLATE_SET`/`TEMPLATE_BUNDLE` to `/srv/set`/`/srv/bundle` only when present and not configured, then `exec`s Node; verified by starting a container without a set (default set) and with a mounted example set (`examples/example-set` activated)
-- [ ] 2.3 Health check with `node -e` and `fetch`; verified by `docker inspect` showing `healthy` after start
+- [x] 2.1 Multi-stage `Dockerfile` on `node:24-bookworm-slim` with production dependencies only, `src/` and `package.json`, user `node`, `/data` volume, environment defaults, `EXPOSE 8080`, and a `.dockerignore`; `docker build` succeeds and the image size is reported in the PR
+- [x] 2.2 Entrypoint: sets `TEMPLATE_SET`/`TEMPLATE_BUNDLE` to `/srv/set`/`/srv/bundle` only when present and not configured, then `exec`s Node; verified by starting a container without a set (default set) and with a mounted example set (`examples/example-set` activated)
+- [x] 2.3 Health check with `node -e` and `fetch`; verified by `docker inspect` showing `healthy` after start
 - [ ] 2.4 Container checks in the Docker test workflow: build the new image, start it without `API_KEY` (fails, names the setting), with a key and a mounted example set (healthy, a page published through the API is delivered, data written under `/data`), `docker stop` returns well within 10 s, the process user is not root
 
 ## 3. Publishing
