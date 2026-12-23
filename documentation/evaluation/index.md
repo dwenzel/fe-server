@@ -74,14 +74,13 @@ For the browser comparison, both systems loaded the same fonts, styles and scrip
 
 - **Not measured on production hardware.** A measurement close to production is needed before decisions on sizing.
 - **One server process.** Running several processes or servers for redundancy needs a shared cache and publishing to all of them. This is not designed yet.
-- **Every publish clears the whole page cache.** Pages are rebuilt once afterwards, so the site is briefly slower.
+- **Some publishes clear the whole page cache.** A publish removes only the pages that show what it changed, but creating, removing or moving a page, or changing its address, clears all of them. Pages are rebuilt once afterwards, so the site is briefly slower.
 - **Publishing is a separate step for editors.** Saving in the CMS does not change the website until the page is published.
 - **Interactive features need their own services.** Forms and similar features no longer come from the CMS; each needs a solution. Full text search has since been added to the server, with Solr as engine for larger sites.
 - **Two systems to run.** The CMS stays for editing.
 
 ## Possible additions
 
-- **Page cache per page.** Clearing only the pages a publish affects, instead of the whole cache, so the site stays fast while editors publish.
 - **Horizontal scaling.** Several server processes or machines behind a load balancer, for more load and for redundancy, with publishing reaching all of them.
 - **A shared cache.** A cache service such as Redis, shared by all processes, so a page is rendered once for all of them.
 - **An external database.** Today each server keeps its content in a SQLite file. A database service such as PostgreSQL would let several servers share one copy of the content, and fit setups where databases are run and backed up centrally. For a single server, the file remains the simpler choice.

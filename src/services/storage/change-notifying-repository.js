@@ -3,16 +3,22 @@
  */
 export const WRITE_METHODS = ['replacePage', 'removePage', 'replaceIndependentItem', 'removeIndependentItem', 'putShared', 'removeShared', 'clear'];
 
-/** Writes for which the change carries the page as stored before the write. */
-const PAGE_WRITES = { replacePage: args => args[0] && args[0].id, removePage: args => args[0] };
+/** Writes for which the change carries the page or item as stored before the write: the read and the id. */
+const WRITES_WITH_BEFORE = {
+  replacePage: { read: 'getPage', id: args => args[0] && args[0].id },
+  removePage: { read: 'getPage', id: args => args[0] },
+  replaceIndependentItem: { read: 'getItem', id: args => args[0] && args[0].item && args[0].item.id },
+  removeIndependentItem: { read: 'getItem', id: args => args[0] }
+};
 
 /**
  * A repository that calls onChange after each successful content write, so that caches of
  * delivered content and the search index can follow every writer (API, batches, publishing) in
  * one place. Reads and other methods are passed through unchanged.
  *
- * The change names the write method and its arguments; for writes of pages it carries the page as
- * stored before the write under `before` (null for a new page), read just before the write.
+ * The change names the write method and its arguments; for writes of pages and independent items
+ * it carries the page or item as stored before the write under `before` (null for a new one), read
+ * just before the write.
  *
  * @param {Object} repository
  * @param {function({ method: string, args: Array<*>, before?: Object|null }): (void|Promise<void>)} onChange
@@ -28,9 +34,10 @@ export function notifyingChanges(repository, onChange) {
       }
       return async (...args) => {
         const change = { method: property, args };
-        if (Object.hasOwn(PAGE_WRITES, property) && typeof target.getPage === 'function') {
-          const id = PAGE_WRITES[property](args);
-          change.before = id === undefined || id === null ? null : await target.getPage(id);
+        const withBefore = Object.hasOwn(WRITES_WITH_BEFORE, property) ? WRITES_WITH_BEFORE[property] : null;
+        if (withBefore && typeof target[withBefore.read] === 'function') {
+          const id = withBefore.id(args);
+          change.before = id === undefined || id === null ? null : await target[withBefore.read](id);
         }
         const result = await value.apply(target, args);
         await onChange(change);

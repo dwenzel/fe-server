@@ -57,4 +57,4 @@ A rejected publication is answered with 400:
 | 413 | The body is larger than the server accepts |
 | 415 | The server does not accept [files](/publishers/files) of this type |
 
-A change is visible on the next request; the server clears its page cache on every write.
+A change is visible on the next request; on every write the server removes from its page cache the pages that show what changed.

@@ -75,4 +75,66 @@ describe('Memory cache backend', () => {
     expect(await backend.get('a')).toBeUndefined();
     expect(backend.size).toBe(8);
   });
+
+  describe('tags', () => {
+    test('invalidate removes every entry with one of the tags, each once, and keeps the others', async () => {
+      const backend = new MemoryCacheBackend(1000);
+      await backend.set('about', entry('a'), ['page:about', 'nav:root']);
+      await backend.set('news', entry('n'), ['page:news', 'items:news', 'nav:root']);
+      await backend.set('contact', entry('c'), ['page:contact']);
+
+      expect(await backend.invalidate(['page:about', 'nav:root', 'page:unknown'])).toBe(2);
+
+      expect(await backend.get('about')).toBeUndefined();
+      expect(await backend.get('news')).toBeUndefined();
+      expect(await backend.get('contact')).toEqual(entry('c'));
+      expect(await backend.status()).toEqual({ entries: 1, tags: 1, size: 1 + 'page:contact'.length, maxSize: 1000 });
+    });
+
+    test('an entry without tags is removed only by clear', async () => {
+      const backend = new MemoryCacheBackend(100);
+      await backend.set('a', entry('a'));
+
+      expect(await backend.invalidate(['page:a'])).toBe(0);
+      expect(await backend.clear()).toBe(1);
+      expect(await backend.get('a')).toBeUndefined();
+    });
+
+    test('replacing an entry replaces its tags', async () => {
+      const backend = new MemoryCacheBackend(100);
+      await backend.set('a', entry('a'), ['page:old']);
+      await backend.set('a', entry('a'), ['page:new']);
+
+      expect(await backend.invalidate(['page:old'])).toBe(0);
+      expect(await backend.invalidate(['page:new'])).toBe(1);
+      expect(backend.byTag.size).toBe(0);
+    });
+
+    test('the tag index forgets an entry dropped to make room', async () => {
+      const backend = new MemoryCacheBackend(20);
+      await backend.set('a', entry('aaaaaaaa'), ['t:a']);
+      await backend.set('b', entry('bbbbbbbb'), ['t:b']);
+
+      expect(await backend.get('a')).toBeUndefined();
+      expect([...backend.byTag.keys()]).toEqual(['t:b']);
+      expect(await backend.invalidate(['t:a'])).toBe(0);
+    });
+
+    test('tags count against the size, once each', async () => {
+      const backend = new MemoryCacheBackend(100);
+      await backend.set('a', entry('aaaa'), ['page:x', 'page:x', 'tree']);
+
+      expect(backend.size).toBe(4 + 6 + 4);
+      await backend.invalidate(['tree']);
+      expect(backend.size).toBe(0);
+    });
+
+    test('clear empties the tag index', async () => {
+      const backend = new MemoryCacheBackend(100);
+      await backend.set('a', entry('a'), ['page:a']);
+      await backend.clear();
+
+      expect(await backend.status()).toEqual({ entries: 0, tags: 0, size: 0, maxSize: 100 });
+    });
+  });
 });

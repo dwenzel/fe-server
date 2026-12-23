@@ -33,7 +33,7 @@ The database, the file store, the write lock, the page cache and the page tree c
 | `src/services/content/` | content store, delivery, selections, locales, shared data, fingerprints |
 | `src/services/storage/` | repositories and the write lock |
 | `src/services/templates/` | template sets, rendering, helpers, menus, email protection |
-| `src/services/cache/` | page cache and its memory backend |
+| `src/services/cache/` | page cache, its memory backend, the recording of what a page reads (dependencies) and the tags of a write |
 | `src/services/endpoints/` | endpoints of other systems |
 | `src/services/files/` | store of uploaded files, references to them in documents |
 | `src/services/search/` | full text search: search section, documents, queue, worker, engines (built-in SQLite FTS5, Solr), results pages |
@@ -44,7 +44,7 @@ The database, the file store, the write lock, the page cache and the page tree c
 2. The write runs under the **write lock**, so that validation and change form one step and writes do not overlap.
 3. The page or item is validated completely: structure, type, data, slots, references, uploaded files. `ContentStore` turns the slots into a plan of what is to be stored.
 4. The repository applies the plan in one transaction, together with the time and fingerprint of the publication.
-5. The page cache is cleared. `notifyingChanges()` wraps the repository, so that every write does this, whichever way it came. A write of a page also invalidates the page tree used for menus.
+5. The page cache removes the pages that depend on the write. `notifyingChanges()` wraps the repository, so that every write does this, whichever way it came; it passes the method, its arguments and the page or item as stored before. `tagsOfChange()` turns that into tags: the page and the selections of its type, its menus for a change of its navigation, the item and the selections of its type, the shared document; a change of the tree removes everything. A write of a page also invalidates the page tree used for menus.
 6. With search on, `SearchIndexer` puts the keys of the search documents the write may change into the search queue (table `search_queue`) right after the write, and returns. It never calls the engine.
 
 ### Search
@@ -74,5 +74,7 @@ The table `file_refs` records which document refers to which file. Triggers on t
 5. `DocumentRenderer` puts the result into the shell of the set and protects email links, if the set asks for it.
 
 Menus and shared documents are added to the context of every template. Menus are computed per page from the page tree, which is kept between requests until a page is written.
+
+For a request the page cache may keep, the middleware starts a recording (`AsyncLocalStorage`, `src/services/cache/dependencies.js`). `recordingReads()` wraps the repository and `recordingPageTreeCache()` the page tree, so every read adds tags to it, such as `page:<id>`, `items:<type>`, `nav:<id>` (a menu lists the children of that page) or `shared:<name>:<locale>`; templates and helpers need nothing of this. The page is kept with these tags. A write log in `PageCache` keeps a page out of the cache that was rendered while a write it depends on happened.
 
 This path applies to Handlebars sets. `TemplateRenderer` with its adapters renders sets in Pug and Mustache, and for all languages the lists of pages and items and the error pages.

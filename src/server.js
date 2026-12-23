@@ -15,7 +15,7 @@ import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } 
 import storageConfig from './config/storage.js';
 import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
 import { WriteLock } from './services/storage/write-lock.js';
-import { MemoryPageTreeCache } from './services/templates/page-tree-cache.js';
+import { MemoryPageTreeCache, menuValuePaths } from './services/templates/page-tree-cache.js';
 import { ContentStore } from './services/content/content-store.js';
 import { SqliteRepository } from './services/storage/sqlite-repository.js';
 import { LocalePolicy, LocaleConfigurationError } from './services/content/locales.js';
@@ -38,6 +38,8 @@ import { createCompression } from './middleware/compression.js';
 import { PageCache } from './services/cache/page-cache.js';
 import { MemoryCacheBackend } from './services/cache/memory-backend.js';
 import { notifyingChanges } from './services/storage/change-notifying-repository.js';
+import { recordingReads, recordingPageTreeCache } from './services/cache/recording-reads.js';
+import { tagsOfChange } from './services/cache/change-tags.js';
 import { createPageCacheMiddleware } from './middleware/pageCache.js';
 import { endpointsFrom, ENDPOINT_PREFIX } from './config/endpoints.js';
 import { EndpointProxy } from './services/endpoints/endpoint-proxy.js';
@@ -183,25 +185,30 @@ try {
   process.exit(1);
 }
 
-// Rendered pages kept between requests; cleared by every content write and set activation
+// Rendered pages kept between requests, with what they read; a content write removes the pages
+// that depend on it, a set activation all of them
 const pageCache = pageCacheSettings.backend === 'off'
   ? null
-  : new PageCache(new MemoryCacheBackend(pageCacheSettings.maxSize), { lifetime: pageCacheSettings.lifetime });
+  : new PageCache(new MemoryCacheBackend(pageCacheSettings.maxSize), { lifetime: pageCacheSettings.lifetime, logger });
 
 // The full text search, created once the content database is open; until then no write happens
 let search = null;
 
-// Open the content database of this target; every content write clears the page cache and is
-// passed to the search, which queues the documents it may have changed
+// What the menus of the active set show of a page besides its navigation (see makeActive)
+let activeMenuValuePaths = [];
+
+// Open the content database of this target. Every content write removes the cached pages that
+// depend on it and is passed to the search, which queues the documents it may have changed. Reads
+// made while a page is rendered are recorded for the page cache.
 let repository;
 try {
   if (storageConfig.location !== ':memory:') {
     fs.mkdirSync(path.dirname(storageConfig.location), { recursive: true });
   }
-  repository = notifyingChanges(new SqliteRepository({ location: storageConfig.location }), async change => {
-    await pageCache?.clear();
+  repository = recordingReads(notifyingChanges(new SqliteRepository({ location: storageConfig.location }), async change => {
+    await pageCache?.invalidate(tagsOfChange(change, { valuePaths: activeMenuValuePaths }), change.method);
     await search?.changed(change);
-  });
+  }));
   logger.info(`Content database: ${storageConfig.location}`);
 } catch (error) {
   logger.error(`Failed to open the content database ${storageConfig.location}: ${error.message}`);
@@ -223,8 +230,8 @@ search = new SearchService({ settings: searchSettings, repository, db: repositor
 // Writes stay serialised across template sets
 const writeLock = new WriteLock();
 // One page tree for the menus, kept across set activations: a write completing through the
-// middleware of a replaced set still invalidates it
-const pageTreeCache = new MemoryPageTreeCache(repository);
+// middleware of a replaced set still invalidates it. What menus read of it is recorded.
+const pageTreeCache = recordingPageTreeCache(new MemoryPageTreeCache(repository));
 
 /**
  * Builds everything that depends on a template set: types, content store, middleware, renderer
@@ -251,6 +258,8 @@ function buildActive(prepared) {
   return {
     prepared,
     manifest: set.manifest,
+    // What menus show of a page besides its navigation; a change of these counts as navigation
+    menuValuePaths: documents ? menuValuePaths(documents.menuDeclarations) : [],
     staticRouter: createStaticRouter(set),
     contentStore,
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData),
@@ -264,6 +273,7 @@ function buildActive(prepared) {
 /** Makes a built set the active one, and lets the search follow its search section. */
 function makeActive(candidate) {
   active = candidate;
+  activeMenuValuePaths = candidate.menuValuePaths;
   search.activate(candidate.manifest.search, candidate.pagesMiddleware);
 }
 
@@ -308,7 +318,7 @@ async function activateConfiguredSet() {
   }
   const candidate = buildActive(prepared);
   makeActive(candidate);
-  await pageCache?.clear();
+  await pageCache?.clear('template set');
   return { manifest: candidate.manifest, incompatible: await reportCompatibility(candidate) };
 }
 
