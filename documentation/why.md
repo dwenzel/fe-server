@@ -1,5 +1,18 @@
 # Why?
 
+```
+                 |>
+                 |
+   _   _   _     |     _   _   _
+  | |_| |_| |    |    | |_| |_| |
+  |         |_   _   _|         |
+  |   []    | |_| |_| |   []    |
+  |         |   ___   |         |
+  |   []    |  /|||\  |   []    |
+  |         |  |||||  |         |
+ _|_________|__|||||__|_________|_
+```
+
 **fortlet**, *noun*: a small fort. Too small for a legion, just right for a website.
 
 A content management system is a fine place to manage content. It is less fond of being visited by the entire internet, and yet that is what we usually make it do.
