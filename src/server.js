@@ -3,7 +3,6 @@
  */
 import express from 'express';
 import cors from 'cors';
-import bodyParser from 'body-parser';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -97,7 +96,7 @@ if (compress) {
 app.use(cors());
 // JSON bodies are parsed for the API, except the content of an uploaded file, which the files
 // router reads as it is, whatever its media type
-app.use(exceptFileUploads(bodyParser.json({ limit: config.server.bodyLimit }), `/api/${config.api.version}/backend/files`));
+app.use(exceptFileUploads(express.json({ limit: config.server.bodyLimit }), `/api/${config.api.version}/backend/files`));
 
 // Get API version from config
 const apiVersion = config.api.version;

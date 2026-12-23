@@ -13,7 +13,7 @@ export const FILE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 /**
  * A body parser that leaves uploads (PUT <mount>/<digest>) alone, so that the backend router reads
  * the content of a file as it is, also when its media type is one the parser handles.
- * @param {Function} parser - e.g. bodyParser.json()
+ * @param {Function} parser - e.g. express.json()
  * @param {string} mount - where the backend router is mounted, e.g. /api/v1/backend/files
  */
 export function exceptFileUploads(parser, mount) {

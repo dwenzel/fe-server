@@ -4,14 +4,13 @@
 import { describe, test, expect, jest } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
-import bodyParser from 'body-parser';
 import { createErrorHandler } from '../../../src/middleware/errors.js';
 
 const logger = { warn: jest.fn(), error: jest.fn() };
 
 const appWith = route => {
   const app = express();
-  app.use(bodyParser.json({ limit: '1kb' }));
+  app.use(express.json({ limit: '1kb' }));
   app.post('/route', route);
   app.use(createErrorHandler(logger));
   return app;

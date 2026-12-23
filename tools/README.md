@@ -8,11 +8,7 @@ A utility for importing test fixture data into a running server instance.
 
 ### Prerequisites
 
-This tool requires `node-fetch` to make HTTP requests. Install it with:
-
-```bash
-npm install --save-dev node-fetch
-```
+Node.js 22.13 or later; the tool uses Node's built-in `fetch`. The backend API key is read from `API_KEY` or given with `--key`.
 
 ### Usage
 
@@ -32,7 +28,7 @@ Or directly (if you've made it executable):
 
 - `--host`: Server host (default: http://localhost)
 - `--port`: Server port (default: 8080)
-- `--key`: API key (default: test-api-key)
+- `--key`: API key (default: `API_KEY` from the environment)
 - `--pages`: Path to pages fixture file (default: tests/fixtures/pages.json)
 - `--items`: Path to items fixture file (default: tests/fixtures/items.json)
 
