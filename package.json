@@ -1,6 +1,6 @@
 {
   "name": "fortlet-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Delivers websites from content published as plain data by a CMS, rendered with templates deployed by the frontend",
   "homepage": "https://dwenzel.github.io/fe-server/",
   "repository": {

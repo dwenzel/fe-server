@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+## 0.2.0 – 2026-12-23
+
+Adds the full text search. Template sets without a search section and servers without `SEARCH_ENGINE` behave as in 0.1.0.
+
 ### Search
 
 - Full text search of the published pages, independent items and files. The template set names in its manifest which types and fields are indexed; the server builds the documents itself and keeps the index up to date after every publication, through a queue that waits while the engine is down.
 - Engines: built in (SQLite FTS5, for small sites and tests) or Apache Solr 9 with German and English stemming and the text of PDF and other files (configset in `docker/solr/fortlet`).
 - Public query `GET /api/v1/search` and results pages rendered with the template set; the engine is never exposed.
 - Backend routes for the search status and a rebuild of the index.
+- In a set with a search section, `search` is reserved: no shared data or menu may use the name, since results pages receive the search data under it.
+
+### Documentation
+
+- Evaluation: browser figures repeated with the same web fonts, styles and scripts on both systems.
 
 ## 0.1.0 – 2026-12-23
 
