@@ -21,7 +21,7 @@
 
 ## 4. Checks
 
-- [ ] 4.1 All unit and functional tests, ESLint and `openspec validate --all --strict` pass
+- [x] 4.1 All unit and functional tests, ESLint and `openspec validate --all --strict` pass
 
 ## Workflow follow-up
 
