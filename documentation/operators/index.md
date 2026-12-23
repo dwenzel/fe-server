@@ -12,7 +12,7 @@ docker run -d --name my-site -p 8080:8080 \
   -v /srv/my-site/set:/srv/set:ro \
   -e API_KEY="$API_KEY" \
   -e TARGET_NAME=production \
-  ghcr.io/dwenzel/fortlet-server:0.3
+  ghcr.io/dwenzel/fortlet-server:0.4
 ```
 
 - **`/data`** holds the content database and the uploaded files. Without a volume, they are lost when the container is removed.

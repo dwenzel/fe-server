@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.4.0 – 2026-12-23
+
+A publish no longer empties the whole page cache: it removes only the pages that show what it changed. No settings or API change.
+
+### Operation
+
+- Page cache: while a page is rendered, the server notes what it reads (the page and its items, items and pages shown by id or picked by selections, menus and breadcrumbs, shared documents). A write removes only the cached pages that read something it changed; the others stay cached. Creating, removing or moving a page, changing its address segment, locale or root flag, and activating a template set still clear everything.
+- A page rendered while a write happens is kept only if it did not depend on that write.
+- With `LOG_LEVEL=debug`, every write logs how many cached pages it removed.
+
 ## 0.3.0 – 2026-12-23
 
 Adds the container image and a clean stop on SIGTERM, and reduces the runtime dependencies. Two changes need action when upgrading: `API_KEY` is now required, and log files are written only with `LOG_DIRECTORY`.
