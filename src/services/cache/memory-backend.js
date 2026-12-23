@@ -1,7 +1,7 @@
 /**
- * A cache backend that keeps entries in memory, up to a total size of their bodies. When an entry
- * does not fit, the entries used least recently are dropped first; an entry larger than the whole
- * limit is not kept.
+ * A cache backend that keeps entries in memory, up to a total size of their bodies, compressed
+ * copies included. When an entry does not fit, the entries used least recently are dropped first;
+ * an entry larger than the whole limit is not kept.
  *
  * Backend interface (asynchronous, so that a networked backend fits):
  *   get(key)          the entry, or undefined
@@ -18,8 +18,10 @@ export class MemoryCacheBackend {
     this.size = 0;
   }
 
+  /** Bytes of an entry's body, and of the bodies of its compressed copies (entry.encoded), if any. */
   static sizeOf(entry) {
-    return Buffer.isBuffer(entry.body) ? entry.body.length : Buffer.byteLength(String(entry.body));
+    const bytes = body => (Buffer.isBuffer(body) ? body.length : Buffer.byteLength(String(body)));
+    return Object.values(entry.encoded || {}).reduce((size, copy) => size + bytes(copy.body), bytes(entry.body));
   }
 
   async get(key) {

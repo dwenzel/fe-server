@@ -33,6 +33,8 @@ import { createApiRouter, createPagesRouter } from './routers/index.js';
 import { createTemplateSetRouter } from './routers/templateSetRouter.js';
 import { createFileRedirectsRouter } from './routers/fileRedirectsRouter.js';
 import { pageCacheFrom } from './config/page-cache.js';
+import { compressionFrom } from './config/compression.js';
+import { createCompression } from './middleware/compression.js';
 import { PageCache } from './services/cache/page-cache.js';
 import { MemoryCacheBackend } from './services/cache/memory-backend.js';
 import { notifyingChanges } from './services/storage/change-notifying-repository.js';
@@ -61,7 +63,23 @@ const app = express();
 const PORT = config.server.port;
 const HOST = config.server.host;
 
+// Response compression (COMPRESSION=on|off, COMPRESSION_THRESHOLD bytes, COMPRESSION_LEVEL gzip 1-9)
+let compressionSettings;
+try {
+  compressionSettings = compressionFrom(process.env);
+  logger.info(compressionSettings.enabled
+    ? `Compression: brotli or gzip (level ${compressionSettings.level}) from ${compressionSettings.threshold} bytes`
+    : 'Compression: off');
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
 // Apply global middleware
+const compress = createCompression(compressionSettings);
+if (compress) {
+  app.use(compress);
+}
 app.use(cors());
 // JSON bodies are parsed for the API, except the content of an uploaded file, which the files
 // router reads as it is, whatever its media type
@@ -261,7 +279,7 @@ app.use(createFileRedirectsRouter(fileRedirects));
 app.use(createEndpointsRouter(endpointProxy));
 app.use(createFilesDeliveryRouter(fileStore));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
-app.use('/', createPageCacheMiddleware(pageCache, logger), (req, res, next) => active.pagesRouter(req, res, next));
+app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings), (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
 if (config.testing.reset) {

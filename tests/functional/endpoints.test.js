@@ -61,6 +61,19 @@ describe('Endpoints', () => {
     expect(received[0].headers.cookie).toBeUndefined();
   });
 
+  test('a large answer is compressed for clients that accept it, as it is sent and when kept', async () => {
+    const jobs = Array.from({ length: 50 }, (_, index) => ({ id: index, title: `Project manager energy efficiency ${index}` }));
+    reply = json({ jobs });
+    const path = `/endpoints/probe?run=${uuidv4()}`;
+
+    for (const cache of ['MISS', 'HIT']) {
+      const response = await get(path).set('Accept-Encoding', 'gzip');
+      expect(response.headers['x-cache']).toBe(cache);
+      expect(response.headers['content-encoding']).toBe('gzip');
+      expect(response.body).toEqual({ jobs });
+    }
+  });
+
   test('an unknown endpoint answers 404', async () => {
     const response = await get('/endpoints/unknown');
 

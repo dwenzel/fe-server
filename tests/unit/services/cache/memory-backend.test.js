@@ -63,4 +63,16 @@ describe('Memory cache backend', () => {
     expect(await backend.get('a')).toBeUndefined();
     expect(backend.size).toBe(0);
   });
+
+  test('counts the compressed copies of an entry with it, and drops them together', async () => {
+    const backend = new MemoryCacheBackend(20);
+    await backend.set('a', entry('aaaaaaaa'));
+    await backend.set('a', { ...entry('aaaaaaaa'), encoded: { br: { body: Buffer.from('aaa') }, gzip: { body: Buffer.from('aaaa') } } });
+    expect(backend.size).toBe(15);
+
+    await backend.set('b', entry('bbbbbbbb'));
+
+    expect(await backend.get('a')).toBeUndefined();
+    expect(backend.size).toBe(8);
+  });
 });

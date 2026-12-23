@@ -37,6 +37,14 @@ The server is configured with environment variables, read once at start.
 | `PAGE_CACHE_LIFETIME` | `86400` | Seconds a page is kept at most |
 | `PAGE_CACHE_MAX_SIZE` | `256` | Megabytes the cache holds at most |
 
+## Compression
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `COMPRESSION` | `on` | `on` or `off`; `off` when a reverse proxy compresses, see [Compression](/operators/compression) |
+| `COMPRESSION_THRESHOLD` | `1024` | Smallest response in bytes that is compressed |
+| `COMPRESSION_LEVEL` | `6` | gzip level from 1 to 9 for responses compressed as they are sent |
+
 ## Endpoints of other systems
 
 | Variable | Default | Purpose |
@@ -67,4 +75,4 @@ See [Images and other files](/operators/files).
 
 ## Invalid values
 
-The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `ENDPOINT` and `FILE` settings has a value it cannot use. Numbers in these settings are positive whole numbers.
+The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `COMPRESSION`, `ENDPOINT` and `FILE` settings has a value it cannot use. Numbers in these settings are positive whole numbers, except `COMPRESSION_THRESHOLD`, which may be 0, and `COMPRESSION_LEVEL`, which is 1 to 9.
