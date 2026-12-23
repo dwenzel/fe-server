@@ -69,7 +69,6 @@ For the browser comparison, the cookie consent and the web analytics of the TYPO
 | Detail pages for records of other systems (such as single job offers) | Open |
 | Videos from YouTube or Vimeo | Open |
 | Cookie consent and web analytics | To be added to the templates |
-| Image variants made by the server | Images are prepared by the CMS, as before |
 
 ## Limitations and risks
 
@@ -80,9 +79,13 @@ For the browser comparison, the cookie consent and the web analytics of the TYPO
 - **Interactive features need their own services.** Search, forms and similar features no longer come from the CMS; each needs a solution.
 - **Two systems to run.** The CMS stays for editing.
 
-## Next steps
+## Possible additions
 
-1. Decide whether the concept is pursued for an existing project.
-2. Close the gaps that visitors would notice: search, forms, language switch.
-3. Reduce the project-specific mapping with more general rules in the publisher.
-4. Measure again on hardware close to production, with several server processes.
+- **Full text search.** A search service, such as Solr or Elasticsearch, fed with the published content and queried through an [endpoint](/operators/endpoints).
+- **Page cache per page.** Clearing only the pages a publish affects, instead of the whole cache, so the site stays fast while editors publish.
+- **Horizontal scaling.** Several server processes or machines behind a load balancer, for more load and for redundancy, with publishing reaching all of them.
+- **A shared cache.** A cache service such as Redis, shared by all processes, so a page is rendered once for all of them.
+- **An external database.** Today each server keeps its content in a SQLite file. A database service such as PostgreSQL would let several servers share one copy of the content, and fit setups where databases are run and backed up centrally. For a single server, the file remains the simpler choice.
+- **Image variants made by the server.** The frontend names the sizes it needs, and the server produces them from the original file.
+- **Forms.** Receiving form data and passing it on, for example by email or to another service. How exactly is still to be discussed.
+- **A release as a Docker image**, for simple deployment.
