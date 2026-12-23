@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0 – 2026-12-23
+
+Adds the container image and a clean stop on SIGTERM, and reduces the runtime dependencies. Two changes need action when upgrading: `API_KEY` is now required, and log files are written only with `LOG_DIRECTORY`.
+
 ### Breaking changes
 
 - The server no longer falls back to a built-in API key. Outside the test environment (`NODE_ENV=test`) it does not start without `API_KEY` and names the missing setting. Installations that relied on the fallback must set a key.
@@ -15,6 +19,7 @@
 
 ### Development
 
+- CI actions updated to versions that run on Node 24.
 - Fewer runtime dependencies: axios, swagger-ui-express and body-parser removed (none was used, or Express's own JSON parsing does the same), uuid moved to the development dependencies, node-fetch replaced by Node's built-in fetch in the import tool. Production installs and the container image hold 156 packages instead of 180.
 
 ## 0.2.0 – 2026-12-23
