@@ -21,8 +21,9 @@
  * - `files` lists the managed files referred to at the fields the section names for file text, of
  *   the content itself and of the items in its tree. A file has a document of its own as long as
  *   indexed content lists it: kind file, the digest as id, the media type as type, its address, its
- *   name as title, the keys of the content listing it under `refs`, and the locale and section those
- *   share (null if they differ). Its text is left to an engine that extracts it.
+ *   name as title, the keys of the content listing it under `refs` (with address and title under
+ *   `referrers`), and the locale and section those share (null if they differ). Its text is left to
+ *   an engine that extracts it.
  */
 import { plainText } from './plain-text.js';
 import { digestsIn } from '../files/file-references.js';
@@ -305,7 +306,8 @@ export class DocumentBuilder {
       filters: {},
       fields: {},
       files: [],
-      refs: listing.map(entry => entry.document.key)
+      refs: listing.map(entry => entry.document.key),
+      referrers: listing.map(({ document }) => ({ key: document.key, address: document.address, title: document.title }))
     };
   }
 

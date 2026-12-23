@@ -14,13 +14,13 @@
 
 ## 3. Change notifications and queue
 
-- [ ] 3.1 `notifyingChanges` passes the write method and its arguments to listeners; the page cache listener keeps clearing as before; existing tests pass and a unit test checks the arguments
-- [ ] 3.2 Queue table `search_queue` in the SQLite repository and an in-memory queue for the memory repository: replace by key, due entries, attempts with exponential backoff, deletion on success; unit tests for replacement, backoff and restart (entries survive reopening the database)
-- [ ] 3.3 Indexer listener: page writes queue the page (and its descendants when the parent changed), removals queue deletes, independent items and file keys as designed, `clear` queues `all`; unit tests per write method
+- [x] 3.1 `notifyingChanges` passes the write method and its arguments to listeners; the page cache listener keeps clearing as before; existing tests pass and a unit test checks the arguments
+- [x] 3.2 Queue table `search_queue` in the SQLite repository and an in-memory queue for the memory repository: replace by key, due entries, attempts with exponential backoff, deletion on success; unit tests for replacement, backoff and restart (entries survive reopening the database)
+- [x] 3.3 Indexer listener: page writes queue the page (and its descendants when the parent changed), removals queue deletes, independent items and file keys as designed, `clear` queues `all`; unit tests per write method
 
 ## 4. Engines
 
-- [ ] 4.1 Adapter interface and the built-in FTS5 engine: upsert, remove, removeAllExcept, query with prefix on the last term, locale and filters, snippets, counts per filter value, features; unit tests against an in-memory database, including German umlauts and query syntax in input treated as text
+- [x] 4.1 Adapter interface and the built-in FTS5 engine: upsert, remove, removeAllExcept, query with prefix on the last term, locale and filters, snippets, counts per filter value, features; unit tests against an in-memory database, including German umlauts and query syntax in input treated as text
 - [ ] 4.2 Solr adapter: JSON update, delete, select with edismax and escaped text, `fq` term filters, highlighting, facets, extract for files, basic auth, timeout; unit tests against a stubbed HTTP server, including escaping and errors without details
 - [ ] 4.3 Solr configset in `docker/solr/` with the schema (id, kind, type, locale, address, section, title, text per language with German and English analysis, summary, date, image, dynamic filter fields, refs) and a schema version; optional Solr service in `docker-compose.yml`; verified by indexing and querying a sample document in a local Solr container
 

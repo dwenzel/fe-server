@@ -297,7 +297,11 @@ describe('Documents of files', () => {
       filters: {},
       fields: {},
       files: [],
-      refs: ['page:one', 'page:two']
+      refs: ['page:one', 'page:two'],
+      referrers: [
+        { key: 'page:one', address: '/one', title: 'One' },
+        { key: 'page:two', address: '/two', title: 'Two' }
+      ]
     });
   });
 

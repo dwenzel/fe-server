@@ -31,7 +31,7 @@
 
 ### 2. A durable queue of document keys, not of documents
 The queue table `search_queue` in the content database holds one row per document key (`page:<id>`, `item:<id>`, `file:<digest>`, or `all` for a rebuild) with the operation (`upsert`/`delete`), attempts and next attempt time. A new entry for the same key replaces the old one, so only the latest state is sent. The worker builds the document from the current content when it sends it, so a document never carries outdated data.
-A write to a page queues that page; writes to an independent item queue the item and, when its type is indexed, nothing else (pages selecting it are not affected, as selections are not indexed text). A page move queues the page and its descendants, whose addresses changed. `clear` queues `all`.
+A write to a page queues that page; writes to an independent item queue the item and, when its type is indexed, nothing else (pages selecting it are not affected, as selections are not indexed text). A page move queues the page and its descendants, whose addresses changed; so does a change of what descendants take from a page (slug, root flag, locale, section start). `clear` queues `all`. Keys of file documents are queued by the worker when it sends a content document: the files that document lists now and listed when it was last sent (kept in `search_listed`).
 With the memory repository the queue is kept in memory, as the content is.
 *Alternative:* sending synchronously after the write. Rejected by the requirement that publishing never waits for the engine.
 
