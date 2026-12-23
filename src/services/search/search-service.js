@@ -18,6 +18,9 @@ import { SearchUnavailable } from './engines/search-engine.js';
 
 const FINGERPRINT = 'fingerprint';
 
+/** A message of the engine with the addresses it names left out. */
+const withoutAddresses = message => String(message).replace(/https?:\/\/\S+/g, '(address)');
+
 /** The engine adapter of the settings, or null when search is off. */
 export function engineOf(settings, db) {
   if (settings.engine === 'solr') {
@@ -136,7 +139,10 @@ export class SearchService {
       lastRun: this.worker && this.worker.lastRun ? this.worker.lastRun.toISOString() : null
     };
     if (status.health && !status.health.ok) {
-      status.health = { ok: false, problem: status.health.problem.replace(/https?:\/\/\S+/g, '(address)') };
+      status.health = { ok: false, problem: withoutAddresses(status.health.problem) };
+    }
+    if (status.lastError) {
+      status.lastError = { ...status.lastError, message: withoutAddresses(status.lastError.message) };
     }
     return status;
   }

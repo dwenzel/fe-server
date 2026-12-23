@@ -118,6 +118,58 @@ jobs:
           require_tests: true
           include_passed: true
 
+  search-solr-tests:
+    name: Search Tests with Solr
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create report directories
+        run: mkdir -p .build/reports/junit .build/reports/html .build/reports/coverage
+
+      # Solr with the configset of the repository, and the Tika server it extracts file text with
+      - name: Start Solr and Tika
+        run: |
+          docker network create search
+          docker run -d --name tika --network search apache/tika:3.2.3.0-full
+          docker run -d --name solr --network search -p 8983:8983 \
+            -e SOLR_MODULES=extraction -e SOLR_OPTS=-Dfortlet.tika.url=http://tika:9998 \
+            -v "$PWD/docker/solr/fortlet:/opt/solr/server/solr/configsets/fortlet:ro" \
+            solr:9.11 solr-precreate fortlet /opt/solr/server/solr/configsets/fortlet
+          for i in $(seq 60); do curl -sf http://localhost:8983/solr/fortlet/schema/name && exit 0; sleep 2; done
+          docker logs solr
+          exit 1
+
+      # The server reaches Solr through the proxy the test runs on port 18984
+      - name: Start API server
+        run: |
+          npm start &
+          sleep 5
+        env:
+          NODE_ENV: test
+          TEMPLATE_SET: examples/example-set
+          SEARCH_ENGINE: solr
+          SEARCH_SOLR_URL: http://localhost:18984/solr/fortlet
+          PORT: 8080
+          API_KEY: test-api-key
+
+      - name: Run search tests with Solr
+        run: npm run test:functional -- --runInBand tests/functional/search-solr.test.js
+        env:
+          API_URL: http://localhost:8080
+          API_KEY: test-api-key
+          SEARCH_SOLR_TEST_TARGET: http://localhost:8983
+
   combined-coverage:
     name: Combined Coverage Report
     needs: [unit-tests, functional-tests]

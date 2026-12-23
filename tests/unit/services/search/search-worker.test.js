@@ -329,6 +329,14 @@ describe('Search service', () => {
     });
   });
 
+  test('the last error is reported without the addresses it names', async () => {
+    service.activate(section, pages);
+    const [entry] = service.queue.due(10);
+    service.queue.failed(entry, new Error('fetch failed: http://user@solr:8983/solr/x/update'));
+
+    expect((await service.status()).lastError).toEqual({ key: 'all', message: 'fetch failed: (address)' });
+  });
+
   test('a rebuild is queued on request while search is active', () => {
     service.activate(section, pages);
     service.queue.due(10).forEach(entry => service.queue.done(entry));
