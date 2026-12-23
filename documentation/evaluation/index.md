@@ -1,69 +1,88 @@
 # Proof of concept
 
-Fortlet was tried with a real website: the public site of an organisation, about 1,700 pages in German, maintained in TYPO3 13 and styled by a frontend build of its own. This page sums up what was built, what it showed and what is still missing. Status: December 2026.
+In a typical TYPO3 project, the CMS manages the content and also builds every page a visitor sees. Fortlet splits these two jobs: the CMS stays the editing tool, and a small separate server delivers the website.
 
-## What was built
+We tried this with a real website: the public site of an organisation, about 1,700 pages in German plus an English version, maintained in TYPO3 13 and styled by a frontend project of its own. This page sums up what the trial showed. Status: December 2026.
 
-- **The server:** Fortlet, as documented here.
-- **A publisher:** [Fortlet Publisher](https://github.com/dwenzel/fortlet-publisher), a TYPO3 extension. Editors publish pages from the page tree or the edit form. A scheduled command publishes at start and end times and sends larger jobs in batches.
-- **A template set for the site:** the templates of the existing frontend build, used unchanged, plus type definitions for 20 content types and a mapping of the TYPO3 content to them.
+## In short
 
-The site's pages were published from a copy of the TYPO3 installation, and 1,661 pages answer on both systems.
+The site could be delivered by Fortlet from data published by TYPO3, using the frontend's existing templates unchanged. It became faster and cheaper to run, and the CMS could be taken off the internet. Above all, we expect less work in projects: the frontend team owns the templates entirely, and the CMS no longer has to be adapted to them.
 
-## What it showed
+## Why change anything
 
-- **Delivery is fast and light.** One Node.js process and one SQLite file served the site more than ten times as fast as TYPO3, using a fraction of the CPU (figures below).
-- **The CMS leaves the delivery path.** Pages are delivered without TYPO3, which can be updated or restarted without the website going down. In the test, two things still went to the CMS: files that had not been uploaded yet, and one application that uses the CMS's own search endpoints.
-- **The frontend stays independent.** The existing templates worked without changes; the frontend team deploys them to the server without touching the CMS.
-- **The contract holds.** Every page and item is checked against its type on receipt. A publish that does not match its type is refused, so a faulty mapping cannot break a page that is online.
-- **Mapping is real work.** Each content type of the CMS needs a type definition and a mapping. For this site that meant 20 types; templates that expected HTML rendered by the CMS needed small wrapper templates.
+- **Two teams, one release.** Templates live inside the CMS project. Every frontend change needs backend work and a joint release.
+- **Integration work.** A large share of project effort goes into fitting the frontend to the CMS's data structures and configuration.
+- **The CMS is exposed.** The CMS, with its editor login, its scripting language and its database, answers every visitor on the internet. Every security update is urgent, and every outage takes the website down.
 
-## Numbers
+## What the concept changes
 
-Measured locally on one machine, with Docker limited to 6 CPUs. TYPO3 ran in production mode with Redis caches, and Fortlet as a single process. The load rose in steps of one minute each. The limit is the highest step at which 95 % of the answers took less than one second.
+### Productivity
 
-| Scenario | Fortlet | TYPO3 |
-|---|---|---|
-| Mix of 1,661 pages, page cache on | over 3,200 requests/s | 200 requests/s |
-| The same, page cache off | 400 requests/s | 25 requests/s |
-| 200 visitors browsing, cache on: 95 % of answers within | 3 ms | 21 ms |
-| The same, cache off | 9 ms | 1.4 s |
-| Images | over 3,200 requests/s | 200 requests/s |
-| JSON data from another system (job listings) | over 3,200 requests/s | 200 requests/s |
-| CPU at the limit | about 1 core | about 5 cores |
+- **Templating belongs to the frontend.** The frontend team builds its templates and deploys them directly to the server, without CMS knowledge and without waiting for a backend release.
+- **Less integration work in the CMS.** The CMS only publishes data. A generic extension, [Fortlet Publisher](https://github.com/dwenzel/fortlet-publisher), does most of this for TYPO3: publishing from the page tree, translations, start and end times, files, and shared records such as contacts.
+- **What remains project-specific** is a mapping from the CMS's content to the data the templates expect. Much of it exists only because the trial's templates had been written for TYPO3's data. More general mapping rules, and templates designed for plain data, would make this part small.
+- **A checked contract.** Both sides agree on the data for each content type, and the server checks every publish against it. Errors show up when publishing, not on the live site.
 
-In the browser, with Lighthouse on a simulated slow mobile connection:
+These gains are what we expect from the trial. They were not measured.
+
+### Operations
+
+- **Small and simple.** The website runs as one Node.js process with one database file. No scripting language runtime for the CMS, no database server, no cache cluster.
+- **Much less hardware.** At its limit, Fortlet delivered 16 times as many pages per second as TYPO3, on a fifth of the CPU (numbers below).
+- **The CMS can fail without the site.** The CMS can be updated, restarted or be down; the last published state stays online.
+- **Independent releases.** Frontend, CMS and server are released separately.
+- **Easy backup and recovery.** The published website is one file plus the uploaded files, and it can always be published again from the CMS.
+
+### Security
+
+- **The CMS can be enclosed.** The CMS only needs to send data to the server. It can sit in an internal network or behind a VPN, with no route from the internet.
+- **A small public surface.** The public server has no editor login and no database server. It accepts content only with a key, and can be set to accept it only from the CMS's address.
+- **Mistakes cannot break the site.** Content that does not match its type is refused before it goes online.
+
+## What the test showed
+
+Fortlet and a copy of the TYPO3 installation were compared on the same developer machine. The ratios are meaningful; the absolute figures are not production figures.
 
 | | Fortlet | TYPO3 |
 |---|---|---|
-| Lighthouse performance | 98–100 | 96–98 |
-| Main content visible (LCP) | 1.2–2.3 s | 2.3–2.6 s |
+| Pages per second at the limit, with cache | over 3,200 | 200 |
+| The same, without cache | 400 | 25 |
+| Answer time for 200 visitors browsing, with cache (95 % of answers within) | 3 ms | 21 ms |
+| The same, without cache | 9 ms | 1.4 s |
+| CPU needed at the limit | about 1 core | about 5 cores |
+| Google Lighthouse score, mobile | 98–100 | 96–98 |
+| Main content visible on a slow mobile connection | 1.2–2.3 s | 2.3–2.6 s |
 
-Fortlet compresses its responses since this test showed the need (see [Compression](/operators/compression)). Before that, its Lighthouse scores were 77–93. For the browser comparison, the consent manager and the web analytics of the TYPO3 pages were blocked, as the Fortlet pages do not load them yet.
+For the browser comparison, the cookie consent and the web analytics of the TYPO3 pages were blocked, because the Fortlet pages did not load them yet.
 
-These are figures from a developer machine. The ratios between the two systems are meaningful, the absolute numbers are not.
+## Where it stands
 
-## Limitations
+**Worked in the trial:** the German site and most of the English site, with navigation, teaser and news lists, contacts, downloads, a media library, a job feed from another system and an embedded search application.
 
-- **One process.** The server uses one CPU core, and its page cache belongs to that process. Running several processes needs a shared cache and publishing to all of them; this is not designed yet.
-- **The whole page cache is cleared on every publish.** After each batch, every page is rendered again once, and answers are slower for about a minute.
-- **Publishing is a step of its own.** Saving in the CMS does not change the website until the page is published.
-- **Two systems to run.** The CMS stays for editing; the server is an additional service.
-
-## Missing features
+**Not covered yet:**
 
 | Feature | State |
 |---|---|
 | Full text search | Not part of the server; needs a search service behind an [endpoint](/operators/endpoints) |
 | Forms | Open |
+| Language switch | Pages in several languages work; the link between translations of a page is missing |
 | Detail pages for records of other systems (such as single job offers) | Open |
-| Translations of the test site | Supported by the server, not yet published |
 | Videos from YouTube or Vimeo | Open |
-| Image variants made by the server | Images are cut by the CMS, as before |
-| Content security policy | Open |
-| Several processes, shared cache | Open |
-| Release as a Docker image | A Dockerfile exists, a release process does not |
+| Cookie consent and web analytics | To be added to the templates |
+| Image variants made by the server | Images are prepared by the CMS, as before |
 
-## Features the test used
+## Limitations and risks
 
-Pages and items with slots, type definitions, template sets built from an existing frontend, menus, selections (lists by type, filter, date and editor's choice), shared data such as contacts, batches, files with byte ranges, data from other systems through endpoints, the page cache and compression.
+- **Not measured on production hardware.** A measurement close to production is needed before decisions on sizing.
+- **One server process.** Running several processes or servers for redundancy needs a shared cache and publishing to all of them. This is not designed yet.
+- **Every publish clears the whole page cache.** Pages are rebuilt once afterwards, so the site is briefly slower.
+- **Publishing is a separate step for editors.** Saving in the CMS does not change the website until the page is published.
+- **Interactive features need their own services.** Search, forms and similar features no longer come from the CMS; each needs a solution.
+- **Two systems to run.** The CMS stays for editing.
+
+## Next steps
+
+1. Decide whether the concept is pursued for an existing project.
+2. Close the gaps that visitors would notice: search, forms, language switch.
+3. Reduce the project-specific mapping with more general rules in the publisher.
+4. Measure again on hardware close to production, with several server processes.
