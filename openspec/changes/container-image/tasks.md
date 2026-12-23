@@ -16,7 +16,7 @@
 ## 3. Publishing
 
 - [x] 3.1 Workflow `container-image.yml` on release tags: QEMU, Buildx, GHCR login with `GITHUB_TOKEN`, metadata for `<version>`, `<major>.<minor>`, `latest`, build and push for linux/amd64 and linux/arm64 after a health check of the amd64 image; `actionlint` passes
-- [ ] 3.2 Operator documentation: pulling and running the image, mounting the set or deriving an image (`FROM ghcr.io/dwenzel/fortlet-server:<version>` with `COPY set /srv/set`), `/data` and permissions, settings, health, stopping, logs, upgrades; README Docker section and the package scripts `docker:build`/`docker:run` updated; documentation build passes in CI
+- [x] 3.2 Operator documentation: pulling and running the image, mounting the set or deriving an image (`FROM ghcr.io/dwenzel/fortlet-server:<version>` with `COPY set /srv/set`), `/data` and permissions, settings, health, stopping, logs, upgrades; README Docker section and the package scripts `docker:build`/`docker:run` updated; documentation build passes in CI
 - [ ] 3.3 Changelog entry with the two breaking changes (API key required, log files opt-in)
 
 ## 4. Checks
