@@ -117,7 +117,7 @@ GET /api/v1/search?q=heat+pump&locale=de-DE&type=article&category=energy&page=2&
 }
 ```
 
-A hit's `kind` is `page`, `item` or `file`. Independent items have no address. The snippet is HTML with the found words in `<mark>`. `fields` holds the values the search section returns for the type, and file hits carry `referrers`, the pages and items that list the file. A count per value leaves out the filter on that same field, so the counts show what choosing another value would give.
+A hit's `kind` is `page`, `item` or `file`. Independent items have no address. The snippet is HTML with the found words in `<mark>`. `fields` holds the values the search section returns for the type, keyed by their paths (such as `teaser.date`), and file hits carry `referrers`, the pages and items that list the file. A count per value leaves out the filter on that same field, so the counts show what choosing another value would give.
 
 Words are searched as words; operators and syntax of the engine have no effect. The answers carry `Cache-Control: no-store`.
 

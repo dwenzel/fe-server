@@ -75,6 +75,12 @@ A hit has `kind` (`page`, `item` or `file`), `id`, `type`, `address` (null for i
 
 The snippet is HTML: the text escaped, the found words in `<mark>`. Write it with three braces, `{{{snippet}}}`. Everything else is text.
 
+`fields` is keyed by the paths named in `returned`, dots included, so a nested path is read with `lookup`:
+
+```handlebars
+{{#if (lookup fields "teaser.docType")}}<span>{{lookup fields "teaser.docType"}}</span>{{/if}}
+```
+
 The query parameters of a results page are `q`, `type`, `section`, the filter names, `page` and `size`, as on the [API](/reference/api#search). Other parameters, such as those of campaign tracking, are ignored. A results page with a query in its address is not cached.
 
 ```handlebars
