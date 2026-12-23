@@ -881,6 +881,135 @@ paths:
                 $ref: '#/components/schemas/ValidationError'
         '404':
           description: The type has no page type definition
+  /api/v1/search:
+    get:
+      summary: Full text search
+      description: >-
+        Searches the published pages, independent items and files the search section of the active
+        template set names, with the configured engine. Words are searched as words; the syntax of
+        the engine has no effect. Answers are not cached.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          description: The search text; at most SEARCH_MAX_QUERY_LENGTH (200) characters
+        - name: locale
+          in: query
+          schema:
+            type: string
+            example: de-DE
+          description: Search in this locale and in content without a locale; default all locales
+        - name: type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          description: Only hits of these types; repeat the parameter for several
+        - name: section
+          in: query
+          schema:
+            type: string
+          description: Only hits below the section start page with this id
+        - name: <filter>
+          in: query
+          schema:
+            type: string
+          description: A filter the search section names, such as category=energy
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+          description: Hits per page, at most SEARCH_MAX_PAGE_SIZE (50)
+      responses:
+        '200':
+          description: The hits
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '400':
+          description: An unknown parameter, a value that is too long or a page size above the limit; the message names it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchError'
+        '503':
+          description: Search is off or the engine did not answer in time; the reason is only logged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchError'
+  /api/v1/backend/search/status:
+    get:
+      summary: State of the full text search
+      description: >-
+        The engine, its features, whether it answers, the index updates waiting in the queue and the
+        most recent failure among them. Addresses and credentials are left out.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchStatus'
+        '401':
+          description: Unauthorized
+  /api/v1/backend/search/rebuild:
+    post:
+      summary: Rebuild the search index
+      description: >-
+        Queues a rebuild: every document is built and sent anew, then all others are removed from
+        the engine. Queries are answered from the documents already there until it is done.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Target'
+      responses:
+        '202':
+          description: The rebuild is queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued]
+                properties:
+                  queued:
+                    type: string
+                    example: all
+        '401':
+          description: Unauthorized
+        '409':
+          description: >-
+            Search is off (no engine configured, or no search section in the active set), or the
+            request states another target than this server's (X-Target)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
   /api/v1/types:
     get:
       summary: List type definitions (public)
@@ -1516,6 +1645,152 @@ components:
               anyOf:
                 - $ref: '#/components/schemas/DeliveredItem'
                 - $ref: '#/components/schemas/PageSummary'
+    SearchResult:
+      type: object
+      required: [query, total, page, size, hits, counts]
+      properties:
+        query:
+          type: object
+          properties:
+            q:
+              type: string
+            locale:
+              type: string
+              nullable: true
+            type:
+              type: array
+              items:
+                type: string
+            section:
+              type: string
+              nullable: true
+            filters:
+              type: object
+              additionalProperties:
+                type: string
+        total:
+          type: integer
+          description: Number of all hits
+        page:
+          type: integer
+        size:
+          type: integer
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHit'
+        counts:
+          type: object
+          description: >-
+            Hits per value, by field (type and the named filters). The count of a value leaves out
+            the filter on its own field.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+          example:
+            type: { article: 20, news: 3 }
+    SearchHit:
+      type: object
+      required: [kind, id, type, address, title, snippet, fields]
+      properties:
+        kind:
+          type: string
+          enum: [page, item, file]
+        id:
+          type: string
+          description: Id of the page or item, digest of a file
+        type:
+          type: string
+          description: Type of the page or item, media type of a file
+        address:
+          type: string
+          nullable: true
+          description: Address of a page or file; null for independent items
+        title:
+          type: string
+        snippet:
+          type: string
+          description: HTML; the text escaped, the found words in mark elements
+        summary:
+          type: string
+        date:
+          type: string
+        image:
+          type: string
+        fields:
+          type: object
+          description: The values the search section returns for the type
+          additionalProperties: true
+        referrers:
+          type: array
+          description: Files only; the pages and items that list the file
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              address:
+                type: string
+                nullable: true
+              title:
+                type: string
+    SearchError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    SearchStatus:
+      type: object
+      required: [engine, active, pending]
+      properties:
+        engine:
+          type: string
+          enum: ['off', sqlite, solr]
+        active:
+          type: boolean
+          description: An engine is configured and the active set has a search section
+        features:
+          type: object
+          nullable: true
+          properties:
+            stemming:
+              type: boolean
+            extraction:
+              type: boolean
+            facets:
+              type: boolean
+            highlighting:
+              type: boolean
+        health:
+          type: object
+          nullable: true
+          properties:
+            ok:
+              type: boolean
+            problem:
+              type: string
+        pending:
+          type: integer
+          description: Index updates waiting in the queue
+        oldest:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the oldest of them was queued
+        lastError:
+          type: object
+          nullable: true
+          properties:
+            key:
+              type: string
+            message:
+              type: string
+        lastRun:
+          type: string
+          format: date-time
+          nullable: true
     ValidationError:
       type: object
       required:

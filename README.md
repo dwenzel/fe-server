@@ -30,7 +30,7 @@ The garrison consists of one Node.js process and one SQLite file. There is no mo
 
 ## What it does
 
-A server that delivers websites from published data. A content source, such as a CMS, publishes pages and items as JSON. A frontend project deploys a template set with templates and type definitions. The server checks the content against the types and delivers it as HTML or JSON. Source and frontend do not need to know each other's internals.
+A server that delivers websites from published data. A content source, such as a CMS, publishes pages and items as JSON. A frontend project deploys a template set with templates and type definitions. The server checks the content against the types and delivers it as HTML or JSON, and can make it searchable with a built-in index or Apache Solr. Source and frontend do not need to know each other's internals.
 
 ```
 content source (CMS)  --- publish: data --->  +-----------------+
@@ -65,8 +65,8 @@ Without Docker, the server needs Node.js 22.13 or later: `npm ci`, then `npm sta
 The documentation is published at <https://dwenzel.github.io/fe-server/>. Its sources are in [`documentation/`](documentation/).
 
 - [Getting started](documentation/getting-started.md), [concept](documentation/concept.md) and [content model](documentation/content-model.md)
-- For operators: [installation](documentation/operators/index.md), [settings](documentation/operators/settings.md), [running the server](documentation/operators/running.md)
-- For template set authors: [structure of a set](documentation/templates/index.md)
+- For operators: [installation](documentation/operators/index.md), [settings](documentation/operators/settings.md), [running the server](documentation/operators/running.md), [full text search](documentation/operators/search.md)
+- For template set authors: [structure of a set](documentation/templates/index.md), [search](documentation/templates/search.md)
 - For publisher authors: [publishing content](documentation/publishers/index.md)
 - For contributors: [development](documentation/contributors/index.md), [architecture](documentation/contributors/architecture.md), [contributing](CONTRIBUTING.md)
 - [API overview](documentation/reference/api.md) and [OpenAPI document](spec/feServerAPI.yaml)

@@ -39,8 +39,8 @@
 
 - [x] 7.1 Functional test against Solr in CI (service container), behind a flag so local runs without Solr skip it: publish, search, unpublish, search again, engine down during a batch and recovery
 - [x] 7.2 Example set: a search section, a results type and template, and a search form in `examples/example-set`; check-set style validation passes
-- [ ] 7.3 Documentation: operators (settings, Solr configset, status, rebuild), templates (search section, results template data), publishers (nothing changes) and the API reference for `/api/v1/search`; documentation build passes in CI
-- [ ] 7.4 All unit and functional tests, ESLint and `openspec validate --all --strict` pass
+- [x] 7.3 Documentation: operators (settings, Solr configset, status, rebuild), templates (search section, results template data), publishers (nothing changes) and the API reference for `/api/v1/search`; documentation build passes in CI
+- [x] 7.4 All unit and functional tests, ESLint and `openspec validate --all --strict` pass
 
 ## Workflow follow-up
 

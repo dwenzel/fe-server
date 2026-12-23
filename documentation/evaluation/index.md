@@ -63,7 +63,7 @@ For the browser comparison, both systems loaded the same fonts, styles and scrip
 
 | Feature | State |
 |---|---|
-| Full text search | Not part of the server; needs a search service behind an [endpoint](/operators/endpoints) |
+| Full text search | Added after the trial: [built in or with Solr](/operators/search); not yet tried with the trial site |
 | Forms | Open |
 | Language switch | Pages in several languages work; the link between translations of a page is missing |
 | Detail pages for records of other systems (such as single job offers) | Open |
@@ -76,12 +76,11 @@ For the browser comparison, both systems loaded the same fonts, styles and scrip
 - **One server process.** Running several processes or servers for redundancy needs a shared cache and publishing to all of them. This is not designed yet.
 - **Every publish clears the whole page cache.** Pages are rebuilt once afterwards, so the site is briefly slower.
 - **Publishing is a separate step for editors.** Saving in the CMS does not change the website until the page is published.
-- **Interactive features need their own services.** Search, forms and similar features no longer come from the CMS; each needs a solution.
+- **Interactive features need their own services.** Forms and similar features no longer come from the CMS; each needs a solution. Full text search has since been added to the server, with Solr as engine for larger sites.
 - **Two systems to run.** The CMS stays for editing.
 
 ## Possible additions
 
-- **Full text search.** A search service, such as Solr or Elasticsearch, fed with the published content and queried through an [endpoint](/operators/endpoints).
 - **Page cache per page.** Clearing only the pages a publish affects, instead of the whole cache, so the site stays fast while editors publish.
 - **Horizontal scaling.** Several server processes or machines behind a load balancer, for more load and for redundancy, with publishing reaching all of them.
 - **A shared cache.** A cache service such as Redis, shared by all processes, so a page is rendered once for all of them.

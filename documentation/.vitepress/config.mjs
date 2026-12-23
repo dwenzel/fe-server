@@ -44,6 +44,7 @@ export default defineConfig({
         ['Compression', '/operators/compression'],
         ['Endpoints of other systems', '/operators/endpoints'],
         ['Images and other files', '/operators/files'],
+        ['Full text search', '/operators/search'],
         ['Running the server', '/operators/running']
       ]),
       section('Template set authors', [
@@ -54,7 +55,8 @@ export default defineConfig({
         ['Menus', '/templates/menus'],
         ['Selections', '/templates/selections'],
         ['Shared data', '/templates/shared-data'],
-        ['Email protection', '/templates/email-protection']
+        ['Email protection', '/templates/email-protection'],
+        ['Search', '/templates/search']
       ]),
       section('Publisher authors', [
         ['Publishing content', '/publishers/'],

@@ -67,6 +67,20 @@ See [Images and other files](/operators/files).
 | `FILE_RETENTION` | `7` | Days a file is kept that no document refers to |
 | `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, see [Redirecting file paths](/operators/files#redirecting-file-paths) |
 
+## Search
+
+See [Full text search](/operators/search).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SEARCH_ENGINE` | `off` | `off`, `sqlite` (built in) or `solr` |
+| `SEARCH_SOLR_URL` | none | Address of the Solr core, such as `http://solr:8983/solr/fortlet`; required for `solr` |
+| `SEARCH_SOLR_USER`, `SEARCH_SOLR_PASSWORD` | none | Basic authentication at Solr; both or neither |
+| `SEARCH_TIMEOUT` | `2000` | Milliseconds a request to the engine may take |
+| `SEARCH_MAX_QUERY_LENGTH` | `200` | Characters a search text or filter value may have |
+| `SEARCH_MAX_PAGE_SIZE` | `50` | Hits a query may ask for per page |
+| `SEARCH_BATCH_SIZE` | `50` | Documents sent to the engine at once |
+
 ## Tests
 
 | Variable | Default | Purpose |
@@ -75,4 +89,4 @@ See [Images and other files](/operators/files).
 
 ## Invalid values
 
-The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `COMPRESSION`, `ENDPOINT` and `FILE` settings has a value it cannot use. Numbers in these settings are positive whole numbers, except `COMPRESSION_THRESHOLD`, which may be 0, and `COMPRESSION_LEVEL`, which is 1 to 9.
+The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `COMPRESSION`, `ENDPOINT`, `FILE` and `SEARCH` settings has a value it cannot use. Numbers in these settings are positive whole numbers, except `COMPRESSION_THRESHOLD`, which may be 0, and `COMPRESSION_LEVEL`, which is 1 to 9.

@@ -5,7 +5,7 @@ The server keeps the pages it renders in memory and answers later requests for t
 ## What is kept
 
 - **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200, as HTML and JSON separately.
-- **Not kept:** requests with a query string, other methods, error pages, the API and static files.
+- **Not kept:** requests with a query string, such as searches on [results pages](/templates/search#results-pages), other methods, error pages, the API and static files.
 
 ## When it is cleared
 

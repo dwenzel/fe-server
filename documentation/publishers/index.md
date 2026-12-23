@@ -8,6 +8,7 @@ A publisher is the part of a content source, for example a CMS extension, that w
 - **Complete publications.** A publication carries everything needed to deliver the content. The server never calls the source.
 - **The source chooses the ids.** Every page and item has a UUID. A source without UUIDs derives them deterministically, for example as UUID version 5 from its own record key, so that a republication replaces the earlier version.
 - **Repeatable.** Sending the same publication twice leaves the same state as sending it once.
+- **Search follows by itself.** When the site has a [full text search](/operators/search), the server indexes what is published and removes what is removed. A publisher sends nothing extra, and publishing never waits for the search engine.
 
 ## Access
 
