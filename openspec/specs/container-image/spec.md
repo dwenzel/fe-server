@@ -1,0 +1,77 @@
+# container-image Specification
+
+## Purpose
+
+The container image lets operators run a released Fortlet server without a Node setup of their own. This capability defines what they can rely on: where images are published, where data and the template set go, how the container is configured, checked, stopped and logged.
+
+## Requirements
+
+### Requirement: Published images
+For each release tag `<major>.<minor>.<patch>` of the server, an image SHALL be published to `ghcr.io/dwenzel/fortlet-server` with the tags `<major>.<minor>.<patch>`, `<major>.<minor>` and `latest`, for linux/amd64 and linux/arm64. No image SHALL be published for commits that are not release tags.
+
+#### Scenario: Release 0.2.0
+- **WHEN** the release tag `0.2.0` is pushed
+- **THEN** the images `0.2.0`, `0.2` and `latest` are published for both platforms
+
+#### Scenario: Commit on main
+- **WHEN** a commit is pushed to main without a release tag
+- **THEN** no image is published
+
+### Requirement: Data in a volume
+The image SHALL keep the content database and the managed files under `/data`, declared as a volume, so that content survives a replaced container.
+
+#### Scenario: Upgrade keeps content
+- **GIVEN** a container with `/data` on a volume has received published content
+- **WHEN** it is replaced by a container of a newer image with the same volume
+- **THEN** the new container delivers the content without it being published again
+
+### Requirement: Template set location
+The image SHALL read the template set from `/srv/set` and its frontend bundle from `/srv/bundle` by default. A project SHALL be able to provide them by mounting directories there or by building an image `FROM` the published one with the set copied in. Without a set at that location, the server SHALL start with its default set.
+
+#### Scenario: Mounted set
+- **WHEN** a container is started with a set mounted read-only at `/srv/set`
+- **THEN** the server validates and activates that set
+
+#### Scenario: Derived image
+- **WHEN** a project builds an image from the published one with its set copied to `/srv/set`
+- **THEN** a container of that image activates the project's set without a mount
+
+### Requirement: Configuration by environment
+The image SHALL take all server settings from environment variables, with the same names and rules as the server. It SHALL NOT contain an API key or other secret.
+
+#### Scenario: Missing API key
+- **WHEN** a container is started without `API_KEY`
+- **THEN** the server does not start and names the missing setting
+
+### Requirement: Unprivileged user
+The server in the image SHALL run as an unprivileged user that can write only `/data` and its temporary directory.
+
+#### Scenario: Process user
+- **WHEN** a container of the image is running
+- **THEN** its server process does not run as root
+
+### Requirement: Health check
+The image SHALL declare a health check that asks the server's public health endpoint, so that container runtimes can tell a running server from a failed one.
+
+#### Scenario: Healthy container
+- **WHEN** a container has started and its server answers the health endpoint
+- **THEN** the runtime reports the container as healthy
+
+### Requirement: Stopping
+On SIGTERM or SIGINT the server SHALL stop accepting connections, finish requests in flight, close its storage and exit with status 0 within 10 seconds; connections still open after that time SHALL be closed.
+
+#### Scenario: docker stop
+- **WHEN** a running container is stopped with the default stop timeout
+- **THEN** the server exits by itself before the runtime kills it
+
+#### Scenario: Request in flight
+- **GIVEN** a request is being answered
+- **WHEN** the server receives SIGTERM
+- **THEN** the request is answered before the server exits
+
+### Requirement: Logging
+The server SHALL log to standard output. It SHALL write log files only when a log directory is configured with `LOG_DIRECTORY`.
+
+#### Scenario: Default container
+- **WHEN** a container runs without `LOG_DIRECTORY`
+- **THEN** its log appears in the container's output and no log files are written
