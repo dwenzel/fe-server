@@ -70,6 +70,20 @@ export class FileStore {
     return this.get(digest) !== null;
   }
 
+  /**
+   * The pages and items that refer to a file, from the index of references; shared documents are
+   * left out.
+   * @returns {Array<{ kind: 'page'|'item', id: string }>}
+   */
+  referrers(digest) {
+    if (!DIGEST.test(digest)) {
+      return [];
+    }
+    return this.db.prepare("SELECT DISTINCT kind, doc_key FROM file_refs WHERE digest = ? AND kind IN ('page', 'item') ORDER BY kind, doc_key")
+      .all(digest)
+      .map(row => ({ kind: row.kind, id: row.doc_key }));
+  }
+
   /** The digests of a list the store does not hold, each once, in the order given. */
   missing(digests) {
     const wanted = [...new Set(digests)];

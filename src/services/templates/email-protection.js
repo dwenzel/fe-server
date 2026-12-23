@@ -11,6 +11,8 @@
  * else is passed on as it is.
  */
 
+import { decodeEntities, endOfTag } from './html-scan.js';
+
 /** Character ranges the shift moves within, as code points, both ends included. */
 const RANGES = [[0x2b, 0x3a], [0x40, 0x5a], [0x61, 0x7a]];
 
@@ -36,18 +38,6 @@ export function encryptMailto(text, shift) {
   return result;
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
-
-function decodeEntities(value) {
-  return value.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name) => {
-    if (name[0] === '#') {
-      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
-    }
-    return Object.hasOwn(ENTITIES, name.toLowerCase()) ? ENTITIES[name.toLowerCase()] : whole;
-  });
-}
-
 function escapeAttribute(value) {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -66,30 +56,6 @@ function attributesOf(source) {
     attributes.push({ name: match[1].toLowerCase(), value, raw: match[0] });
   }
   return attributes;
-}
-
-/**
- * Where the start tag that begins at `start` ends (the index after `>`), honouring quotes.
- */
-function endOfTag(html, start) {
-  let quote = null;
-  for (let index = start; index < html.length; index++) {
-    const character = html[index];
-    if (quote) {
-      if (character === quote) {
-        quote = null;
-      }
-    } else if (character === '"' || character === "'") {
-      // A quote only opens a value directly after `=`, possibly with whitespace between
-      const before = html.slice(start, index).trimEnd();
-      if (before.endsWith('=')) {
-        quote = character;
-      }
-    } else if (character === '>') {
-      return index + 1;
-    }
-  }
-  return -1;
 }
 
 /**

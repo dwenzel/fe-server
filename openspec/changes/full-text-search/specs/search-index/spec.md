@@ -35,7 +35,7 @@ The text of a page's document SHALL include the mapped fields of the items in it
 - **THEN** the page's document contains the text `Heat pumps` and no markup
 
 ### Requirement: Documents of independent items
-The system SHALL build one index document for every independent item whose type the search section names, with its id, type, locale and mapped fields. Such an item SHALL be found on its own, not as part of the pages that select it.
+The system SHALL build one index document for every independent item whose type the search section names, with its id, type and mapped fields. As items carry no locale, such a document SHALL match queries in every locale. Such an item SHALL be found on its own, not as part of the pages that select it.
 
 #### Scenario: News entry
 - **GIVEN** the search section names the independent item type `news`

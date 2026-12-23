@@ -17,6 +17,7 @@ import Mustache from 'mustache';
 import pug from 'pug';
 import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
 import { checkMenus } from './menus.js';
+import { checkSearchSection, checkSearchTypes } from '../search/search-section.js';
 
 export const MANIFEST_FILE = 'template-set.json';
 
@@ -69,6 +70,9 @@ export function checkManifest(manifest) {
   }
   if (manifest.emailProtection !== undefined) {
     problems.push(...checkEmailProtection(manifest.emailProtection));
+  }
+  if (manifest.search !== undefined) {
+    problems.push(...checkSearchSection(manifest.search));
   }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
@@ -280,6 +284,10 @@ export function validateTemplateSet(set) {
 
   if (!handles.has(handleOfReference(set.manifest.shell))) {
     problems.push(`the shell template ${set.manifest.shell} is not in the set`);
+  }
+
+  if (types && set.manifest.search !== undefined) {
+    problems.push(...checkSearchTypes(set.manifest.search, types));
   }
 
   if (types) {

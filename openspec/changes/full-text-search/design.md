@@ -39,12 +39,14 @@ With the memory repository the queue is kept in memory, as the content is.
 One background loop per process takes due entries in batches (default 50), builds documents, sends them through the adapter, and deletes the entries on success. On failure it increases the attempt count and sets the next attempt with exponential backoff (5 s doubling to a maximum of 10 min); entries are never dropped. The status route reports pending count, oldest entry and last error. The loop starts after the set is activated and stops with the server.
 
 ### 4. Building documents
-- The search section maps fields by dotted path within the type's data (e.g. `title`, `teaser.text`) to the index fields `title`, `text`, `summary`, `date`, `image` or a named filter field. Several fields may fill `text`; they are joined.
+- The search section maps fields by dotted path within the type's data (e.g. `title`, `teaser.text`) to the index fields `title`, `text`, `summary`, `date`, `image` or a named filter field. Several fields may fill `text`; they are joined. A path that passes a list applies to each entry. The section reads `{ results, filters, pages: { <type>: { fields, returned, files } }, items: { … } }`; a path is checked against the schemas of the type and its bases, and a level whose schemas declare no properties is open.
+- A page document without a mapped title takes the page's `metadata.title`, then its name; without a mapped summary, its `metadata.description`.
 - Rich text is reduced to visible text by stripping tags and decoding entities (the server already parses HTML for email protection; the same parser is reused), with block elements turned into spaces.
 - A page document gathers the mapped fields of all items in its item tree whose types are named, depth first; embedded items are followed, references to independent items are not (they have their own documents).
 - `section` is the id of the nearest ancestor (or the page itself) with `navigation.section`, or empty.
 - `address` comes from the same path resolution delivery uses.
 - File fields named for text produce `file:<digest>` documents that list the ids of content referring to them; the worker sends the file itself only when the adapter supports extraction.
+- Content documents list the files found at their fields named for file text (their own and those of the items in a page's tree). A file document is built from the digest: the file store names the pages and items referring to it (`file_refs`), embedded items are traced to the page or independent item holding them, and only those whose documents list the file count; its locale and section are those they share, or null. Item documents have no locale, address or section, as items carry none.
 
 ### 5. Adapter interface
 `upsert(documents)`, `remove(keys)`, `removeAllExcept(keys)` (for rebuilds), `extract(file, document)` when supported, `query(request)` returning hits, totals and facet counts, `features()` (stemming, extraction, facets, highlighting) and `health()`.

@@ -2,15 +2,15 @@
 
 ## 1. Settings and the search section
 
-- [ ] 1.1 Search settings (`SEARCH_ENGINE` off/solr/sqlite, Solr URL and credentials, timeout, query and page size limits, batch size) in `src/config/search.js`, rejecting invalid values with the setting's name; unit tests for defaults, valid and invalid values, and that credentials never appear in the settings' description
-- [ ] 1.2 Search section of the manifest: parse and validate types, field paths against the type schemas, index fields, filter fields, returned fields, file text fields and results type; report every problem; unit tests for a valid section, an unknown type, an unknown field and an unknown index field
-- [ ] 1.3 Set activation rejects an invalid search section and reports it, like invalid menus; functional test with a set whose search section names an unknown field
+- [x] 1.1 Search settings (`SEARCH_ENGINE` off/solr/sqlite, Solr URL and credentials, timeout, query and page size limits, batch size) in `src/config/search.js`, rejecting invalid values with the setting's name; unit tests for defaults, valid and invalid values, and that credentials never appear in the settings' description
+- [x] 1.2 Search section of the manifest: parse and validate types, field paths against the type schemas, index fields, filter fields, returned fields, file text fields and results type; report every problem; unit tests for a valid section, an unknown type, an unknown field and an unknown index field
+- [x] 1.3 Set activation rejects an invalid search section and reports it, like invalid menus; functional test with a set whose search section names an unknown field
 
 ## 2. Documents
 
-- [ ] 2.1 Plain text from rich text (tags removed, entities decoded, block elements as spaces), reusing the HTML parser of email protection; unit tests including nested markup and entities
-- [ ] 2.2 Document builder for pages: mapped fields, item tree text depth first with embedded items, no shared data and no referenced independent items, locale, address, section; unit tests with nested containers and a page without a section
-- [ ] 2.3 Document builder for independent items and for files named for text (referring content listed); unit tests
+- [x] 2.1 Plain text from rich text (tags removed, entities decoded, block elements as spaces), reusing the HTML parser of email protection; unit tests including nested markup and entities
+- [x] 2.2 Document builder for pages: mapped fields, item tree text depth first with embedded items, no shared data and no referenced independent items, locale, address, section; unit tests with nested containers and a page without a section
+- [x] 2.3 Document builder for independent items and for files named for text (referring content listed); unit tests
 
 ## 3. Change notifications and queue
 
