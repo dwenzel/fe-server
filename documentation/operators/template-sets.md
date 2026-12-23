@@ -13,7 +13,7 @@ TEMPLATE_SET=/srv/my-site/set API_KEY="$API_KEY" npm start
 The [container image](/operators/container#providing-the-template-set) uses `/srv/set` without further settings:
 
 ```bash
-docker run -p 8080:8080 -v /srv/my-site/set:/srv/set:ro -e API_KEY="$API_KEY" ghcr.io/dwenzel/fortlet-server:0.3
+docker run -p 8080:8080 -v /srv/my-site/set:/srv/set:ro -e API_KEY="$API_KEY" ghcr.io/dwenzel/fortlet-server:0.4
 ```
 
 If the output of the frontend's build should stay as it is, keep the manifest, the types and the shell template in one directory and name the build output in `TEMPLATE_BUNDLE`. The server adds the `templates/` and `static/` directories of the bundle to those of the set.
