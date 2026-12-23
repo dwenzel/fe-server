@@ -14,9 +14,14 @@ if (!global.API_URL) {
   global.API_URL = process.env.API_URL || 'http://localhost:8080';
 }
 
+// The server has no built-in API key; tests use this one unless API_KEY names another
+if (!process.env.API_KEY) {
+  process.env.API_KEY = 'test-api-key';
+}
+
 // noinspection JSUnresolvedReference
 if (!global.API_KEY) {
-  global.API_KEY = process.env.API_KEY || 'test-api-key';
+  global.API_KEY = process.env.API_KEY;
 }
 
 // Add global beforeAll hook - runs once before all tests

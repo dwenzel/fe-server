@@ -9,6 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
+import { apiKeyProblem } from './config/api-key.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -51,6 +52,13 @@ import { SearchService } from './services/search/search-service.js';
 import { createSearchBackendRouter } from './routers/searchBackendRouter.js';
 import { createSearchRouter } from './routers/searchRouter.js';
 import { resultsDataFor } from './services/search/results-page.js';
+
+// The backend API needs a configured key; there is no built-in one
+const keyProblem = apiKeyProblem(process.env);
+if (keyProblem) {
+  logger.error(keyProblem);
+  process.exit(1);
+}
 
 // Setup directory paths
 const __filename = fileURLToPath(import.meta.url);

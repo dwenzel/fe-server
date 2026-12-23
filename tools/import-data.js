@@ -13,7 +13,7 @@
  * Options:
  *   --host     Server host (default: http://localhost)
  *   --port     Server port (default: 8080)
- *   --key      API key (default: test-api-key)
+ *   --key      API key (default: API_KEY from the environment)
  *   --pages    Path to pages fixture file (default: tests/fixtures/pages.json)
  *   --items    Path to items fixture file (default: tests/fixtures/items.json)
  */
@@ -33,7 +33,7 @@ const args = process.argv.slice(2);
 const options = {
   host: 'http://localhost',
   port: 8080,
-  key: 'test-api-key',
+  key: process.env.API_KEY || '',
   pages: path.join(projectRoot, 'tests/fixtures/pages.json'),
   items: path.join(projectRoot, 'tests/fixtures/items.json')
 };

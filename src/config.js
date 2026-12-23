@@ -1,6 +1,7 @@
 /**
  * Application configuration
  */
+import { apiKeyFrom } from './config/api-key.js';
 
 export default {
   // Server configuration
@@ -15,7 +16,8 @@ export default {
   
   // API configuration
   api: {
-    key: process.env.API_KEY || 'test-api-key',
+    // No built-in key: the server does not start without API_KEY outside tests (config/api-key.js)
+    key: apiKeyFrom(process.env),
     version: 'v1',
   },
   
