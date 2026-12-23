@@ -70,6 +70,9 @@ export default defineConfig({
         ['Architecture', '/contributors/architecture'],
         ['Test isolation', '/testing/test-isolation']
       ]),
+      section('Evaluation', [
+        ['Proof of concept', '/evaluation/']
+      ]),
       section('Reference', [
         ['API', '/reference/api']
       ])
