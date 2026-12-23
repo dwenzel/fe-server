@@ -109,6 +109,20 @@ describe.each([
     expect(queue.stats()).toEqual({ pending: 0, oldest: null, lastError: null });
   });
 
+  test('keeps the files a content document listed when it was sent', () => {
+    const a = 'a'.repeat(64);
+    const b = 'b'.repeat(64);
+    expect(queue.listed('page:p')).toEqual([]);
+    queue.setListed('page:p', [b, a, a]);
+    queue.setListed('page:q', [a]);
+    expect(queue.listed('page:p')).toEqual([a, b]);
+
+    queue.setListed('page:p', []);
+    expect(queue.listed('page:p')).toEqual([]);
+    queue.resetListed();
+    expect(queue.listed('page:q')).toEqual([]);
+  });
+
   test('keeps state values such as the fingerprint of the search section', () => {
     expect(queue.getState('section')).toBeNull();
     queue.setState('section', 'abc');

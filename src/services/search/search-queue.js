@@ -8,6 +8,10 @@
  * - A failure raises the attempts and postpones the entry: 5 s, doubling, at most 10 min. Entries
  *   are never dropped.
  *
+ * The queue also keeps the files each content document listed when it was last sent (so that the
+ * documents of files it no longer lists are updated) and small values of the search state, such as
+ * the fingerprint of the search section.
+ *
  * SqliteSearchQueue keeps the entries in the content database, so they survive a restart;
  * MemorySearchQueue keeps them in memory, for the memory repository and tests.
  */
@@ -42,6 +46,11 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS search_state (
     name TEXT PRIMARY KEY,
     value TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS search_listed (
+    key TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    PRIMARY KEY (key, digest)
   ) STRICT;
 `;
 
@@ -112,6 +121,23 @@ export class SqliteSearchQueue {
     this.db.prepare('INSERT INTO search_state (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value')
       .run(name, value);
   }
+
+  /** The digests of the files a content document listed when it was last sent. */
+  listed(key) {
+    return this.db.prepare('SELECT digest FROM search_listed WHERE key = ? ORDER BY digest').all(key).map(row => row.digest);
+  }
+
+  /** Records the files a content document listed as it was sent; none removes the record. */
+  setListed(key, digests) {
+    this.db.prepare('DELETE FROM search_listed WHERE key = ?').run(key);
+    const insert = this.db.prepare('INSERT OR IGNORE INTO search_listed (key, digest) VALUES (?, ?)');
+    digests.forEach(digest => insert.run(key, digest));
+  }
+
+  /** Forgets every record of listed files, before a rebuild records them anew. */
+  resetListed() {
+    this.db.exec('DELETE FROM search_listed');
+  }
 }
 
 export class MemorySearchQueue {
@@ -123,6 +149,7 @@ export class MemorySearchQueue {
     this.clock = clock;
     this.entries = new Map();
     this.state = new Map();
+    this.listedFiles = new Map();
     this.seq = 0;
   }
 
@@ -175,5 +202,21 @@ export class MemorySearchQueue {
 
   setState(name, value) {
     this.state.set(name, value);
+  }
+
+  listed(key) {
+    return [...(this.listedFiles.get(key) || [])].sort();
+  }
+
+  setListed(key, digests) {
+    if (digests.length) {
+      this.listedFiles.set(key, new Set(digests));
+    } else {
+      this.listedFiles.delete(key);
+    }
+  }
+
+  resetListed() {
+    this.listedFiles.clear();
   }
 }
