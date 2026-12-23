@@ -35,7 +35,7 @@ USER node
 EXPOSE 8080
 
 # Asks the public health endpoint; the image has no curl
-HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --start-interval=2s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/api/v1/health').then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
 
 ENTRYPOINT ["fortlet-entrypoint"]
