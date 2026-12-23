@@ -62,6 +62,13 @@ export function matchExpression(text) {
 
 const json = value => JSON.stringify(value === undefined ? null : value);
 
+/**
+ * The documents a match finds. CROSS JOIN keeps the full text match the outermost loop: SQLite
+ * does not reorder a CROSS JOIN, and with another order it runs the match once per row of the
+ * inner table (a filter count over 1,200 filter rows took 6 s instead of a few milliseconds).
+ */
+const MATCHED_DOCS = 'FROM search_fts CROSS JOIN search_docs d ON d.rowid = search_fts.rowid';
+
 export class SqliteSearchEngine extends SearchEngine {
   /**
    * @param {Object} options
@@ -195,7 +202,7 @@ export class SqliteSearchEngine extends SearchEngine {
     }
     const { where, parameters } = this.conditions(request);
     const filter = ['search_fts MATCH ?', ...where].join(' AND ');
-    const from = 'FROM search_fts JOIN search_docs d ON d.rowid = search_fts.rowid';
+    const from = MATCHED_DOCS;
     const { total } = this.db.prepare(`SELECT count(*) AS total ${from} WHERE ${filter}`).get(match, ...parameters);
     const offset = (request.page - 1) * request.size;
     const rows = this.db.prepare(`
@@ -234,7 +241,7 @@ export class SqliteSearchEngine extends SearchEngine {
   /** Hits per value of the type and of each named filter, each counted without its own filter. */
   counts(request, match) {
     const counts = {};
-    const from = 'FROM search_fts JOIN search_docs d ON d.rowid = search_fts.rowid';
+    const from = MATCHED_DOCS;
     {
       const { where, parameters } = this.conditions(request, 'type');
       const rows = this.db.prepare(`SELECT d.type AS value, count(*) AS n ${from} WHERE ${['search_fts MATCH ?', ...where].join(' AND ')} GROUP BY d.type ORDER BY n DESC, value`)
@@ -245,7 +252,7 @@ export class SqliteSearchEngine extends SearchEngine {
       const { where, parameters } = this.conditions(request, name);
       const rows = this.db.prepare(`
         SELECT f.value AS value, count(DISTINCT d.rowid) AS n ${from}
-        JOIN search_filters f ON f.doc_rowid = d.rowid AND f.name = ?
+        CROSS JOIN search_filters f ON f.doc_rowid = d.rowid AND f.name = ?
         WHERE ${['search_fts MATCH ?', ...where].join(' AND ')}
         GROUP BY f.value ORDER BY n DESC, value
       `).all(name, match, ...parameters);

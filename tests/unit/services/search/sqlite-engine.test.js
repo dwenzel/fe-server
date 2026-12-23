@@ -143,6 +143,31 @@ describe('Built-in search engine', () => {
   });
 });
 
+describe('Built-in search engine: query plans', () => {
+  test('every search query runs the full text match first, also with filters and counts', async () => {
+    const db = new DatabaseSync(':memory:');
+    const engine = new SqliteSearchEngine({ db });
+    const documents = Array.from({ length: 200 }, (_, n) => document(`page:p${n}`, { title: `Energie ${n}`, filters: { category: [`c${n % 7}`] } }));
+    await engine.upsert(documents);
+    const prepared = [];
+    const prepare = db.prepare.bind(db);
+    db.prepare = sql => {
+      prepared.push(sql);
+      return prepare(sql);
+    };
+
+    await query(engine, 'energie', { locale: 'de-DE', types: ['article'], filters: { category: 'c1' } });
+
+    const searches = prepared.filter(sql => sql.includes('search_fts MATCH'));
+    expect(searches.length).toBeGreaterThanOrEqual(4);
+    for (const sql of searches) {
+      const parameters = Array.from({ length: (sql.match(/\?/g) || []).length }, () => 'x');
+      const [first] = prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...parameters).map(row => row.detail);
+      expect(first).toMatch(/^SCAN search_fts VIRTUAL TABLE/);
+    }
+  });
+});
+
 describe('Search expressions and snippets', () => {
   test('terms quoted, the last as a prefix', () => {
     expect(matchExpression('heat pumps')).toBe('"heat" "pumps"*');
