@@ -43,11 +43,11 @@ frontend project  --- deploy: templates --->  +-----------------+
 With Docker, using the example template set:
 
 ```bash
-docker build -t frontend-server .
+docker build -t fortlet-server .
 docker run --rm -p 8080:8080 \
   -v "$PWD/examples/example-set:/set:ro" \
   -e TEMPLATE_SET=/set -e API_KEY=secret \
-  frontend-server
+  fortlet-server
 ```
 
 Publish a root page and open `http://localhost:8080/`:
@@ -73,4 +73,4 @@ The documentation is published at <https://dwenzel.github.io/fe-server/>. Its so
 
 ## License
 
-The project is released under the [Unlicense](https://unlicense.org).
+Fortlet is free software, released under the GNU General Public License, version 2 or (at your option) any later version. See [LICENSE](LICENSE).

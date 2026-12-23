@@ -1,5 +1,5 @@
 {
-  "name": "frontend-server-documentation",
+  "name": "fortlet-server-documentation",
   "private": true,
   "type": "module",
   "scripts": {

@@ -7,12 +7,12 @@ This page starts a server with the example template set, publishes two pages and
 ```bash
 git clone https://github.com/dwenzel/fe-server.git
 cd fe-server
-docker build -t frontend-server .
+docker build -t fortlet-server .
 docker run --rm -p 8080:8080 \
   -v "$PWD/examples/example-set:/set:ro" \
   -e TEMPLATE_SET=/set \
   -e API_KEY=secret \
-  frontend-server
+  fortlet-server
 ```
 
 The version endpoint names the active template set:

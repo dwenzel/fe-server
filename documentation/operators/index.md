@@ -7,14 +7,14 @@ The server is a Node.js application that keeps its content in an SQLite database
 The repository contains a `Dockerfile`. The image holds the server and its default template set.
 
 ```bash
-docker build -t frontend-server .
+docker build -t fortlet-server .
 docker run -d --name my-site -p 8080:8080 \
   -v my-site-data:/app/data \
   -v /srv/my-site/set:/set:ro \
   -e TEMPLATE_SET=/set \
   -e API_KEY="$API_KEY" \
   -e TARGET_NAME=production \
-  frontend-server
+  fortlet-server
 ```
 
 - **`/app/data`** holds the content database and the uploaded files. Without a volume, they are lost when the container is removed.
