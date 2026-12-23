@@ -1,7 +1,14 @@
 {
-  "name": "frontend-server",
-  "version": "1.0.0",
-  "description": "Frontend Server API for managing pages & items",
+  "name": "fortlet-server",
+  "version": "0.1.0",
+  "description": "Delivers websites from content published as plain data by a CMS, rendered with templates deployed by the frontend",
+  "homepage": "https://dwenzel.github.io/fe-server/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dwenzel/fe-server.git"
+  },
+  "bugs": "https://github.com/dwenzel/fe-server/issues",
+  "author": "Dirk Wenzel",
   "main": "src/index.js",
   "type": "module",
   "scripts": {
@@ -18,15 +25,19 @@
     "test:unit:coverage": "TEST_TYPE=unit jest --config=jest.config.cjs --coverage",
     "test:functional:coverage": "TEST_TYPE=functional jest --config=jest.config.cjs --coverage",
     "lint": "eslint .",
-    "docker:build": "docker build -t frontend-server .",
-    "docker:run": "docker run -p 8080:8080 frontend-server",
+    "docker:build": "docker build -t fortlet-server .",
+    "docker:run": "docker run -p 8080:8080 fortlet-server",
     "import-data": "node tools/import-data.js"
   },
   "keywords": [
-    "openapi-generator",
-    "openapi"
+    "fortlet",
+    "headless",
+    "cms",
+    "typo3",
+    "handlebars",
+    "website"
   ],
-  "license": "Unlicense",
+  "license": "GPL-2.0-or-later",
   "private": true,
   "dependencies": {
     "ajv": "^8.20.0",

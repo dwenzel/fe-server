@@ -7,7 +7,7 @@ A template set holds the templates, type definitions and static files of a site.
 `TEMPLATE_SET` names the directory of the set. The server itself stays unchanged:
 
 ```bash
-docker run -p 8080:8080 -v /srv/my-site/set:/set:ro -e TEMPLATE_SET=/set frontend-server
+docker run -p 8080:8080 -v /srv/my-site/set:/set:ro -e TEMPLATE_SET=/set fortlet-server
 ```
 
 If the output of the frontend's build should stay as it is, keep the manifest, the types and the shell template in one directory and name the build output in `TEMPLATE_BUNDLE`. The server adds the `templates/` and `static/` directories of the bundle to those of the set.
