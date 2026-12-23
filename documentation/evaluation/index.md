@@ -50,10 +50,10 @@ Fortlet and a copy of the TYPO3 installation were compared on the same developer
 | Answer time for 200 visitors browsing, with cache (95 % of answers within) | 3 ms | 21 ms |
 | The same, without cache | 9 ms | 1.4 s |
 | CPU needed at the limit | about 1 core | about 5 cores |
-| Google Lighthouse score, mobile | 98–100 | 96–98 |
-| Main content visible on a slow mobile connection | 1.2–2.3 s | 2.3–2.6 s |
+| Google Lighthouse score, mobile | 95–100 | 95–99 |
+| Main content visible on a slow mobile connection | 1.5–2.8 s | 2.0–2.7 s |
 
-For the browser comparison, the cookie consent and the web analytics of the TYPO3 pages were blocked, because the Fortlet pages did not load them yet.
+For the browser comparison, both systems loaded the same fonts, styles and scripts, and the cookie consent and the web analytics of the TYPO3 pages were blocked, because the Fortlet pages did not load them yet. On a slow mobile connection, Fortlet showed the main content 0.4–0.5 s sooner on three of the four pages measured; on the fourth, a page with an interactive application, both were level.
 
 ## Where it stands
 
