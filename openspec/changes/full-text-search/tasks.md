@@ -26,19 +26,19 @@
 
 ## 5. Worker and rebuild
 
-- [ ] 5.1 Worker loop: batches of due entries, build and send, retries, stop on shutdown; the status route reports engine, features, pending count, oldest entry and last error; unit tests with a failing and a recovering fake adapter
-- [ ] 5.2 Rebuild: backend route `POST /api/v1/backend/search/rebuild` (API key) queues `all`; the worker expands it and removes stale documents; activation with a changed search section fingerprint queues `all`; functional tests for both
+- [x] 5.1 Worker loop: batches of due entries, build and send, retries, stop on shutdown; the status route reports engine, features, pending count, oldest entry and last error; unit tests with a failing and a recovering fake adapter
+- [x] 5.2 Rebuild: backend route `POST /api/v1/backend/search/rebuild` (API key) queues `all`; the worker expands it and removes stale documents; activation with a changed search section fingerprint queues `all`; functional tests for both
 
 ## 6. Queries and results pages
 
-- [ ] 6.1 Route `GET /api/v1/search`: parameter validation and limits (400 naming the problem), adapter query, answer shape (totals, paging, hits with kind, id, type, address, title, snippet, returned fields, facet counts), 503 without detail when off, failing or timing out, `Cache-Control: no-store`; functional tests with the built-in engine
-- [ ] 6.2 Results pages: pages of the results type with `q` render with `search` data in their locale; without `q` without hits; unavailable flag when the engine fails; functional test with a results template
-- [ ] 6.3 Page cache skips requests with a `q` parameter; functional test that two different searches on the results page give different answers and that the page without `q` is cached
+- [x] 6.1 Route `GET /api/v1/search`: parameter validation and limits (400 naming the problem), adapter query, answer shape (totals, paging, hits with kind, id, type, address, title, snippet, returned fields, facet counts), 503 without detail when off, failing or timing out, `Cache-Control: no-store`; functional tests with the built-in engine
+- [x] 6.2 Results pages: pages of the results type with `q` render with `search` data in their locale; without `q` without hits; unavailable flag when the engine fails; functional test with a results template
+- [x] 6.3 Page cache skips requests with a `q` parameter; functional test that two different searches on the results page give different answers and that the page without `q` is cached
 
 ## 7. Integration, documentation and checks
 
 - [ ] 7.1 Functional test against Solr in CI (service container), behind a flag so local runs without Solr skip it: publish, search, unpublish, search again, engine down during a batch and recovery
-- [ ] 7.2 Example set: a search section, a results type and template, and a search form in `examples/example-set`; check-set style validation passes
+- [x] 7.2 Example set: a search section, a results type and template, and a search form in `examples/example-set`; check-set style validation passes
 - [ ] 7.3 Documentation: operators (settings, Solr configset, status, rebuild), templates (search section, results template data), publishers (nothing changes) and the API reference for `/api/v1/search`; documentation build passes in CI
 - [ ] 7.4 All unit and functional tests, ESLint and `openspec validate --all --strict` pass
 

@@ -142,6 +142,9 @@ describe('Template sets', () => {
       'manifest entry "search": item type text: field headline fills the unknown index field "heading"; known are title, text, summary, date, image'
     ]);
     expect(checkManifest({ ...manifest, search: { items: { text: { fields: { headline: 'title' } } } } })).toEqual([]);
+    expect(checkManifest({ ...manifest, shared: ['search'], search: { items: { text: { fields: { headline: 'title' } } } } })).toEqual([
+      '"search" names shared data or a menu, but holds the search data of results pages'
+    ]);
   });
 
   describe('handles', () => {

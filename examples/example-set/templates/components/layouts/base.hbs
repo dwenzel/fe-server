@@ -1,6 +1,6 @@
 {{!-- Base layout of the example set: pages extend it and fill its blocks --}}
 <div class="site">
-  <header class="site-header">{{#block "header"}}<span class="site-name">Example set</span>{{/block}}</header>
+  <header class="site-header">{{#block "header"}}<span class="site-name">Example set</span>{{/block}}{{#if labels.searchPage}}<form class="site-search" action="{{labels.searchPage}}" method="get" role="search"><input type="search" name="q" aria-label="Search text"><button type="submit">Search</button></form>{{/if}}</header>
   {{> @main-menu}}
   {{> @breadcrumb}}
   {{> @section-menu}}

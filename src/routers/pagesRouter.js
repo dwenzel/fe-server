@@ -21,9 +21,11 @@ import { markPageResponse } from '../middleware/pageCache.js';
  * @param {Object} [sharedData] - SharedData; the published shared documents for the locale of a page
  * @param {Object} [pageTreeCache] - the page tree of the menus, kept between requests; without it,
  *   the pages are read for every request that renders menus
+ * @param {Function} [searchData] - (page, query) => the search data of a results page, or null for
+ *   any other page (see results-page.js)
  * @returns {Router} Configured Express router
  */
-export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null, pageTreeCache = null) {
+export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null, pageTreeCache = null, searchData = null) {
   const pagesRouter = Router();
 
   const deliverPage = async id => {
@@ -288,7 +290,13 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.page(page, { shared: await sharedFor(page) }) : await renderWithEngine(page, req);
+        let shared = documents ? await sharedFor(page) : null;
+        // A results page: its templates receive the search data with the shared data
+        const search = documents && searchData ? await searchData(page, req.query) : null;
+        if (search) {
+          shared = { ...shared, search };
+        }
+        const html = documents ? documents.page(page, { shared }) : await renderWithEngine(page, req);
 
         markPageResponse(res);
         res.status(200).type('html').send(html);

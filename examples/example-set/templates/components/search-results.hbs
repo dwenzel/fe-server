@@ -1,0 +1,37 @@
+{{!-- Page type search-results: the results page named in the search section of the manifest.
+      It receives search: q, filters, hits, total, counts, page, size, pages, previous, next,
+      links, problem and unavailable (see the template documentation). --}}
+{{#extend "@base"}}
+  {{#content "content"}}
+<main class="page search-results">
+  {{#if intro}}<p class="page-description">{{intro}}</p>{{/if}}
+  <form class="search-form" method="get" role="search">
+    <input type="search" name="q" value="{{search.q}}" aria-label="Search text">
+    <button type="submit">Search</button>
+  </form>
+  {{#if search.unavailable}}
+  <p class="search-unavailable">Search is unavailable at the moment. Please try again later.</p>
+  {{else if search.problem}}
+  <p class="search-problem">{{search.problem}}</p>
+  {{else if search.q}}
+  <p class="search-total">{{search.total}} results for <q>{{search.q}}</q></p>
+  <ol class="search-hits">
+    {{#each search.hits}}
+    <li class="search-hit">
+      {{#if address}}<a href="{{address}}">{{title}}</a>{{else}}<span>{{title}}</span>{{/if}}
+      {{#if snippet}}<p class="search-snippet">{{{snippet}}}</p>{{/if}}
+    </li>
+    {{/each}}
+  </ol>
+  {{#if search.pages}}
+  <nav class="search-paging">
+    {{#if search.links.previous}}<a rel="prev" href="{{search.links.previous}}">Previous</a>{{/if}}
+    <span>Page {{search.page}} of {{search.pages}}</span>
+    {{#if search.links.next}}<a rel="next" href="{{search.links.next}}">Next</a>{{/if}}
+  </nav>
+  {{/if}}
+  {{/if}}
+  {{main}}
+</main>
+  {{/content}}
+{{/extend}}

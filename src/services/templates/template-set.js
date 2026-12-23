@@ -73,6 +73,12 @@ export function checkManifest(manifest) {
   }
   if (manifest.search !== undefined) {
     problems.push(...checkSearchSection(manifest.search));
+    // The search data of results pages reaches the templates as shared data named search
+    const names = [...(isTextList(manifest.shared) ? manifest.shared : []),
+      ...(manifest.menus && typeof manifest.menus === 'object' ? Object.keys(manifest.menus) : [])];
+    if (names.includes('search')) {
+      problems.push('"search" names shared data or a menu, but holds the search data of results pages');
+    }
   }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
