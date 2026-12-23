@@ -154,5 +154,6 @@ describe('Search expressions and snippets', () => {
   test('snippets are escaped HTML with marks', () => {
     expect(snippetHtml(`<b>${MARK_START}x${MARK_END}</b> "q" 'a' &`)).toBe('&lt;b&gt;<mark>x</mark>&lt;/b&gt; &quot;q&quot; &#39;a&#39; &amp;');
     expect(snippetHtml(null)).toBe('');
+    expect(snippetHtml(`\n   Jahresbericht über ${MARK_START}Geothermie${MARK_END}\n\n  `)).toBe('Jahresbericht über <mark>Geothermie</mark>');
   });
 });

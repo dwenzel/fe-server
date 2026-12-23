@@ -21,8 +21,8 @@
 ## 4. Engines
 
 - [x] 4.1 Adapter interface and the built-in FTS5 engine: upsert, remove, removeAllExcept, query with prefix on the last term, locale and filters, snippets, counts per filter value, features; unit tests against an in-memory database, including German umlauts and query syntax in input treated as text
-- [ ] 4.2 Solr adapter: JSON update, delete, select with edismax and escaped text, `fq` term filters, highlighting, facets, extract for files, basic auth, timeout; unit tests against a stubbed HTTP server, including escaping and errors without details
-- [ ] 4.3 Solr configset in `docker/solr/` with the schema (id, kind, type, locale, address, section, title, text per language with German and English analysis, summary, date, image, dynamic filter fields, refs) and a schema version; optional Solr service in `docker-compose.yml`; verified by indexing and querying a sample document in a local Solr container
+- [x] 4.2 Solr adapter: JSON update, delete, select with edismax and escaped text, `fq` term filters, highlighting, facets, extract for files, basic auth, timeout; unit tests against a stubbed HTTP server, including escaping and errors without details
+- [x] 4.3 Solr configset in `docker/solr/` with the schema (id, kind, type, locale, address, section, title, text per language with German and English analysis, summary, date, image, dynamic filter fields, refs) and a schema version; optional Solr service in `docker-compose.yml`; verified by indexing and querying a sample document in a local Solr container
 
 ## 5. Worker and rebuild
 

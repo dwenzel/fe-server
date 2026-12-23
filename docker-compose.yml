@@ -10,8 +10,32 @@ services:
       - NODE_ENV=production
       - PORT=8080
       - API_KEY=test-api-key
+      # Full text search; with the profile "search" Solr and Tika run next to the server
+      - SEARCH_ENGINE=${SEARCH_ENGINE:-off}
+      - SEARCH_SOLR_URL=${SEARCH_SOLR_URL:-http://solr:8983/solr/fortlet}
     volumes:
       - ./logs:/app/logs
+    restart: unless-stopped
+
+  # Optional search engine: docker compose --profile search up, with SEARCH_ENGINE=solr
+  solr:
+    image: solr:9.11
+    profiles: [search]
+    environment:
+      - SOLR_MODULES=extraction
+      - SOLR_OPTS=-Dfortlet.tika.url=http://tika:9998
+    command: solr-precreate fortlet /opt/solr/server/solr/configsets/fortlet
+    volumes:
+      - ./docker/solr/fortlet:/opt/solr/server/solr/configsets/fortlet:ro
+      - solr-data:/var/solr
+    depends_on:
+      - tika
+    restart: unless-stopped
+
+  # Text extraction from files for Solr (Solr 9.11 no longer extracts in its own process)
+  tika:
+    image: apache/tika:3.2.3.0-full
+    profiles: [search]
     restart: unless-stopped
 
   test:
@@ -36,3 +60,6 @@ services:
 networks:
   api-test-network:
     driver: bridge
+
+volumes:
+  solr-data:

@@ -17,9 +17,11 @@ export const MARK_END = '\ue001';
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-/** A snippet with marks as HTML: the text escaped, the marked words in <mark>. */
+/** A snippet with marks as HTML: white space collapsed, the text escaped, the marked words in <mark>. */
 export function snippetHtml(text) {
   return String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim()
     .replace(/[&<>"']/g, character => HTML_ESCAPES[character])
     .replaceAll(MARK_START, '<mark>')
     .replaceAll(MARK_END, '</mark>');
