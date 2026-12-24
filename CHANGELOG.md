@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.4.1 – 2026-12-24
+
+A publish removes fewer cached pages: lists that name their entries by id no longer depend on every page or item type. No settings or API change.
+
 ### Fixes
 
 - Page cache: a selection that lists pages or items by id now depends on those entries only. Before, it depended on every type it could pick, so a write of any page or item of such a type removed it, although its result could not change.
