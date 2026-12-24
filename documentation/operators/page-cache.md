@@ -9,14 +9,14 @@ The server keeps the pages it renders in memory and answers later requests for t
 
 ## What a write removes
 
-While a page is rendered, the server notes what it reads: the page and its items, the items and pages it shows by id, the types its selections pick, the menus it shows and the shared documents it uses. A write removes only the kept pages that read something the write changed, before it is answered; the others stay.
+While a page is rendered, the server notes what it reads: the page and its items, the items and pages it shows by id, the entries a selection lists by id, the types a selection without listed ids can pick, the menus it shows and the shared documents it uses. A write removes only the kept pages that read something the write changed, before it is answered; the others stay.
 
 | Write | Removed |
 |---|---|
-| A page's content, with the same navigation and place in the tree | The page, and the pages that show it: by id, or in a selection of its type |
+| A page's content, with the same navigation and place in the tree | The page, and the pages that show it: by id, in a selection that lists it, or in a selection of its type that lists no ids |
 | A page's navigation: menu title, position, hidden, section, list menus, the name or title used as menu title, or a value the set's menus show | As above, and the pages whose menus or breadcrumbs show the page, including the pages below it |
 | A page created, removed or moved, a changed address segment or locale, a changed root page | All pages, as addresses, menus and the locale of the pages below can change anywhere |
-| An independent item | The pages that show it by reference, and the pages whose selections can pick items of its type, old and new |
+| An independent item | The pages that show it by reference or in a selection that lists it, and the pages whose selections without listed ids can pick items of its type, old and new |
 | A shared document | The pages that used that document in that locale; a document without locale also reaches the pages whose locale has none of its own |
 | Activating a template set | All pages |
 

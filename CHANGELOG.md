@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- Page cache: a selection that lists pages or items by id now depends on those entries only. Before, it depended on every type it could pick, so a write of any page or item of such a type removed it, although its result could not change.
+
 ## 0.4.0 – 2026-12-23
 
 A publish no longer empties the whole page cache: it removes only the pages that show what it changed. No settings or API change.

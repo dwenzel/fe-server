@@ -51,6 +51,7 @@ describe('Page cache: writes remove the pages that depend on them', () => {
   const b = page({ parent: rootPage.id, slug: `deps-b-${uuidv4()}`, name: 'Section B', navigation: { title: 'Section B', section: true } });
   const three = page({ parent: b.id, slug: 'three', name: 'Three', navigation: { title: 'Three' }, type: 'list', data: { description: 'listed' } });
   const four = page({ parent: b.id, slug: 'four', name: 'Four', data: { description: 'joins' } });
+  const otherList = page({ parent: a.id, slug: 'other-list', name: 'Other list', type: 'list', data: { description: 'not listed' } });
   const footer = page({ parent: a.id, slug: 'footer', name: 'Footer', navigation: { menus: { footer: [{ page: three.id }] } } });
   const german = page({ parent: rootPage.id, slug: `deps-de-${uuidv4()}`, name: 'Deutsch', locale: 'de-DE', navigation: { section: true } });
   const germanChild = page({ parent: german.id, slug: 'kind', name: 'Kind' });
@@ -61,6 +62,7 @@ describe('Page cache: writes remove the pages that depend on them', () => {
   const eventType = 'event';
   const news = item({ type: 'news', data: { author: 'Ada', email: 'ada@example.org' } });
   const text = item({ type: 'text', data: { headline: 'Dated', text: 'A text', date: '2027-03-01' } });
+  const otherText = item({ type: 'text', data: { headline: 'Other', text: 'Not listed' } });
   const events = page({
     parent: b.id,
     slug: 'events',
@@ -232,6 +234,17 @@ describe('Page cache: writes remove the pages that depend on them', () => {
 
       expect(await picked(paths.byId)).toEqual(['relisted']);
       expect(await picked(paths.byType)).toEqual(['relisted']);
+    });
+
+    test('a selection that lists ids keeps its pages when another entry of the type changes', async () => {
+      await warm(paths.byId, paths.byType, paths.dated);
+
+      await replacePage({ ...otherList, data: { description: 'still not listed' } });
+      await replaceItem({ ...otherText, data: { ...otherText.data, text: 'Still not listed' } });
+
+      expect(await cacheOf(paths.byId)).toBe('HIT');
+      expect(await cacheOf(paths.dated)).toBe('HIT');
+      expect(await cacheOf(paths.byType)).toBe('MISS');
     });
 
     test('a page selection by type picks a page whose type changed to it', async () => {
