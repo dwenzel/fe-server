@@ -18,3 +18,37 @@ export function valueAt(object, path) {
   }
   return value;
 }
+
+/** Property names a path may not name: writing them would change prototypes. */
+const UNSAFE_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
+
+/**
+ * Whether a path names only property names that can be written safely.
+ * @param {string} path - e.g. kicker.docType
+ */
+export function isSafePath(path) {
+  return typeof path === 'string' && path.split('.').every(segment => segment !== '' && !UNSAFE_SEGMENTS.has(segment));
+}
+
+/**
+ * Puts a value at a path such as kicker.docType, creating the objects on the way and replacing
+ * values on the way that are not objects. Objects already on the way are kept. A path that is not
+ * safe (see isSafePath) is not written.
+ * @param {Object} target
+ * @param {string} path
+ * @param {*} value
+ */
+export function setAt(target, path, value) {
+  if (!isSafePath(path)) {
+    return;
+  }
+  const segments = path.split('.');
+  let object = target;
+  for (const segment of segments.slice(0, -1)) {
+    if (!Object.hasOwn(object, segment) || object[segment] === null || typeof object[segment] !== 'object') {
+      object[segment] = {};
+    }
+    object = object[segment];
+  }
+  object[segments[segments.length - 1]] = value;
+}

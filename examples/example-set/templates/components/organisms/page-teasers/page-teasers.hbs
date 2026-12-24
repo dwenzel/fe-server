@@ -1,0 +1,7 @@
+{{!-- Item type page-teasers: renders picked pages with the teaser molecule, which reads headline, date
+      and text at the top of its context. The type's selection bindings hand the pages over in that
+      shape: one page as `featured`, the others as `cards` with their path as `url`. --}}
+<section class="page-teasers">
+  {{#if featured}}<div class="page-teasers-featured">{{render "@teaser" featured}}</div>{{/if}}
+  {{#each cards}}<a class="page-teasers-card" href="{{url}}">{{render "@teaser" this}}</a>{{/each}}
+</section>

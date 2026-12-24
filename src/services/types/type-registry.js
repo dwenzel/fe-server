@@ -11,10 +11,17 @@
  *             of markup under `key` (as "markup", the default) or as a list under `key` with one
  *             entry per child holding its markup under `entryKey` (as "list"); key defaults to the
  *             slot name, entryKey to "markup"
+ *             A list slot may also state entryBase (a path data or data.x: each entry starts from a
+ *             copy of that object of the child) and entryData (entry keys, dotted for nested
+ *             positions, with paths id, type or data.x to values of the child)
+ *   selections object, optional; one key per selection property of the data, the value binds
+ *             it for templates: { key, as: "list" | "one", entryBase, entryData } with paths id,
+ *             type, path, data.x or metadata.x of the picked entry
  *   delivery  "template" | "data", optional (default: "template"; pages always "template")
  *   template  string, optional; the handle of the template that renders content of this type
  *
- * A derived type inherits slots, delivery and template from its base unless it states its own.
+ * A derived type inherits slots, selection bindings, delivery and template from its base unless it
+ * states its own.
  * Its content must be valid against the base schema and its own schema.
  */
 import fs from 'fs';
@@ -22,6 +29,7 @@ import path from 'path';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import { SELECTION_SCHEMA, selectionProperties } from '../content/selections.js';
+import { isSafePath } from '../templates/value-paths.js';
 
 export const KINDS = ['page', 'item'];
 export const DELIVERY_MODES = ['template', 'data'];
@@ -78,11 +86,21 @@ function checkSlotBinding(name, options) {
       messages.push(`slot ${name}: entryKey applies only to a slot bound as list`);
     }
   }
+  if (options.entryBase !== undefined) {
+    if (options.as !== 'list') {
+      messages.push(`slot ${name}: entryBase applies only to a slot bound as list`);
+    } else if (typeof options.entryBase !== 'string' || !SLOT_BASE_PATH.test(options.entryBase)) {
+      messages.push(`slot ${name}: entryBase must be data or data followed by property names`);
+    }
+  }
   if (options.entryData !== undefined) {
     messages.push(...checkEntryData(name, options));
   }
   return messages;
 }
+
+/** A path to the object of a child that the entries of a list slot start from. */
+const SLOT_BASE_PATH = /^data(\.[^.]+)*$/;
 
 /** A path to a value of a child for a list entry: id, type, or data followed by property names. */
 const ENTRY_DATA_PATH = /^(id|type|data(\.[^.]+)*)$/;
@@ -100,10 +118,50 @@ function checkEntryData(name, options) {
   for (const [key, path] of Object.entries(entryData)) {
     if (!key) {
       messages.push(`slot ${name}: entryData keys must be non-empty`);
+    } else if (!isSafePath(key)) {
+      messages.push(`slot ${name}: entryData key ${key} must be property names separated by dots`);
     } else if (key === entryKey) {
       messages.push(`slot ${name}: entryData key ${key} is the entry key`);
     } else if (typeof path !== 'string' || !ENTRY_DATA_PATH.test(path)) {
       messages.push(`slot ${name}: entryData ${key}: path must be id, type, or data followed by property names`);
+    }
+  }
+  return messages;
+}
+
+/** Forms in which a template receives what a selection picked. */
+const SELECTION_FORMS = ['list', 'one'];
+
+/** A path to a value of a picked entry: id, type, path, or data or metadata followed by property names. */
+const SELECTION_ENTRY_PATH = /^(id|type|path|(data|metadata)(\.[^.]+)*)$/;
+
+/**
+ * Checks the binding of a selection property on its own:
+ * { key, as: "list" | "one", entryBase, entryData } (all optional).
+ */
+function checkSelectionBinding(name, options) {
+  const messages = [];
+  if (options.key !== undefined && (typeof options.key !== 'string' || !options.key)) {
+    messages.push(`selection ${name}: key must be a non-empty string`);
+  }
+  if (options.as !== undefined && !SELECTION_FORMS.includes(options.as)) {
+    messages.push(`selection ${name}: as must be one of: ${SELECTION_FORMS.join(', ')}`);
+  }
+  if (options.entryBase !== undefined && (typeof options.entryBase !== 'string' || !SELECTION_ENTRY_PATH.test(options.entryBase))) {
+    messages.push(`selection ${name}: entryBase must be id, type, path, or data or metadata followed by property names`);
+  }
+  if (options.entryData !== undefined) {
+    const { entryData } = options;
+    if (!entryData || typeof entryData !== 'object' || Array.isArray(entryData)) {
+      messages.push(`selection ${name}: entryData must be an object of entry keys and paths`);
+    } else {
+      for (const [entryKey, entryPath] of Object.entries(entryData)) {
+        if (!isSafePath(entryKey)) {
+          messages.push(`selection ${name}: entryData key "${entryKey}" must be property names separated by dots`);
+        } else if (typeof entryPath !== 'string' || !SELECTION_ENTRY_PATH.test(entryPath)) {
+          messages.push(`selection ${name}: entryData ${entryKey}: path must be id, type, path, or data or metadata followed by property names`);
+        }
+      }
     }
   }
   return messages;
@@ -225,6 +283,14 @@ export class TypeRegistry {
       } catch (error) {
         throw new TypeDefinitionError([{ definition: label, message: `invalid schema: ${error.message}` }]);
       }
+      const selections = selectionProperties(schemas);
+      const unknown = Object.keys(definition.selections || {}).filter(name => !selections.includes(name));
+      if (unknown.length) {
+        throw new TypeDefinitionError(unknown.map(name => ({
+          definition: label,
+          message: `selection ${name}: the schema does not declare ${name} as a selection`
+        })));
+      }
       const resolved = {
         name: definition.name,
         kind: definition.kind,
@@ -235,7 +301,8 @@ export class TypeRegistry {
         delivery: definition.delivery || (base ? base.delivery : 'template'),
         template: definition.template !== undefined ? definition.template : (base ? base.template : null),
         ancestors: base ? [base.name, ...base.ancestors] : [],
-        selections: selectionProperties(schemas),
+        selections,
+        selectionBindings: definition.selections !== undefined ? definition.selections : (base ? base.selectionBindings : {}),
         validate
       };
       this.types.set(id, resolved);
@@ -294,6 +361,17 @@ export class TypeRegistry {
       } else {
         for (const [name, options] of Object.entries(slots)) {
           messages.push(...checkSlotBinding(name, options));
+        }
+      }
+    }
+    if (definition.selections !== undefined) {
+      const bindings = definition.selections;
+      if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)
+        || Object.values(bindings).some(options => !options || typeof options !== 'object' || Array.isArray(options))) {
+        messages.push('selections must be an object with one object per selection property');
+      } else {
+        for (const [name, options] of Object.entries(bindings)) {
+          messages.push(...checkSelectionBinding(name, options));
         }
       }
     }

@@ -28,6 +28,7 @@ Each definition is a JSON file in `types/`:
 | `kind` | `page` or `item` |
 | `schema` | JSON Schema of the content's `data`; default: any object |
 | `slots` | The slots for child items, see below; default: none |
+| `selections` | How templates receive the selections in the data, see [Shaping selections](#shaping-selections); default: as picked |
 | `template` | Handle of the template that renders the content |
 | `delivery` | `template` (default) or `data`; items only |
 | `base` | Name of a type of the same kind this one is derived from |
@@ -55,7 +56,8 @@ A set should define the page type `default`, which applies to pages without a ty
 | `key` | name of the slot | Key in the template's context |
 | `as` | `markup` | `markup`: one string with the markup of all children. `list`: a list with one entry per child |
 | `entryKey` | `markup` | Lists only: key that holds a child's markup in its entry |
-| `entryData` | none | Lists only: further keys of an entry, each with a path to a value of the child: `id`, `type`, or `data` followed by property names. A value the child lacks is left out |
+| `entryBase` | none | Lists only: each entry starts from a copy of an object of the child: `data` or `data` followed by property names. The markup and `entryData` are set over it |
+| `entryData` | none | Lists only: further keys of an entry, each with a path to a value of the child: `id`, `type`, or `data` followed by property names. A key may name a nested position with dots, such as `meta.kind`. A value the child lacks is left out |
 
 With the definition above, the template of `two-columns` can use:
 
@@ -68,6 +70,14 @@ With the definition above, the template of `two-columns` can use:
 
 A slot without children is an empty string or an empty list.
 
+A pattern that expects each entry to be the child's data, such as a list of contact cards, gets it with `entryBase`:
+
+```json
+"slots": { "contacts": { "as": "list", "entryBase": "data", "entryKey": "renderedContent" } }
+```
+
+Each entry of `contacts` then holds the contact's data, for example `name` and `email`, and its markup under `renderedContent`.
+
 ## Derived types
 
 A type can name a `base` of the same kind:
@@ -78,7 +88,7 @@ A type can name a `base` of the same kind:
 ```
 
 - Its data must be valid against the schema of the base **and** its own. A base with `"additionalProperties": false` therefore rejects every property a derived type adds; leave it out in types meant as a base.
-- It inherits slots, delivery mode and template unless it states its own.
+- It inherits slots, selection bindings, delivery mode and template unless it states its own.
 - A selection of `news` also picks items of `news-press`.
 
 ## Items delivered as data
@@ -96,6 +106,41 @@ A property that holds a [selection](/templates/selections) is declared with a re
 ```
 
 Only properties at the top level of the data can be selections.
+
+## Shaping selections
+
+By default a template receives a selection as a list of entries with `id`, `type`, `data`, and for pages `metadata` and `path` (see [Rendering the entries](/templates/selections#rendering-the-entries)). A pattern written for another source often expects other keys, for example a teaser list that reads `records` with `headline`, `url` and `kicker.docType` at the top of each entry. `selections` shapes the entries for such a pattern, so the set can use it without copying its markup:
+
+```json
+{
+  "name": "teaser-list",
+  "kind": "item",
+  "schema": { "type": "object", "properties": { "entries": { "$ref": "selection" } } },
+  "selections": {
+    "entries": {
+      "key": "records",
+      "entryBase": "data.teaser",
+      "entryData": { "url": "path", "kicker.docType": "data.teaser.docType" }
+    }
+  },
+  "template": "@teaser-list"
+}
+```
+
+For a picked page whose `data.teaser` holds `headline` and `picture`, the template receives under `records` an entry `{ "headline": …, "picture": …, "url": "/news/x", "kicker": { "docType": … } }`, and nothing under `entries`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `key` | name of the property | Key in the template's context |
+| `as` | `list` | `list`: all entries in order. `one`: the first entry alone; the key is left out when nothing is picked |
+| `entryBase` | none | Each entry starts from a copy of an object of the picked entry |
+| `entryData` | none | Further keys of each entry, each with a path to a value of the picked entry. A key may name a nested position with dots. A value the picked entry lacks is left out |
+
+Paths are `id`, `type`, `path`, or `data` or `metadata` followed by property names. Items have no `path` and `metadata`. Entry values are set over the base; a base that is missing or not an object gives entries with the entry values only. Without `entryBase` and `entryData` an entry keeps its default shape and only `key` and `as` apply.
+
+A binding only moves values. Choosing between values, such as a fallback from one selection to another, stays in the template; values are formatted when they are published. Bindings apply to templates only: the JSON delivery of content holds its selections unshaped.
+
+The server rejects the type definitions when a binding names a property the schema does not declare as a selection, or states an unknown form, an empty key or a path outside those above.
 
 ## Images and files
 

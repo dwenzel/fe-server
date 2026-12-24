@@ -10,9 +10,10 @@
  *
  * A selection in the data is replaced by the list of what it picked: one entry per item or page
  * with its id, type and data, for a page also its metadata and path. The template of the holder
- * renders the entries.
+ * renders the entries. A selection binding of the type (selectionBindings) can hand them over
+ * under another key, as the first entry alone, and shaped from a base object and values at paths.
  */
-import { valueAt } from './value-paths.js';
+import { setAt, valueAt } from './value-paths.js';
 
 export class TreeRenderer {
   /**
@@ -58,10 +59,11 @@ export class TreeRenderer {
     const data = node.data && typeof node.data === 'object' && !Array.isArray(node.data) ? node.data : {};
     const context = { ...data };
     const selected = node.selected && typeof node.selected === 'object' ? node.selected : {};
+    const bindings = type.selectionBindings || {};
     for (const property of type.selections || []) {
       if (property in context) {
-        const entries = selected[property] && Array.isArray(selected[property].entries) ? selected[property].entries : [];
-        context[property] = entries.map(entryOf);
+        const picked = selected[property] && Array.isArray(selected[property].entries) ? selected[property].entries : [];
+        bindSelection(context, property, picked.map(entryOf), bindings[property]);
       }
     }
     // Children render with the page data as root; for a node rendered on its own, its context is the root
@@ -74,10 +76,11 @@ export class TreeRenderer {
       const key = binding.key || name;
       if (binding.as === 'list') {
         const entryKey = binding.entryKey || 'markup';
-        context[key] = children.map(({ child, markup }) => ({
-          ...valuesOf(child, binding.entryData),
-          [entryKey]: this.renderer.safe(markup)
-        }));
+        context[key] = children.map(({ child, markup }) => {
+          const entry = shapedEntry(child, binding.entryBase, binding.entryData);
+          entry[entryKey] = this.renderer.safe(markup);
+          return entry;
+        });
       } else {
         context[key] = this.renderer.safe(children.map(({ markup }) => markup).join(''));
       }
@@ -87,18 +90,56 @@ export class TreeRenderer {
 }
 
 /**
- * The values a list binding names for the entry of a child: entry key -> path (id, type, data.a.b).
- * A value the child lacks is left out.
+ * An entry shaped from a source (a child of a slot, or a picked entry): a copy of the object at
+ * the base path, if it is a plain object, with the values named by entryData set over it at their
+ * keys (dotted for nested positions). A value the source lacks is left out. The source is not
+ * changed.
+ * @param {Object} source
+ * @param {string} [entryBase] - e.g. data.teaser
+ * @param {Object} [entryData] - entry key -> path, e.g. { url: 'path', 'kicker.docType': 'data.teaser.docType' }
  */
-function valuesOf(child, entryData) {
-  const values = {};
+function shapedEntry(source, entryBase, entryData) {
+  const base = entryBase === undefined ? undefined : valueAt(source, entryBase);
+  const entry = isPlainObject(base) ? structuredClone(base) : {};
   for (const [key, path] of Object.entries(entryData || {})) {
-    const value = valueAt(child, path);
+    const value = valueAt(source, path);
     if (value !== undefined) {
-      values[key] = value;
+      setAt(entry, key, value === null || typeof value !== 'object' ? value : structuredClone(value));
     }
   }
-  return values;
+  return entry;
+}
+
+/**
+ * Puts the entries a selection picked into the context, as its binding says: under its key (the
+ * property's name by default), as a list or as the first entry alone (left out when there is
+ * none), and shaped when the binding states a base or entry values.
+ */
+function bindSelection(context, property, entries, binding) {
+  if (!binding) {
+    context[property] = entries;
+    return;
+  }
+  const shaped = binding.entryBase === undefined && binding.entryData === undefined
+    ? entries
+    : entries.map(entry => shapedEntry(entry, binding.entryBase, binding.entryData));
+  const key = binding.key || property;
+  if (key !== property) {
+    delete context[property];
+  }
+  if (binding.as === 'one') {
+    if (shaped.length) {
+      context[key] = shaped[0];
+    } else {
+      delete context[key];
+    }
+  } else {
+    context[key] = shaped;
+  }
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /** An entry of a selection as a template sees it. */
