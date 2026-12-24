@@ -7,7 +7,7 @@ Rendering turns a stored page or item into an HTML document. This spec describes
 ## Requirements
 
 ### Requirement: Bundled templates in several template languages
-The system SHALL render with templates in Handlebars, Pug or Mustache, in the one language the active set declares in its manifest. The system SHALL ship a default template set in Handlebars in its own source tree and SHALL render with it when no other set is active. The default set SHALL define the page type `default` with the slot `main` and no item types.
+The system SHALL render with templates in Handlebars, Pug or Mustache, in the one language the active set declares in its manifest. Handlebars SHALL always be available. Pug and Mustache SHALL be available only when their library is installed with the server. The system SHALL ship a default template set in Handlebars in its own source tree and SHALL render with it when no other set is active. The default set SHALL define the page type `default` with the slot `main` and no item types.
 
 #### Scenario: Default language
 - **WHEN** a page is rendered
@@ -25,6 +25,16 @@ The system SHALL render with templates in Handlebars, Pug or Mustache, in the on
 - **GIVEN** the default set is active
 - **WHEN** a client writes an item
 - **THEN** the system rejects it because its type is not defined
+
+#### Scenario: Optional engine installed
+- **GIVEN** the Pug library is installed with the server
+- **WHEN** a set in Pug is active and a page is requested
+- **THEN** the system renders the page with the set's Pug templates
+
+#### Scenario: Handlebars without optional engines
+- **GIVEN** neither the Pug nor the Mustache library is installed
+- **WHEN** a set in Handlebars is active and a page is requested
+- **THEN** the system renders the page as with all engines installed
 
 ### Requirement: Data available to page templates
 For a set in Pug or Mustache, the system SHALL pass the stored page document to the page template and SHALL add a `meta` object from the page metadata, the request path, query and parameters, the parent page of a non-root page, and the page tree from the root. A page of a Handlebars set is rendered by type and receives its data as "Template selection by type" and "Document shell" describe.
