@@ -7,6 +7,15 @@ import { record, withoutRecording, tagOf, TREE, ANY_ITEM, ANY_PAGE } from './dep
 
 const pageTags = pages => pages.filter(Boolean).map(page => tagOf.page(page.id));
 
+/**
+ * The tags of a selection: with listed ids, those ids alone, as only they can be picked; every
+ * write that changes one of them tags it, and creating one changes the tree (pages) or tags it
+ * (items). Otherwise the types it can pick.
+ */
+const selectionTags = (tagOfId, tagOfType) => ([selection, types]) => (selection && Array.isArray(selection.ids)
+  ? selection.ids.map(tagOfId)
+  : (types || []).map(tagOfType));
+
 /** The tags of each recorded read, from its arguments and its result. */
 const READS = {
   getPage: ([id]) => [tagOf.page(id)],
@@ -20,8 +29,8 @@ const READS = {
   holderOf: ([id]) => [tagOf.item(id)],
   slotsOf: ([kind, id]) => [kind === 'page' ? tagOf.page(id) : tagOf.item(id)],
   listItems: () => [ANY_ITEM],
-  selectItems: ([, types]) => (types || []).map(tagOf.items),
-  selectPages: ([, types]) => (types || []).map(tagOf.pages),
+  selectItems: selectionTags(tagOf.item, tagOf.items),
+  selectPages: selectionTags(tagOf.page, tagOf.pages),
   getShared: ([name, locale]) => [tagOf.shared(name, locale)]
 };
 
