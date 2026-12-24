@@ -14,23 +14,10 @@
  * implements the same two methods.
  */
 import { MenuTree } from './menus.js';
-import { valueAt } from './value-paths.js';
+import { setAt, valueAt } from './value-paths.js';
 
 /** What menus read of every page, besides the value paths of the set's menus. */
 const TREE_FIELDS = ['id', 'parent', 'slug', 'isRoot', 'name', 'navigation'];
-
-/** Puts a value into a lean page at a path such as data.pageTitle.subtitle. */
-function setAt(target, path, value) {
-  const segments = path.split('.');
-  let object = target;
-  for (const segment of segments.slice(0, -1)) {
-    if (!Object.hasOwn(object, segment) || object[segment] === null || typeof object[segment] !== 'object') {
-      object[segment] = {};
-    }
-    object = object[segment];
-  }
-  object[segments[segments.length - 1]] = value;
-}
 
 /**
  * A page reduced to what menus read.

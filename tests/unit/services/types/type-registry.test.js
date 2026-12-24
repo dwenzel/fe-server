@@ -268,4 +268,77 @@ describe('TypeRegistry', () => {
         .toEqual([{ definition: 'self', message: 'base types form a cycle' }]);
     });
   });
+
+  describe('selection bindings', () => {
+    const list = {
+      name: 'teaser-list',
+      kind: 'item',
+      schema: { type: 'object', properties: { entries: { $ref: 'selection' }, title: { type: 'string' } } },
+      selections: { entries: { key: 'records', entryBase: 'data.teaser', entryData: { url: 'path', 'kicker.docType': 'data.teaser.docType' } } }
+    };
+
+    test('loads a binding of a selection property', () => {
+      const registry = new TypeRegistry([list]);
+
+      expect(registry.get('item', 'teaser-list').selectionBindings).toEqual(list.selections);
+    });
+
+    test('accepts every allowed path and the forms list and one', () => {
+      expect(() => new TypeRegistry([{
+        ...list,
+        selections: {
+          entries: {
+            as: 'one',
+            entryData: { a: 'id', b: 'type', c: 'path', d: 'data', e: 'data.x.y', f: 'metadata', g: 'metadata.title' }
+          }
+        }
+      }])).not.toThrow();
+      expect(() => new TypeRegistry([{ ...list, selections: { entries: { as: 'list' } } }])).not.toThrow();
+    });
+
+    test('rejects a binding of a property that is no selection', () => {
+      expect(problemsOf([{ ...list, selections: { title: {} } }]))
+        .toEqual([{ definition: 'teaser-list', message: 'selection title: the schema does not declare title as a selection' }]);
+    });
+
+    test.each([
+      [{ as: 'first' }, 'selection entries: as must be one of: list, one'],
+      [{ key: '' }, 'selection entries: key must be a non-empty string'],
+      [{ key: 3 }, 'selection entries: key must be a non-empty string'],
+      [{ entryBase: 'slots.main' }, 'selection entries: entryBase must be id, type, path, or data or metadata followed by property names'],
+      [{ entryData: { a: 'slots.main' } }, 'selection entries: entryData a: path must be id, type, path, or data or metadata followed by property names'],
+      [{ entryData: { a: 3 } }, 'selection entries: entryData a: path must be id, type, path, or data or metadata followed by property names'],
+      [{ entryData: { '': 'id' } }, 'selection entries: entryData key "" must be property names separated by dots'],
+      [{ entryData: { 'a..b': 'id' } }, 'selection entries: entryData key "a..b" must be property names separated by dots'],
+      [{ entryData: { '__proto__.x': 'id' } }, 'selection entries: entryData key "__proto__.x" must be property names separated by dots'],
+      [{ entryData: ['id'] }, 'selection entries: entryData must be an object of entry keys and paths']
+    ])('rejects the binding %j', (binding, message) => {
+      expect(problemsOf([{ ...list, selections: { entries: binding } }]))
+        .toEqual([{ definition: 'teaser-list', message }]);
+    });
+
+    test('rejects selections that are not an object of objects', () => {
+      expect(problemsOf([{ ...list, selections: { entries: 'records' } }]))
+        .toEqual([{ definition: 'teaser-list', message: 'selections must be an object with one object per selection property' }]);
+      expect(problemsOf([{ ...list, selections: [] }]))
+        .toEqual([{ definition: 'teaser-list', message: 'selections must be an object with one object per selection property' }]);
+    });
+
+    test('accepts a binding of a selection property declared by the base type', () => {
+      const derived = { name: 'event-list', kind: 'item', base: 'teaser-list', selections: { entries: { key: 'events' } } };
+      const registry = new TypeRegistry([list, derived]);
+
+      expect(registry.get('item', 'event-list').selectionBindings).toEqual({ entries: { key: 'events' } });
+    });
+
+    test('a derived type without bindings inherits those of its base', () => {
+      const registry = new TypeRegistry([list, { name: 'press-list', kind: 'item', base: 'teaser-list' }]);
+
+      expect(registry.get('item', 'press-list').selectionBindings).toEqual(list.selections);
+    });
+
+    test('a type without bindings has none', () => {
+      expect(new TypeRegistry([teaser]).get('item', 'teaser').selectionBindings).toEqual({});
+    });
+  });
 });

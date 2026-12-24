@@ -45,6 +45,8 @@ In the template, the property holds the list of picked entries in place of the q
 
 The slots of picked entries are not part of the list. What a teaser needs should therefore be in the data of the picked type.
 
+A type definition can hand the entries over under another key, as one entry, or in another shape, for patterns that expect their own keys; see [Shaping selections](/templates/types#shaping-selections).
+
 The total number of matches is not available to templates. It is part of the JSON delivery and of the [public query](/reference/api#query).
 
 ## Loading more entries in the browser

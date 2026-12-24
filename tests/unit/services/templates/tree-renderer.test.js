@@ -119,6 +119,22 @@ describe('TreeRenderer', () => {
     test('accepts paths to id, type, data and nested data', () => {
       expect(() => new TypeRegistry([{ name: 'ok', kind: 'item', slots: { a: { as: 'list', entryData: { a: 'id', b: 'type', c: 'data', d: 'data.x.y' } } } }])).not.toThrow();
     });
+
+    test('accepts a base of data or nested data and dotted entry keys', () => {
+      expect(() => new TypeRegistry([{ name: 'ok', kind: 'item', slots: { a: { as: 'list', entryBase: 'data', entryData: { 'meta.kind': 'type' } }, b: { as: 'list', entryBase: 'data.card' } } }])).not.toThrow();
+    });
+
+    test.each([
+      [{ as: 'markup', entryBase: 'data' }, 'slot a: entryBase applies only to a slot bound as list'],
+      [{ entryBase: 'data' }, 'slot a: entryBase applies only to a slot bound as list'],
+      [{ as: 'list', entryBase: 'id' }, 'slot a: entryBase must be data or data followed by property names'],
+      [{ as: 'list', entryBase: 'data.' }, 'slot a: entryBase must be data or data followed by property names'],
+      [{ as: 'list', entryBase: 3 }, 'slot a: entryBase must be data or data followed by property names'],
+      [{ as: 'list', entryData: { 'a..b': 'id' } }, 'slot a: entryData key a..b must be property names separated by dots'],
+      [{ as: 'list', entryData: { 'x.__proto__': 'id' } }, 'slot a: entryData key x.__proto__ must be property names separated by dots']
+    ])('rejects the base or key in %j', (binding, message) => {
+      expect(() => new TypeRegistry([{ name: 'bad', kind: 'item', slots: { a: binding } }])).toThrow(message);
+    });
   });
 
   describe('selections', () => {
@@ -148,6 +164,127 @@ describe('TreeRenderer', () => {
 
       expect(renderer.renderItem(empty)).toBe('<h2>Latest</h2><ul><li>none</li></ul>');
       expect(renderer.renderItem(unresolved)).toBe('<h2>Latest</h2><ul><li>none</li></ul>');
+    });
+  });
+
+  describe('bound selections', () => {
+    const pageEntry = (id, data, extra = {}) => ({ id, type: 'article', data, metadata: { title: id.toUpperCase() }, path: `/${id}`, ...extra });
+    const teaserData = (headline, more = {}) => ({ teaser: { headline, picture: { src: `${headline}.jpg` }, docType: 'News', ...more }, title: `Title ${headline}` });
+    const listSchema = { type: 'object', properties: { headline: { type: 'string' }, entries: { $ref: 'selection' } } };
+    const boundTypes = new TypeRegistry([
+      { name: 'renamed', kind: 'item', schema: listSchema, selections: { entries: { key: 'records' } }, template: '@records' },
+      {
+        name: 'teasers',
+        kind: 'item',
+        schema: listSchema,
+        selections: { entries: { key: 'records', entryBase: 'data.teaser', entryData: { url: 'path', 'kicker.docType': 'data.teaser.docType', 'kicker.title': 'metadata.title' } } },
+        template: '@records'
+      },
+      { name: 'one', kind: 'item', schema: { type: 'object', properties: { picked: { $ref: 'selection' } } }, selections: { picked: { key: 'project', as: 'one', entryBase: 'data.teaser' } }, template: '@project' },
+      { name: 'one-same-key', kind: 'item', schema: { type: 'object', properties: { picked: { $ref: 'selection' } } }, selections: { picked: { as: 'one' } }, template: '@project' },
+      { name: 'over-base', kind: 'item', schema: listSchema, selections: { entries: { entryBase: 'data.teaser', entryData: { headline: 'data.title', subtitle: 'data.subtitle', 'event.top': 'data.top' } } }, template: '@records' },
+      { name: 'derived-teasers', kind: 'item', base: 'teasers' },
+      { name: 'contacts', kind: 'item', slots: { contacts: { as: 'list', entryBase: 'data', entryKey: 'renderedContent', entryData: { 'meta.kind': 'type' } } }, template: '@contacts' },
+      { name: 'contact', kind: 'item', template: '@contact' },
+      { name: 'odd', kind: 'item', slots: { list: { as: 'list', entryBase: 'data', entryKey: 'name' } }, template: '@contacts' }
+    ]);
+    const boundTemplates = new HandlebarsSetRenderer(new Map(Object.entries({
+      '@records': '{{#each records}}<a href="{{url}}">{{headline}}</a>{{/each}}',
+      '@project': '{{#if project}}{{project.headline}}{{else}}none{{/if}}',
+      '@contacts': '{{#each contacts}}<li>{{name}}: {{renderedContent}}</li>{{/each}}',
+      '@contact': '<b>{{name}}</b>'
+    })));
+    const bound = new TreeRenderer(boundTemplates, boundTypes);
+    const contextOf = (node) => bound.contextOf(boundTypes.get('item', node.type), node, null, {});
+    const listOf = (type, picked) => ({
+      id: 'l', type, data: { headline: 'H', entries: { pick: 'pages', type: 'article' } },
+      selected: { entries: { total: picked.length, entries: picked } }
+    });
+
+    test('a key hands the entries over under that key and not under the property name', () => {
+      const context = contextOf(listOf('renamed', [pageEntry('a', { x: 1 }), pageEntry('b', {}), pageEntry('c', {})]));
+
+      expect(context.records.map(entry => entry.id)).toEqual(['a', 'b', 'c']);
+      expect(context.records[0]).toEqual({ id: 'a', type: 'article', data: { x: 1 }, metadata: { title: 'A' }, path: '/a' });
+      expect(context).not.toHaveProperty('entries');
+    });
+
+    test('the form one hands over the first entry as an object', () => {
+      const node = { id: 't', type: 'one', data: { picked: { pick: 'pages', ids: ['a'] } }, selected: { picked: { total: 1, entries: [pageEntry('a', teaserData('Alpha'))] } } };
+
+      expect(contextOf(node).project).toEqual({ headline: 'Alpha', picture: { src: 'Alpha.jpg' }, docType: 'News' });
+      expect(contextOf(node)).not.toHaveProperty('picked');
+      expect(bound.renderItem(node)).toBe('Alpha');
+    });
+
+    test('the form one leaves the key out when nothing is picked', () => {
+      const empty = { id: 't', type: 'one', data: { picked: { pick: 'pages', ids: ['a'] } }, selected: { picked: { total: 0, entries: [] } } };
+      const sameKey = { id: 't', type: 'one-same-key', data: { picked: { pick: 'pages', ids: ['a'] } } };
+
+      expect(contextOf(empty)).not.toHaveProperty('project');
+      expect(contextOf(empty)).not.toHaveProperty('picked');
+      expect(contextOf(sameKey)).not.toHaveProperty('picked');
+      expect(bound.renderItem(empty)).toBe('none');
+    });
+
+    test('entries start from the base and get the entry values, also at nested keys', () => {
+      const context = contextOf(listOf('teasers', [pageEntry('a', teaserData('Alpha'))]));
+
+      expect(context.records).toEqual([{
+        headline: 'Alpha', picture: { src: 'Alpha.jpg' }, docType: 'News', url: '/a', kicker: { docType: 'News', title: 'A' }
+      }]);
+      expect(bound.renderItem(listOf('teasers', [pageEntry('a', teaserData('Alpha')), pageEntry('b', teaserData('Beta'))])))
+        .toBe('<a href="/a">Alpha</a><a href="/b">Beta</a>');
+    });
+
+    test('values the picked entry lacks are left out; a missing or non-object base gives the entry values only', () => {
+      const context = contextOf(listOf('teasers', [
+        pageEntry('a', { teaser: 'text' }),
+        { id: 'i', type: 'note', data: {} }
+      ]));
+
+      expect(context.records).toEqual([{ url: '/a', kicker: { title: 'A' } }, {}]);
+    });
+
+    test('entry values are set over the base, nested ones into a copy of the base object', () => {
+      const data = { teaser: { headline: 'Teaser', event: { start: '2027-03-01' } }, title: 'Title', top: true };
+      const context = contextOf(listOf('over-base', [pageEntry('a', data)]));
+
+      expect(context.entries).toEqual([{ headline: 'Title', event: { start: '2027-03-01', top: true } }]);
+      expect(data.teaser).toEqual({ headline: 'Teaser', event: { start: '2027-03-01' } });
+    });
+
+    test('a derived type uses the bindings of its base', () => {
+      expect(contextOf(listOf('derived-teasers', [pageEntry('a', teaserData('Alpha'))])).records[0].url).toBe('/a');
+    });
+
+    test('a list slot entry starts from the child data, with the markup and dotted entry values set over it', () => {
+      const node = {
+        id: 'cl', type: 'contacts', data: {},
+        slots: { contacts: [{ id: 'c1', type: 'contact', data: { name: 'Ann', email: 'a@example.org' } }, { id: 'c2', type: 'contact', data: { name: 'Bob' } }] }
+      };
+      const context = contextOf(node);
+
+      expect(context.contacts.map(({ renderedContent, ...rest }) => ({ ...rest, markup: String(renderedContent) }))).toEqual([
+        { name: 'Ann', email: 'a@example.org', meta: { kind: 'contact' }, markup: '<b>Ann</b>' },
+        { name: 'Bob', meta: { kind: 'contact' }, markup: '<b>Bob</b>' }
+      ]);
+      expect(bound.renderItem(node)).toBe('<li>Ann: <b>Ann</b></li><li>Bob: <b>Bob</b></li>');
+    });
+
+    test('the markup wins over a base value under the entry key', () => {
+      const node = { id: 'o', type: 'odd', data: {}, slots: { list: [{ id: 'c1', type: 'contact', data: { name: 'Ann' } }] } };
+
+      expect(String(contextOf(node).list[0].name)).toBe('<b>Ann</b>');
+    });
+
+    test('a selection without a binding keeps its entries', () => {
+      const context = renderer.contextOf(types.get('item', 'list'), {
+        id: 'l', type: 'list', data: { entries: { pick: 'items', type: 'text' } },
+        selected: { entries: { total: 1, entries: [text('x')] } }
+      }, null, {});
+
+      expect(context.entries).toEqual([{ id: 'x', type: 'text', data: { text: 'x' } }]);
     });
   });
 });
