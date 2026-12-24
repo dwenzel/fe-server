@@ -4,7 +4,7 @@
 
 ## 0.5.0 – 2026-12-24
 
-Pug and Mustache become optional template engines; the server and the image carry only Handlebars. Installations with a set in Pug or Mustache must install its library, see the breaking change below. Sets in Handlebars need no action.
+Pug and Mustache become optional template engines; the server and the image carry only Handlebars. Installations with a set in Pug or Mustache must install its library, see the breaking change below. Sets in Handlebars need no action. Type definitions can bind selections for templates, so that the picked entries reach a template under their own key and in the shape it expects.
 
 ### Breaking changes
 
