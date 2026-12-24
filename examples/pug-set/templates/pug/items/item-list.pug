@@ -1,0 +1,11 @@
+extends ../layout
+
+block content
+  h1 All items
+  if items && items.length
+    ul
+      each item in items
+        li
+          a(href='/api/v1/items/' + item.id + '?format=html')= item.name || item.type
+  else
+    p No items found.

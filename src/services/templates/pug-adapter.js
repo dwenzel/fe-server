@@ -1,17 +1,18 @@
 /**
- * Pug template engine adapter
+ * Pug template engine adapter. The library is loaded by the engine registry (engines.js) only
+ * when a set in Pug is active, so the server runs without it.
  */
 import fs from 'fs';
 import path from 'path';
-import pug from 'pug';
 
 class PugAdapter {
   /**
    * Create a new PugAdapter instance
    * @param {Object} config - Configuration object
    * @param {Object} logger - Logger instance
+   * @param {Object} pug - the Pug library
    */
-  constructor(config, logger) {
+  constructor(config, logger, pug) {
     this.engine = pug;
     this.config = config;
     this.logger = logger;

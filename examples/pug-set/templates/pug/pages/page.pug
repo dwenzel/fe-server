@@ -1,0 +1,16 @@
+//- A page with the items of its slots; Pug sets render every page type with this template
+extends ../layout
+
+block content
+  h1= meta.title
+  if meta.description
+    p.description= meta.description
+  each slot in slotList
+    section(class='slot slot-' + slot.name)
+      each item in slot.items
+        article.item
+          h2= item.label
+          dl
+            each entry in item.dataList
+              dt= entry.key
+              dd= entry.value

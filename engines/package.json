@@ -1,0 +1,5 @@
+{
+  "name": "fortlet-engines",
+  "private": true,
+  "description": "Optional template engines of this server installation (pug 3, mustache 4): npm install pug@3 in this directory. The server loads them from here when the active template set needs them."
+}

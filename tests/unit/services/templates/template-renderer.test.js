@@ -46,6 +46,9 @@ describe('TemplateRenderer', () => {
     warn: jest.fn()
   };
 
+  // The engine registry, with the optional libraries installed
+  const installed = { load: language => ({ library: `${language} library` }) };
+
   // Mock adapter instances
   let handlebarsAdapter;
   let pugAdapter;
@@ -78,8 +81,8 @@ describe('TemplateRenderer', () => {
     PugAdapter.mockImplementation(() => pugAdapter);
     MustacheAdapter.mockImplementation(() => mustacheAdapter);
     
-    // Create template renderer instance
-    templateRenderer = new TemplateRenderer(mockConfig, mockLogger);
+    // Create template renderer instance, with the optional engines installed
+    templateRenderer = new TemplateRenderer(mockConfig, mockLogger, installed);
   });
 
   describe('initialization', () => {
@@ -87,8 +90,16 @@ describe('TemplateRenderer', () => {
       expect(templateRenderer.config).toBe(mockConfig);
       expect(templateRenderer.logger).toBe(mockLogger);
       expect(HandlebarsAdapter).toHaveBeenCalledWith(mockConfig, mockLogger);
-      expect(PugAdapter).toHaveBeenCalledWith(mockConfig, mockLogger);
-      expect(MustacheAdapter).toHaveBeenCalledWith(mockConfig, mockLogger);
+      expect(PugAdapter).toHaveBeenCalledWith(mockConfig, mockLogger, 'pug library');
+      expect(MustacheAdapter).toHaveBeenCalledWith(mockConfig, mockLogger, 'mustache library');
+    });
+
+    test('an engine whose library is not installed is not initialized, and the error is logged', () => {
+      const missing = new Error('language pug needs the package "pug", which is not installed');
+      const renderer = new TemplateRenderer({ ...mockConfig, defaultEngine: 'pug', enabledEngines: ['pug'] }, mockLogger, { load: () => { throw missing; } });
+
+      expect(renderer.engines).toEqual({});
+      expect(mockLogger.error).toHaveBeenCalledWith('Failed to initialize template engine: pug', missing);
     });
 
     test('should log initialization of engines', () => {

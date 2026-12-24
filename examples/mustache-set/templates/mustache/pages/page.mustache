@@ -1,0 +1,15 @@
+{{! A page with the items of its slots; Mustache sets render every page type with this template }}
+{{> header}}
+<h1>{{meta.title}}</h1>
+{{#meta.description}}<p class="description">{{meta.description}}</p>{{/meta.description}}
+{{#slotList}}
+<section class="slot slot-{{name}}">
+  {{#items}}
+  <article class="item">
+    <h2>{{label}}</h2>
+    <dl>{{#dataList}}<dt>{{key}}</dt><dd>{{value}}</dd>{{/dataList}}</dl>
+  </article>
+  {{/items}}
+</section>
+{{/slotList}}
+{{> footer}}

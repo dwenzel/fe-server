@@ -6,6 +6,9 @@
 #   healthy, a page published through the API is delivered, and the content is written under /data
 # - the server process does not run as root
 # - docker stop ends the container by itself (exit 0) well within the 10 s stop timeout
+# - with a set in Pug it starts with the default set and names the package pug; an image derived
+#   from it with pug installed in /app/engines activates that set, and the server's own packages
+#   stay as they are
 set -euo pipefail
 
 IMAGE="${1:-fortlet-server:check}"
@@ -16,7 +19,8 @@ KEY="image-check-key"
 PAGE_ID="3f1d2c4b-5a6e-4f70-8b91-a2c3d4e5f607"
 
 fail() { echo "FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -20 >&2 || true; exit 1; }
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+DERIVED="fortlet-image-check-pug-$$"
+cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; docker rmi -f "$DERIVED" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 echo "1. Without API_KEY"
@@ -67,5 +71,62 @@ exit_code="$(docker inspect --format '{{.State.ExitCode}}' "$NAME")"
 [ "$exit_code" = "0" ] || fail "exit code $exit_code after docker stop"
 [ "$elapsed_ms" -lt 9000 ] || fail "docker stop took $elapsed_ms ms"
 echo "   stopped by itself in $elapsed_ms ms, exit code 0"
+
+# Waits until the container is healthy
+healthy() {
+  local status=""
+  for _ in $(seq 60); do
+    status="$(docker inspect --format '{{.State.Health.Status}}' "$NAME")"
+    [ "$status" = "healthy" ] && return 0
+    [ "$(docker inspect --format '{{.State.Running}}' "$NAME")" = "true" ] || fail "the container stopped"
+    sleep 1
+  done
+  fail "not healthy after 60 s: $status"
+}
+
+# The server's own packages: path and version of every package below /app/node_modules
+packages() {
+  docker run --rm --entrypoint node "$1" -e '
+    const fs = require("fs"), path = require("path");
+    const walk = directory => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+      const location = path.join(directory, entry.name);
+      if (!entry.isDirectory()) return [];
+      if (entry.name.startsWith("@")) return walk(location);
+      if (!fs.existsSync(path.join(location, "package.json"))) return [];
+      const nested = path.join(location, "node_modules");
+      return [location + "@" + require(path.join(location, "package.json")).version, ...(fs.existsSync(nested) ? walk(nested) : [])];
+    });
+    console.log(walk("/app/node_modules").sort().join("\n"));'
+}
+
+echo "4. A set in Pug without the engine"
+docker rm -f "$NAME" >/dev/null
+docker run -d --name "$NAME" -e API_KEY="$KEY" -p "$PORT:8080" \
+  -v "$ROOT/examples/pug-set:/srv/set:ro" "$IMAGE" >/dev/null
+healthy
+set_name="$(curl -sf "http://localhost:$PORT/api/v1/version")"
+grep -q '"name":"default"' <<<"$set_name" || fail "the default set is not active: $set_name"
+log="$(docker logs "$NAME" 2>&1)"
+grep -q 'needs the package "pug"' <<<"$log" || fail "the log does not name the package pug"
+echo "   default set active, the log names the package pug"
+
+echo "5. An image derived with pug in /app/engines"
+printf 'FROM %s\nUSER root\nRUN cd /app/engines && npm install --ignore-scripts --no-audit --no-fund pug@3 && npm cache clean --force\nUSER node\n' "$IMAGE" \
+  | docker build -q -t "$DERIVED" - >/dev/null
+[ "$(packages "$IMAGE")" = "$(packages "$DERIVED")" ] || fail "installing pug changed the server's own packages"
+echo "   the server's own packages are unchanged ($(packages "$IMAGE" | wc -l | tr -d ' ') packages)"
+docker rm -f "$NAME" >/dev/null
+docker run -d --name "$NAME" -e API_KEY="$KEY" -p "$PORT:8080" \
+  -v "$ROOT/examples/pug-set:/srv/set:ro" "$DERIVED" >/dev/null
+healthy
+set_name="$(curl -sf "http://localhost:$PORT/api/v1/version")"
+grep -q '"name":"pug-example"' <<<"$set_name" || fail "the Pug set is not active: $set_name"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhost:$PORT/api/v1/backend/pages" \
+  -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+  -d "{\"id\":\"$PAGE_ID\",\"isRoot\":true,\"name\":\"Pug check\",\"metadata\":{\"title\":\"Rendered from Pug\"}}")"
+[ "$code" = "201" ] || fail "publishing answered $code"
+html="$(curl -sf -H 'Accept: text/html' "http://localhost:$PORT/")" || fail "the page is not delivered"
+grep -q "Rendered with Pug" <<<"$html" || fail "the page is not rendered with the Pug set"
+echo "   Pug set active, page rendered with it"
 
 echo "All image checks passed"

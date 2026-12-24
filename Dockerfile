@@ -20,6 +20,8 @@ WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./
 COPY src/ ./src/
+# Optional template engines are installed here by a derived image (npm install pug@3)
+COPY engines/package.json ./engines/
 COPY templates/ ./templates/
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/fortlet-entrypoint
 

@@ -34,7 +34,19 @@ npm ci --omit=dev
 TEMPLATE_SET=/srv/my-site/set API_KEY="$API_KEY" TARGET_NAME=production npm start
 ```
 
+A template set in Pug or Mustache needs its engine, see [below](#optional-template-engines).
+
 By default the content database lies in `data/` in the server's directory, which then needs write access; `CONTENT_DATABASE` and `FILES_DIRECTORY` name other places. The server logs to the console; set `LOG_DIRECTORY` for [log files](/operators/running#logs).
+
+## Optional template engines
+
+The server renders Handlebars sets as installed. A set written in Pug or Mustache needs that library, which is not part of the server and not in the published image. Install it in the directory `engines/` of the server, which has a `package.json` of its own, so that the server's own packages stay as they are:
+
+```bash
+cd engines && npm install --ignore-scripts pug@3        # or mustache@4
+```
+
+The server finds the library there the next time a set is activated; a restart is not needed. Without it, the set is not valid and the server keeps or starts with its default set; the log names the package. For the container image, install it in an image of your own, see [Container image](/operators/container#optional-template-engines).
 
 ## After the start
 

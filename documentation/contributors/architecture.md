@@ -32,7 +32,7 @@ The database, the file store, the write lock, the page cache and the page tree c
 | `src/services/types/` | type registry: loads type definitions and validates data (Ajv) |
 | `src/services/content/` | content store, delivery, selections, locales, shared data, fingerprints |
 | `src/services/storage/` | repositories and the write lock |
-| `src/services/templates/` | template sets, rendering, helpers, menus, email protection |
+| `src/services/templates/` | template sets, engines, rendering, helpers, menus, email protection |
 | `src/services/cache/` | page cache, its memory backend, the recording of what a page reads (dependencies) and the tags of a write |
 | `src/services/endpoints/` | endpoints of other systems |
 | `src/services/files/` | store of uploaded files, references to them in documents |
@@ -78,3 +78,9 @@ Menus and shared documents are added to the context of every template. Menus are
 For a request the page cache may keep, the middleware starts a recording (`AsyncLocalStorage`, `src/services/cache/dependencies.js`). `recordingReads()` wraps the repository and `recordingPageTreeCache()` the page tree, so every read adds tags to it, such as `page:<id>`, `items:<type>`, `nav:<id>` (a menu lists the children of that page) or `shared:<name>:<locale>`; templates and helpers need nothing of this. The page is kept with these tags. A write log in `PageCache` keeps a page out of the cache that was rendered while a write it depends on happened.
 
 This path applies to Handlebars sets. `TemplateRenderer` with its adapters renders sets in Pug and Mustache, and for all languages the lists of pages and items and the error pages.
+
+### Template engines
+
+`src/services/templates/engines.js` is the one place where the template languages are listed: their file extensions, the package an optional engine needs with its supported major version, and how a template is compiled for validation. Handlebars is imported; Pug and Mustache are loaded with `require` when a set in that language is validated, first from the server's own packages (development and tests have them as development dependencies), then from the directory `engines/` of the installation. A set's directory is never searched. A loaded engine is kept; a failed load is not, so an engine installed later is found by the next activation. `validateTemplateSet()` reports a missing engine as a problem and still runs the other checks, and `TemplateRenderer` gives the adapters the library from the registry.
+
+A later step could turn each engine into a package of its own with a versioned engine interface (for example `fortlet-engine-pug`), which would also allow engines from third parties. The registry is the shape such packages would implement; it waits until there is a need.

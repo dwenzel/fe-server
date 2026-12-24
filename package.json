@@ -47,8 +47,6 @@
     "express": "^5.2.1",
     "handlebars": "^4.7.10",
     "handlebars-layouts": "^3.1.4",
-    "mustache": "^4.2.0",
-    "pug": "^3.0.3",
     "winston": "^3.11.0"
   },
   "devDependencies": {
@@ -64,9 +62,23 @@
     "jest-html-reporter": "^4.4.3",
     "jest-junit": "^17.0.0",
     "js-yaml": "^4.3.3",
+    "mustache": "^4.2.0",
     "nodemon": "^3.1.0",
+    "pug": "^3.0.3",
     "supertest": "^7.1.0",
     "uuid": "^14.0.3"
+  },
+  "peerDependencies": {
+    "mustache": "^4.2.0",
+    "pug": "^3.0.3"
+  },
+  "peerDependenciesMeta": {
+    "mustache": {
+      "optional": true
+    },
+    "pug": {
+      "optional": true
+    }
   },
   "engines": {
     "node": "^22.13.0 || >=24.0.0"

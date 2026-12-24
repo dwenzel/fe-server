@@ -48,6 +48,20 @@ There are two ways to bring the set in:
 
   A container of that image activates the set without a mount. The content stays in the `/data` volume.
 
+## Optional template engines
+
+The image renders Handlebars sets. For a set in Pug or Mustache, build an image that adds the library to `/app/engines`:
+
+```dockerfile
+FROM ghcr.io/dwenzel/fortlet-server:0.5
+USER root
+RUN cd /app/engines && npm install --ignore-scripts --no-audit --no-fund pug@3 && npm cache clean --force
+USER node
+COPY set /srv/set
+```
+
+Use `mustache@4` for a Mustache set. The server's own packages in `/app/node_modules` stay as they are; the image checks of the repository verify this and that such an image activates a set in Pug. A container of the published image with a set in Pug starts with the default set and logs `language pug needs the package "pug", which is not installed`.
+
 ## User and permissions
 
 The server runs as the user `node` (uid 1000, gid 1000). It writes only to `/data` and to `/tmp`; the application files belong to root.
