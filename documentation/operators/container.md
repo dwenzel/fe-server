@@ -3,7 +3,7 @@
 Each release of the server is published as a container image for linux/amd64 and linux/arm64:
 
 ```text
-ghcr.io/dwenzel/fortlet-server:<version>   e.g. 0.4.0, never changes
+ghcr.io/dwenzel/fortlet-server:<version>   e.g. 0.4.1, never changes
 ghcr.io/dwenzel/fortlet-server:<major>.<minor>   e.g. 0.4, follows the patch releases
 ghcr.io/dwenzel/fortlet-server:latest      the newest release
 ```
