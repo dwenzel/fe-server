@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.0 – 2026-12-24
+
+Pug and Mustache become optional template engines; the server and the image carry only Handlebars. Installations with a set in Pug or Mustache must install its library, see the breaking change below. Sets in Handlebars need no action.
+
 ### Breaking changes
 
 - Pug and Mustache are optional template engines. Their libraries are no longer installed with the server, and the container image contains only Handlebars. A set in Pug or Mustache needs its library in the directory `engines/` of the server (`npm install pug@3` or `mustache@4` there, or in an image derived from the published one). Without it, the set is not valid, validation names the package, and the server keeps or starts with its default set. Sets in Handlebars need no action.
