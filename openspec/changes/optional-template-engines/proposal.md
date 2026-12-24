@@ -8,8 +8,8 @@ The server supports three template languages to show that it does not depend on 
 
 - Handlebars stays built in: the default set, rendering by type and the document shell depend on it.
 - Pug and Mustache become optional engines. The server keeps their adapters, but their libraries are no longer installed with the server. When the active set declares one of these languages, the server loads the library at that moment.
-- **BREAKING:** an installation whose set is written in Pug or Mustache must install that library next to the server (`npm install pug` or `npm install mustache`, or in an image derived from the published one). Without it, the set fails validation with a message naming the missing package, and the server keeps or falls back to the default set, as for any set that is not valid.
-- Engines are loaded only from what is installed with the server, never from the template set's directory.
+- **BREAKING:** an installation whose set is written in Pug or Mustache must install that library in the directory `engines/` of the server (`npm install pug@3` or `npm install mustache@4` there, or in an image derived from the published one). Without it, the set fails validation with a message naming the missing package, and the server keeps or falls back to the default set, as for any set that is not valid.
+- Engines are loaded only from what is installed with the server (its own packages and the directory `engines/`), never from the template set's directory.
 - The published image contains Handlebars only. The documentation shows a derived image that adds Pug or Mustache.
 - Small example sets in Pug and Mustache, validated and rendered in the tests, keep showing that the server works with several engines. CI installs both libraries as development dependencies.
 - Not part of this change, recorded for later: engines as separate packages with a versioned engine interface (for example `fortlet-engine-pug`), which would also allow engines from third parties.

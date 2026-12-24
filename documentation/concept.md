@@ -72,7 +72,7 @@ The same holds for sources. An adapter that publishes from a CMS is a project of
 
 ### Template languages
 
-The server is meant to work with different template languages. A template set declares the language it is written in. Handlebars is the language the current work concentrates on; the Pug and Mustache adapters remain and are not developed further for now.
+The server is meant to work with different template languages. A template set declares the language it is written in. Handlebars is the language the current work concentrates on and is built in. Pug and Mustache are optional engines: their adapters remain in the server, but their libraries are installed only where a set needs them, so that a site carries no code it does not use.
 
 ## Questions settled since
 

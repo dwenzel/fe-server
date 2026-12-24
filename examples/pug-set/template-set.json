@@ -1,0 +1,10 @@
+{
+  "name": "pug-example",
+  "version": "1.0.0",
+  "language": "pug",
+  "publicPath": "/assets",
+  "styles": [],
+  "scripts": [],
+  "shell": "@layout",
+  "shared": []
+}

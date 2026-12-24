@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- Pug and Mustache are optional template engines. Their libraries are no longer installed with the server, and the container image contains only Handlebars. A set in Pug or Mustache needs its library in the directory `engines/` of the server (`npm install pug@3` or `mustache@4` there, or in an image derived from the published one). Without it, the set is not valid, validation names the package, and the server keeps or starts with its default set. Sets in Handlebars need no action.
+
+### Operation
+
+- The server and the image have 38 fewer runtime packages (118 instead of 156).
+- Example sets in Pug and Mustache: `examples/pug-set`, `examples/mustache-set`.
+
 ## 0.4.1 – 2026-12-24
 
 A publish removes fewer cached pages: lists that name their entries by id no longer depend on every page or item type. No settings or API change.

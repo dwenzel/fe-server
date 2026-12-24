@@ -5,6 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { EngineRegistry } from '../../../../src/services/templates/engines.js';
 import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference, validateTemplateSet, prepareTemplateSet, selectStartSet } from '../../../../src/services/templates/template-set.js';
 
 const manifest = {
@@ -262,6 +263,66 @@ describe('Template sets', () => {
         'type definition Bad (item-bad.json): name must consist of lower case letters, digits and hyphens',
         'the shell template @shell is not in the set'
       ]);
+    });
+
+    describe('a set in a language whose engine is not installed', () => {
+      const mustacheSet = {
+        [MANIFEST_FILE]: { ...manifest, language: 'mustache' },
+        'types/page-default.json': { name: 'default', kind: 'page', template: '@page' },
+        'templates/shell.mustache': '<html>{{{body}}}</html>',
+        'templates/page.mustache': '<main>{{title}}</main>',
+        'templates/broken.mustache': '{{#open}}'
+      };
+      // Engines resolved from a place where none is installed
+      const without = () => new EngineRegistry({ from: [path.join(root, 'server.js')] });
+
+      test('names the package and still runs the other checks, but compiles no template', () => {
+        const location = path.join(root, 'set');
+        writeTree(location, { ...mustacheSet, 'types/item-quote.json': { name: 'quote', kind: 'item', template: '@quote' } });
+
+        const { problems, sources } = validateTemplateSet(loadTemplateSet({ location }).set, without());
+
+        expect(problems).toEqual([
+          'language mustache needs the package "mustache", which is not installed',
+          'item type quote names the template @quote, which is not in the set'
+        ]);
+        expect(sources.size).toBe(0);
+      });
+
+      test('does not load a copy of the engine the set brings along', () => {
+        const location = path.join(root, 'set');
+        writeTree(location, {
+          ...mustacheSet,
+          'node_modules/mustache/package.json': { name: 'mustache', version: '4.2.0', main: 'mustache.js' },
+          'node_modules/mustache/mustache.js': 'module.exports = { parse: () => [] };'
+        });
+
+        const prepared = prepareTemplateSet({ location, engines: without() });
+
+        expect(prepared.set).toBeNull();
+        expect(prepared.problems).toEqual(['language mustache needs the package "mustache", which is not installed']);
+      });
+
+      test('with the engine installed, the same set compiles its templates', () => {
+        const location = path.join(root, 'set');
+        writeTree(location, mustacheSet);
+
+        const { problems } = validateTemplateSet(loadTemplateSet({ location }).set);
+
+        expect(problems).toHaveLength(1);
+        expect(problems[0]).toMatch(/^template templates.broken\.mustache does not compile: /);
+      });
+
+      test('the server starts with the default set instead', () => {
+        const location = path.join(root, 'set');
+        writeTree(location, { ...mustacheSet, 'templates/broken.mustache': '{{title}}' });
+        const log = { error: jest.fn(), warn: jest.fn(), info: jest.fn() };
+
+        const prepared = selectStartSet(location, path.join(process.cwd(), 'templates'), log, undefined, without());
+
+        expect(prepared.set.manifest.name).toBe('default');
+        expect(log.error).toHaveBeenCalledWith(`Template set ${location}: language mustache needs the package "mustache", which is not installed`);
+      });
     });
 
     test('reports every problem of a set together', () => {

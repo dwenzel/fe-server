@@ -12,21 +12,15 @@
  */
 import fs from 'fs';
 import path from 'path';
-import Handlebars from 'handlebars';
-import Mustache from 'mustache';
-import pug from 'pug';
+import { engines as installedEngines, EngineUnavailableError, LANGUAGES } from './engines.js';
 import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
 import { checkMenus } from './menus.js';
 import { checkSearchSection, checkSearchTypes } from '../search/search-section.js';
 
 export const MANIFEST_FILE = 'template-set.json';
 
-/** Template languages and the file extensions of their templates. */
-export const LANGUAGES = {
-  handlebars: ['.hbs', '.handlebars'],
-  pug: ['.pug'],
-  mustache: ['.mustache']
-};
+/** Template languages and the file extensions of their templates (see engines.js). */
+export { LANGUAGES };
 
 /** Manifest entries and how each is checked. */
 const MANIFEST_ENTRIES = {
@@ -256,23 +250,28 @@ export function indexTemplates(templates) {
   return { handles, problems };
 }
 
-/** Compiles a template source in a language; throws if it does not compile. */
-const COMPILERS = {
-  handlebars: (source) => Handlebars.precompile(source),
-  pug: (source, file) => pug.compile(source, { filename: file }),
-  mustache: (source) => Mustache.parse(source)
-};
-
 /**
- * Validates a loaded set: its type definitions form a valid set, the shell and every template a
- * type delivered by template names exist, handles are unique, and every template compiles.
- * Every problem found is reported.
+ * Validates a loaded set: the engine of its language is installed, its type definitions form a
+ * valid set, the shell and every template a type delivered by template names exist, handles are
+ * unique, and every template compiles. Every problem found is reported; without the engine, the
+ * templates are not compiled, but the other checks still run.
  *
  * @param {Object} set - as returned by loadTemplateSet
+ * @param {import('./engines.js').EngineRegistry} [engines] - the engines installed with the server
  * @returns {{ types: TypeRegistry|null, handles: Map<string, Object>, sources: Map<string, string>, problems: Array<string> }}
  */
-export function validateTemplateSet(set) {
+export function validateTemplateSet(set, engines = installedEngines) {
   const problems = [];
+
+  let engine = null;
+  try {
+    engine = engines.load(set.manifest.language);
+  } catch (error) {
+    if (!(error instanceof EngineUnavailableError)) {
+      throw error;
+    }
+    problems.push(error.message);
+  }
 
   let types = null;
   try {
@@ -311,8 +310,7 @@ export function validateTemplateSet(set) {
   }
 
   const sources = new Map();
-  const compile = COMPILERS[set.manifest.language];
-  for (const template of set.templates) {
+  for (const template of engine ? set.templates : []) {
     let source;
     try {
       source = fs.readFileSync(template.file, 'utf8');
@@ -321,7 +319,7 @@ export function validateTemplateSet(set) {
       continue;
     }
     try {
-      compile(source, template.file);
+      engine.compile(source, template.file);
       sources.set(template.file, source);
     } catch (error) {
       problems.push(`template ${template.relative} does not compile: ${error.message.split('\n')[0]}`);
@@ -335,6 +333,7 @@ export function validateTemplateSet(set) {
  * Loads and validates the set at a location.
  *
  * @param {Object} options - as for loadTemplateSet
+ * @param {import('./engines.js').EngineRegistry} [options.engines] - the engines installed with the server
  * @returns {{ set: Object|null, types: TypeRegistry|null, handles: Map, sources: Map, problems: Array<string> }}
  *   with set and types null if there is any problem
  */
@@ -343,7 +342,7 @@ export function prepareTemplateSet(options) {
   if (!loaded.set) {
     return { set: null, types: null, handles: new Map(), sources: new Map(), problems: loaded.problems };
   }
-  const validation = validateTemplateSet(loaded.set);
+  const validation = validateTemplateSet(loaded.set, options.engines);
   if (validation.problems.length) {
     return { set: null, types: null, handles: new Map(), sources: new Map(), problems: validation.problems };
   }
@@ -358,11 +357,12 @@ export function prepareTemplateSet(options) {
  * @param {string} defaultLocation - the default set shipped with the server
  * @param {Object} logger
  * @param {string} [bundle] - the configured bundle the set is assembled with
+ * @param {import('./engines.js').EngineRegistry} [engines] - the engines installed with the server
  * @returns {Object} the prepared set
  * @throws {Error} if neither set is valid
  */
-export function selectStartSet(location, defaultLocation, logger, bundle) {
-  const prepared = prepareTemplateSet({ location, bundle });
+export function selectStartSet(location, defaultLocation, logger, bundle, engines) {
+  const prepared = prepareTemplateSet({ location, bundle, engines });
   if (prepared.set) {
     return prepared;
   }
@@ -371,7 +371,7 @@ export function selectStartSet(location, defaultLocation, logger, bundle) {
     throw new Error('the default template set is not valid');
   }
   logger.warn(`Template set ${location} is not valid; using the default set ${defaultLocation}`);
-  const fallback = prepareTemplateSet({ location: defaultLocation });
+  const fallback = prepareTemplateSet({ location: defaultLocation, engines });
   if (!fallback.set) {
     fallback.problems.forEach(problem => logger.error(`Template set ${defaultLocation}: ${problem}`));
     throw new Error('neither the configured nor the default template set is valid');

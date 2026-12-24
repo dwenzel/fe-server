@@ -1,0 +1,9 @@
+extends ../layout
+
+block content
+  article.item
+    h1= label
+    dl
+      each entry in dataList
+        dt= entry.key
+        dd= entry.value

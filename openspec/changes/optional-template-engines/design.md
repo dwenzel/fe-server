@@ -27,7 +27,9 @@ A module `src/services/templates/engines.js` describes each language: its name, 
 *Alternative:* keep the two tables and guard the imports where they are. Rejected: the knowledge about one language would stay spread over three files.
 
 ### 2. Loading on demand, from the server's own installation
-Handlebars is imported statically. For Pug and Mustache the registry resolves the package from the server's own location (`createRequire(import.meta.url).resolve(name)`) and loads it with a dynamic `import()` of the resolved file. Resolution walks up from the server's source tree, so only packages installed with the server are found; the set's directory is never on the path. Preparing and validating a set are synchronous today (`prepareTemplateSet`, `selectStartSet`); they become asynchronous so that the engine is loaded before the templates are compiled. The start in `server.js` can await at module level, and the activation route already runs in an async handler.
+Handlebars is imported statically. For Pug and Mustache the registry resolves the package first from the server's own location (`createRequire(<server file>).resolve(name)`), where development and CI have them as development dependencies, then from the directory `engines/` of the installation (see decision 6), and loads the resolved file with that `require`. Only these two places are searched; the set's directory is never on the path.
+Both libraries ship CommonJS, so loading is synchronous, and preparing and validating a set stay synchronous (`prepareTemplateSet`, `selectStartSet`); start and activation are unchanged.
+*Changed during implementation:* the plan was a dynamic `import()` of the resolved file, which would have made preparation asynchronous. A synchronous `require` serves both libraries and avoids changing the start, the activation route and every caller of `prepareTemplateSet`. An engine that is only available as an ES module would need `import()`; that belongs to option b.
 *Alternative:* a setting naming an engine directory. Not needed while engines are installed next to the server; it can come with option b.
 
 ### 3. A missing engine is a validation problem
@@ -39,15 +41,16 @@ If the package cannot be resolved, validation reports `language pug needs the pa
 ### 5. A failed load is not remembered
 A loaded engine is cached for the life of the process. A failure is not cached, so an engine installed while the server runs is found by the next activation request without a restart (spec scenario "Engine installed after the start").
 
-### 6. Derived image
-The documentation shows:
+### 6. The directory `engines/` and the derived image
+An operator installs an optional engine in the directory `engines/` of the installation (`/app/engines` in the image), which has a `package.json` of its own, so npm installs there and nowhere else. The documentation shows:
 ```dockerfile
 FROM ghcr.io/dwenzel/fortlet-server:<version>
 USER root
-RUN cd /app && npm install --omit=dev --no-save --ignore-scripts pug@3
+RUN cd /app/engines && npm install --ignore-scripts --no-audit --no-fund pug@3 && npm cache clean --force
 USER node
 ```
-The exact `npm` invocation is verified during implementation (it must leave the server's own dependencies as they are); `docker/check-image.sh` checks both the published image with a Pug set (falls back, names the package) and such a derived image (activates the set).
+`docker/check-image.sh` checks the published image with a Pug set (falls back, names the package) and such a derived image (activates the set, and the server's own packages are unchanged).
+*Changed during implementation:* the plan was to install the engine next to the server (`cd /app && npm install --omit=dev --no-save pug@3`). That does not work: the image's `package.json` lists `pug` as a development dependency, so `--omit=dev` leaves it out; without the lockfile npm resolves the server's tree again and changes its packages; with the lockfile it installs nothing; and npm cannot install into `/node_modules`. A fixed directory of the installation keeps the engine apart from the server's packages and needs no setting (decided with the user).
 
 ### 7. Example sets
 `examples/pug-set` and `examples/mustache-set`, each with a manifest, one page type and the generic templates, keep showing that the server is not bound to one engine. Tests validate and render both with the libraries installed, and validate one with the engine reported missing (by giving the registry a loader that fails), so the missing-engine path is tested without uninstalling anything.
@@ -58,12 +61,12 @@ Each engine could become a package of its own (for example `fortlet-engine-pug`)
 ## Risks / Trade-offs
 
 - [Installations with a Pug or Mustache set break on upgrade] → BREAKING note in the changelog and the release notes; the validation message names the package to install; the server falls back to the default set rather than failing to start.
-- [Node caches a failed dynamic import] → resolution with `createRequire().resolve` happens before `import()`, and only a resolved file is imported; a test covers installing an engine after a failed attempt.
-- [`npm install` in a derived image changes the server's dependency tree] → the documented command is checked in `docker/check-image.sh`; the server's own packages are compared before and after.
-- [Async preparation of sets touches start and activation] → covered by the existing tests of activation and start fallback, which must pass unchanged.
+- [A failed load is remembered] → Node does not keep a failed resolution, so the next `resolve` finds a package installed since; a test covers installing an engine after a failed attempt, in a plain Node process, as the test runner's own resolver keeps failed lookups.
+- [`npm install` in a derived image changes the server's dependency tree] → the engine goes to `engines/`, which has its own `package.json`; `docker/check-image.sh` compares the server's own packages before and after.
+- [Preparation of sets now depends on the installed engines] → covered by the existing tests of activation and start fallback, which must pass unchanged.
 
 ## Migration Plan
 
 - Release after 0.3.0 with the breaking change listed. Installations with a Handlebars set need no action.
-- Installations with a Pug or Mustache set run `npm install pug` (or `mustache`) next to the server, or build a derived image.
+- Installations with a Pug or Mustache set run `npm install pug@3` (or `mustache@4`) in the directory `engines/` of the server, or build a derived image that does.
 - Rollback: the previous release still contains all engines.

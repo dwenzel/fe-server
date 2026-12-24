@@ -1,0 +1,7 @@
+{{> header}}
+<h1>All pages</h1>
+<ul>
+{{#pages}}<li><a href="/api/v1/pages/{{id}}?format=html">{{name}}</a></li>{{/pages}}
+</ul>
+{{^pages}}<p>No pages found.</p>{{/pages}}
+{{> footer}}

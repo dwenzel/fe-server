@@ -1,0 +1,11 @@
+extends ../layout
+
+block content
+  h1 All pages
+  if pages && pages.length
+    ul
+      each page in pages
+        li
+          a(href='/api/v1/pages/' + page.id + '?format=html')= page.name
+  else
+    p No pages found.

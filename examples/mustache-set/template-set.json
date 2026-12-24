@@ -1,0 +1,10 @@
+{
+  "name": "mustache-example",
+  "version": "1.0.0",
+  "language": "mustache",
+  "publicPath": "/assets",
+  "styles": [],
+  "scripts": [],
+  "shell": "@header",
+  "shared": []
+}

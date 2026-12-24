@@ -1,17 +1,18 @@
 /**
- * Mustache template engine adapter
+ * Mustache template engine adapter. The library is loaded by the engine registry (engines.js)
+ * only when a set in Mustache is active, so the server runs without it.
  */
 import fs from 'fs';
 import path from 'path';
-import Mustache from 'mustache';
 
 class MustacheAdapter {
   /**
    * Create a new MustacheAdapter instance
    * @param {Object} config - Configuration object
    * @param {Object} logger - Logger instance
+   * @param {Object} Mustache - the Mustache library
    */
-  constructor(config, logger) {
+  constructor(config, logger, Mustache) {
     this.engine = Mustache;
     this.config = config;
     this.logger = logger;

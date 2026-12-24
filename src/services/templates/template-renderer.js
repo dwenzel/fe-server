@@ -7,6 +7,7 @@ import fs from 'fs';
 import HandlebarsAdapter from './handlebars-adapter.js';
 import PugAdapter from './pug-adapter.js';
 import MustacheAdapter from './mustache-adapter.js';
+import { engines as installedEngines } from './engines.js';
 
 /**
  * Adds lists to a delivered page or item that every engine can walk, including Mustache, which
@@ -48,10 +49,13 @@ class TemplateRenderer {
    * Create a new TemplateRenderer instance
    * @param {Object} config - Template configuration
    * @param {Object} logger - Logger instance
+   * @param {import('./engines.js').EngineRegistry} [engines] - the engines installed with the server;
+   *   Pug and Mustache are available only when their library is installed
    */
-  constructor(config, logger) {
+  constructor(config, logger, engines = installedEngines) {
     this.config = config;
     this.logger = logger;
+    this.installedEngines = engines;
     this.engines = {};
 
     // Initialize the enabled engines
@@ -85,10 +89,10 @@ class TemplateRenderer {
         return new HandlebarsAdapter(this.config, this.logger);
 
       case 'pug':
-        return new PugAdapter(this.config, this.logger);
+        return new PugAdapter(this.config, this.logger, this.installedEngines.load('pug').library);
 
       case 'mustache':
-        return new MustacheAdapter(this.config, this.logger);
+        return new MustacheAdapter(this.config, this.logger, this.installedEngines.load('mustache').library);
 
       default:
         throw new Error(`Unsupported template engine: ${engine}`);

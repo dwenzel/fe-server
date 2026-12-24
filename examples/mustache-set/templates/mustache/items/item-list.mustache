@@ -1,0 +1,7 @@
+{{> header}}
+<h1>All items</h1>
+<ul>
+{{#items}}<li><a href="/api/v1/items/{{id}}?format=html">{{label}}</a></li>{{/items}}
+</ul>
+{{^items}}<p>No items found.</p>{{/items}}
+{{> footer}}

@@ -48,7 +48,15 @@ Three entries are optional: [`menus`](/templates/menus), [`emailProtection`](/te
 
 Handlebars is the language the server is developed for. Types, slot bindings, handles, menus and shared data work in Handlebars sets.
 
-Sets in Pug or Mustache are supported to a smaller extent: they render every page with `templates/<language>/pages/page` and every item with `templates/<language>/items/item`, whatever its type.
+Sets in Pug or Mustache are supported to a smaller extent: they render every page with `templates/<language>/pages/page` and every item with `templates/<language>/items/item`, whatever its type. `examples/pug-set` and `examples/mustache-set` in the repository show such sets.
+
+Handlebars is built into the server. Pug and Mustache are optional engines: the server loads their library only when the active set is written in that language, and only from what is installed with the server, never from the set. The operator installs the library in the directory `engines/` of the server, see [Optional template engines](/operators/#optional-template-engines). Without it, the set is not valid, and validation names the package:
+
+```text
+language pug needs the package "pug", which is not installed
+```
+
+The supported versions are `pug` 3 and `mustache` 4; another major version is reported the same way.
 
 The rest of this section describes Handlebars sets.
 

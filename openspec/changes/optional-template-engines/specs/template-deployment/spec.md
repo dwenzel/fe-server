@@ -25,7 +25,7 @@ The system SHALL validate a set before activating it: the engine of the set's te
 ## ADDED Requirements
 
 ### Requirement: Engines come from the installation
-The system SHALL load a template engine only from the libraries installed with the server. It SHALL NOT load an engine, or any other program code, from the directory of a template set or its bundle.
+The system SHALL load a template engine only from the libraries installed with the server: its own packages, and the directory `engines/` of its installation. It SHALL NOT load an engine, or any other program code, from the directory of a template set or its bundle.
 
 #### Scenario: Set brings its own engine
 - **GIVEN** the Pug library is not installed with the server
