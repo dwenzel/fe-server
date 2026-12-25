@@ -1,0 +1,61 @@
+# Dependency updates as pull requests into main, assigned to the maintainer.
+# - Security updates come as soon as an advisory is known (enabled in the repository settings).
+# - Version updates come weekly, minor and patch grouped into one pull request per directory;
+#   major versions come one by one. New releases wait 7 days (cooldown), so that a broken or
+#   compromised release is more likely to be withdrawn before it is proposed.
+# The overrides in package.json (glob, minimatch) and documentation/package.json (vite) are kept
+# by hand; see documentation/contributors/index.md.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      server-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      server-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "[TASK] "
+    assignees: [dwenzel]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /documentation
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      documentation-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      documentation-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "[DOC] "
+    assignees: [dwenzel]
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "[CI] "
+    assignees: [dwenzel]
+    open-pull-requests-limit: 3
