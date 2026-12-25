@@ -214,10 +214,11 @@ describe('TemplateRenderer', () => {
         // Error is still thrown after attempting to render error template
       }
       
-      // Verify that it tried to render the error template
+      // It rendered the error template with a neutral message, not the cause, and without layout
       expect(handlebarsAdapter.render).toHaveBeenCalledWith(
-        expect.stringContaining('errors/default'),
-        expect.objectContaining({ error: expect.any(String) })
+        'errors/default',
+        { statusCode: 500, message: 'The page could not be displayed' },
+        { layout: false }
       );
     });
   });
@@ -243,19 +244,6 @@ describe('TemplateRenderer', () => {
       expect(spy).toHaveBeenCalledWith(item, 'item', expect.objectContaining({
         errorTemplate: expect.any(String)
       }));
-    });
-
-    test('renderError should render an error page', () => {
-      const error = new Error('Test error');
-      templateRenderer.renderError(error, 404);
-
-      expect(handlebarsAdapter.render).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          statusCode: 404,
-          message: 'Test error'
-        })
-      );
     });
   });
 });

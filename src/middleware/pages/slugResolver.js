@@ -30,9 +30,13 @@ export function createSlugResolver(pagesMiddleware) {
 
     try {
       const segments = parseSlugPath(fullPath);
-      const page = await pagesMiddleware.repository.resolvePath(segments);
-      if (page) {
+      const { page, complete } = await pagesMiddleware.repository.resolveNearest(segments);
+      if (complete) {
         req.resolvedPage = page;
+      } else if (page) {
+        // The nearest stored page above an unmatched address: the context of the error answer
+        req.nearestPage = page;
+        logger.warn(`Could not resolve path: "${fullPath}"`);
       } else if (segments.length === 0) {
         logger.warn('No root page found when trying to resolve the root path "/"');
       } else {

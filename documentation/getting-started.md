@@ -85,6 +85,33 @@ curl -H 'Accept: application/json' http://localhost:8080/news
 
 The container was started with `--rm` and without a volume, so its content is gone when it stops. [Installation](/operators/) describes how to keep it.
 
+## An unknown address
+
+Request an address that does not exist:
+
+```bash
+curl -i http://localhost:8080/news/missing
+```
+
+The answer has status 404 and shows the error template of the example set, with the menus of `/news`. A source can name a page of its own for this, in the shared document `errors`. This publishes a page and names it for 404:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/backend/pages \
+  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -d '{
+    "id": "66666666-6666-4666-8666-666666666666",
+    "parent": "11111111-1111-4111-8111-111111111111",
+    "slug": "not-found",
+    "name": "Page not found",
+    "data": { "description": "This page does not exist. Try the news." }
+  }'
+curl -X PUT http://localhost:8080/api/v1/backend/shared/errors \
+  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -d '{ "404": "66666666-6666-4666-8666-666666666666" }'
+```
+
+`/news/missing` now shows that page, still with status 404. [Error pages](/templates/error-pages) describes the order.
+
 ## Where to go next
 
 - [Content model](/content-model): pages, items, slots and selections, the terms all other pages use.

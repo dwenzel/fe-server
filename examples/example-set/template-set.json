@@ -50,6 +50,11 @@
       }
     }
   },
+  "errors": {
+    "default": {
+      "template": "@error-page"
+    }
+  },
   "search": {
     "results": "search-results",
     "filters": [

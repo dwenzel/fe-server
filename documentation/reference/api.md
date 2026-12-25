@@ -41,7 +41,7 @@ These need the header `X-Api-Key`. Writes accept the header [`X-Target`](/publis
 | `POST /api/v1/backend/batch` | [publish and remove](/publishers/batches) many entries |
 | `GET /api/v1/backend/status` | [publication status](/publishers/targets#publication-status) of everything stored |
 | `GET /api/v1/backend/shared` | names and locales of the shared documents |
-| `GET`, `PUT`, `DELETE` `/api/v1/backend/shared/{name}` | read, publish or remove a [shared document](/templates/shared-data), optionally `?locale=de-DE` |
+| `GET`, `PUT`, `DELETE` `/api/v1/backend/shared/{name}` | read, publish or remove a [shared document](/templates/shared-data), optionally `?locale=de-DE`; the name `errors` holds the [error pages](/publishers/#error-pages) of the source |
 | `POST /api/v1/backend/files/missing` | which of a list of [files](/publishers/files) the server does not hold |
 | `HEAD /api/v1/backend/files/{digest}` | whether the server holds a file: 200 or 404 |
 | `PUT /api/v1/backend/files/{digest}` | [upload a file](/publishers/files#_2-upload-the-missing-files) |

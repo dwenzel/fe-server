@@ -42,7 +42,7 @@ These entries are required:
 | `shell` | Handle of the template that forms the HTML document around a page |
 | `shared` | Names of [shared data](/templates/shared-data); may be an empty list |
 
-Three entries are optional: [`menus`](/templates/menus), [`emailProtection`](/templates/email-protection) and [`search`](/templates/search).
+Four entries are optional: [`menus`](/templates/menus), [`emailProtection`](/templates/email-protection), [`search`](/templates/search) and [`errors`](/templates/error-pages).
 
 ## Template languages
 
@@ -62,16 +62,17 @@ The rest of this section describes Handlebars sets.
 
 ## Generic templates
 
-The lists of all pages and items (`/api/v1/pages`, `/api/v1/items`) and the error pages do not belong to a type. They are rendered with these templates of the set:
+The lists of all pages and items (`/api/v1/pages`, `/api/v1/items`) do not belong to a type. They are rendered with these templates of the set:
 
 ```
 templates/<language>/pages/page-list
 templates/<language>/items/item-list
-templates/<language>/errors/error
 templates/<language>/layouts/main
 ```
 
-If the error template is missing or fails, the server answers with a minimal error page.
+In a Pug or Mustache set, `templates/<language>/errors/error` is shown when a page or item cannot be rendered with the generic templates; it receives `statusCode` and a short `message`.
+
+Error pages of page delivery, such as the answer to an unknown address, are described in [Error pages](/templates/error-pages).
 
 ## Validation
 

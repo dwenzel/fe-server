@@ -23,6 +23,7 @@ const READS = {
   rootPage: (args, page) => [TREE, ...pageTags([page])],
   childrenOf: ([id], pages) => [TREE, tagOf.page(id), ...pageTags(pages || [])],
   resolvePath: (args, page) => [TREE, ...pageTags([page])],
+  resolveNearest: (args, result) => [TREE, ...pageTags([result && result.page])],
   listPages: () => [TREE, ANY_PAGE],
   // An embedded item is read below its holder, whose tag covers it; its own tag does no harm
   getItem: ([id]) => [tagOf.item(id)],

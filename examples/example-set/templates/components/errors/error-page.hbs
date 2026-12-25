@@ -1,0 +1,9 @@
+{{!-- Error template of the example set (manifest entry "errors"): receives the status; the shared data and menus are those of the nearest page --}}
+{{#extend "@base"}}
+  {{#content "content"}}
+<main class="page error-page">
+  <h1>{{status}}</h1>
+  <p>{{#if labels.errorText}}{{labels.errorText}}{{else}}This page is not available.{{/if}}</p>
+</main>
+  {{/content}}
+{{/extend}}

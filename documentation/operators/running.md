@@ -41,6 +41,7 @@ The content can also be restored by uploading the files and publishing everythin
 | Observation | Likely cause |
 |---|---|
 | Every page answers 404 | No root page is published, or the content database is new, for example because no volume is mounted |
+| An unknown address shows a plain page with only the status | The source names no [error page](/templates/error-pages) in `errors`, and the set declares no error template; the log names the step that was missing or failed |
 | Publications are rejected with `undefined … type` | The configured template set is not active; see the log at start and `/api/v1/version` |
 | A write answers 409 and names a target | The source is configured for another target than `TARGET_NAME` |
 | A batch answers 413 | The request is larger than `BODY_LIMIT` |

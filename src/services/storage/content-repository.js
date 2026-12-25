@@ -46,6 +46,14 @@ export class ContentRepository {
   async resolvePath(segments) { throw notImplemented('resolvePath', segments); }
 
   /**
+   * Resolves a path from the root page as far as it matches.
+   * @param {Array<string>} segments - slugs below the root, e.g. ['en', 'missing']
+   * @returns {Promise<{page: Object|null, complete: boolean}>} the deepest page matched (null
+   *   without a root page), and whether every segment matched
+   */
+  async resolveNearest(segments) { throw notImplemented('resolveNearest', segments); }
+
+  /**
    * Replaces a page document and, if a plan is given, its item tree, in one step.
    * @param {Object} page - the page document, without slots
    * @param {Object|null} slotsPlan

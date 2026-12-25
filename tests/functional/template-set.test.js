@@ -186,7 +186,8 @@ describe('Template set activation', () => {
       const html = await request(API_URL).get(`/api/v1/pages/${page.id}`).set('Accept', 'text/html');
       expect(html.status).toBe(500);
       expect(html.type).toMatch(/html/);
-      expect(html.text).toMatch(/could not be displayed/);
+      // The error template of the set answers: it shows the status, not the cause
+      expect(html.text).toContain('<h1>500</h1>');
       expect(html.text).not.toContain('not-in-the-set');
       expect(html.text).not.toMatch(/\bat [A-Za-z.]+ \(/);
 

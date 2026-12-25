@@ -41,7 +41,7 @@ describe.each([
     expect(prepared.set.manifest.language).toBe(language);
   });
 
-  test('renders a page with the items of its slots, and an error page', () => {
+  test('renders a page with the items of its slots, and a neutral error template', () => {
     const log = logger();
     const renderer = new TemplateRenderer(configFor(path.resolve(location), language), log);
 
@@ -53,9 +53,12 @@ describe.each([
     expect(html).toContain('<dt>text</dt><dd>Hello from the slot</dd>');
     expect(html).toContain(footer);
 
-    const error = renderer.renderError('Page not found', 404);
-    expect(error).toContain('Error 404');
+    // The generic error template: the fallback of generic rendering, neutral in every example set
+    const error = renderer.engines[language].render('errors/error', { statusCode: 404, message: 'Page not found' }, { layout: false });
+    expect(error).toContain('404');
     expect(error).toContain('Page not found');
+    expect(error).not.toContain('/api/v1');
+    expect(error).not.toContain('Frontend Server');
     expect(log.error).not.toHaveBeenCalled();
   });
 });

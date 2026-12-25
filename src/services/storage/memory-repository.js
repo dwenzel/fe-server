@@ -56,15 +56,24 @@ export class MemoryRepository extends ContentRepository {
   }
 
   async resolvePath(segments) {
+    const { page, complete } = await this.resolveNearest(segments);
+    return complete ? page : null;
+  }
+
+  async resolveNearest(segments) {
     let current = Array.from(this.pages.values()).find(page => page.isRoot === true);
-    for (const segment of segments) {
-      if (!current) {
-        return null;
-      }
-      const parentId = current.id;
-      current = Array.from(this.pages.values()).find(page => page.parent === parentId && page.slug === segment);
+    if (!current) {
+      return { page: null, complete: false };
     }
-    return copy(current) || null;
+    for (const segment of segments) {
+      const parentId = current.id;
+      const next = Array.from(this.pages.values()).find(page => page.parent === parentId && page.slug === segment);
+      if (!next) {
+        return { page: copy(current), complete: false };
+      }
+      current = next;
+    }
+    return { page: copy(current), complete: true };
   }
 
   async replacePage(page, slotsPlan, publication = null) {

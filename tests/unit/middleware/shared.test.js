@@ -50,6 +50,12 @@ describe('Shared data endpoints', () => {
     expect(await repository.listShared()).toEqual([]);
   });
 
+  test('accepts the document errors, in which the source names its error pages, though the set does not list it', async () => {
+    expect((await put('/shared/errors', { 404: 'a-page' })).status).toBe(201);
+    expect((await put('/shared/errors?locale=en-US', { 404: 'another-page' })).body).toEqual({ name: 'errors', locale: 'en-US' });
+    expect((await request(app).get('/shared/errors?locale=en-US').set(KEY)).body).toEqual({ 404: 'another-page' });
+  });
+
   test('rejects a set without shared names, saying so', async () => {
     app = express();
     app.use(express.json());
