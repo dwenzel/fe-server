@@ -7,6 +7,7 @@
 #   healthy, a page published through the API is delivered, and the content is written under /data
 # - the server process does not run as root
 # - docker stop ends the container by itself (exit 0) well within the 10 s stop timeout
+# - with BACKEND_PORT the backend API answers only on that port, and pages only on the public one
 # - with a set in Pug it starts with the default set and names the package pug; an image derived
 #   from it with pug installed in /app/engines activates that set, and the server's own packages
 #   stay as they are
@@ -16,6 +17,7 @@ IMAGE="${1:-fortlet-server:check}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="fortlet-image-check-$$"
 PORT="${CHECK_PORT:-18080}"
+BACKEND_PORT_ON_HOST="${CHECK_BACKEND_PORT:-18081}"
 KEY="image-check-key-0123456789abcdef0123456789"
 PAGE_ID="3f1d2c4b-5a6e-4f70-8b91-a2c3d4e5f607"
 
@@ -107,6 +109,25 @@ packages() {
     });
     console.log(walk("/app/node_modules").sort().join("\n"));'
 }
+
+echo "3b. With the backend API on a port of its own (BACKEND_PORT)"
+docker rm -f "$NAME" >/dev/null
+docker run -d --name "$NAME" -e API_KEY="$KEY" -e BACKEND_PORT=8081 \
+  -p "$PORT:8080" -p "$BACKEND_PORT_ON_HOST:8081" \
+  -v "$ROOT/examples/example-set:/srv/set:ro" "$IMAGE" >/dev/null
+healthy
+page='{"id":"'"$PAGE_ID"'","slug":"image-check","name":"Image check","metadata":{"title":"Image check"},"data":{"description":"Written through the backend port"}}'
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhost:$PORT/api/v1/backend/pages" \
+  -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -d "$page")"
+[ "$code" = "404" ] || fail "the backend API answered $code on the public port"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhost:$BACKEND_PORT_ON_HOST/api/v1/backend/pages" \
+  -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -d "$page")"
+[ "$code" = "201" ] || fail "publishing on the backend port answered $code"
+html="$(curl -sf -H 'Accept: text/html' "http://localhost:$PORT/api/v1/pages/$PAGE_ID")" || fail "the page is not delivered on the public port"
+grep -q "Written through the backend port" <<<"$html" || fail "the delivered page lacks its content"
+code="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$BACKEND_PORT_ON_HOST/api/v1/pages/$PAGE_ID")"
+[ "$code" = "404" ] || fail "the backend port delivered a page ($code)"
+echo "   backend API only on its port, page delivered on the public port"
 
 echo "4. A set in Pug without the engine"
 docker rm -f "$NAME" >/dev/null

@@ -83,4 +83,29 @@ describe('Shutdown', () => {
     await first;
     expect(exit).toHaveBeenLastCalledWith(0);
   });
+
+  test('stops several servers together and waits for each', async () => {
+    const order = [];
+    const publicServer = fakeServer();
+    const backendServer = fakeServer();
+    const exit = jest.fn(code => order.push(`exit ${code}`));
+    const stopping = createShutdown({
+      servers: [publicServer, backendServer, null],
+      after: [() => order.push('storage')],
+      logger: quietLogger(),
+      exit
+    })('SIGTERM');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(publicServer.close).toHaveBeenCalled();
+    expect(backendServer.close).toHaveBeenCalled();
+    expect(backendServer.closeIdleConnections).toHaveBeenCalled();
+
+    publicServer.finish();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(order).toEqual([]);
+    backendServer.finish();
+    await stopping;
+    expect(order).toEqual(['storage', 'exit 0']);
+  });
 });
+

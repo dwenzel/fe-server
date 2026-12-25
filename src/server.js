@@ -2,6 +2,7 @@
  * Main Express server setup
  */
 import express from 'express';
+import http from 'http';
 import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
@@ -12,6 +13,8 @@ import { apiKeyProblem } from './config/api-key.js';
 import { authLimitFrom, trustProxyFrom } from './config/auth-limit.js';
 import { createAuthFailureLimiter } from './middleware/authFailureLimiter.js';
 import { useAuthFailureLimiter } from './middleware/auth.js';
+import { backendAccessFrom } from './config/backend-access.js';
+import { createListenerGuard, createAddressAllowlist } from './middleware/backendAccess.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -99,6 +102,25 @@ try {
 
 const PORT = config.server.port;
 const HOST = config.server.host;
+
+// The backend API on a port of its own (BACKEND_PORT, BACKEND_HOST), and the client addresses
+// that may use it (BACKEND_ALLOWED_ADDRESSES); both optional (middleware/backendAccess.js)
+let backendAccess;
+try {
+  backendAccess = backendAccessFrom(process.env, { port: PORT, host: HOST });
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+const listenerGuard = createListenerGuard({ backendPort: backendAccess.port, apiVersion: config.api.version });
+if (listenerGuard) {
+  app.use(listenerGuard);
+}
+const addressAllowlist = createAddressAllowlist(backendAccess.allowed);
+if (addressAllowlist) {
+  app.use(`/api/${config.api.version}/backend`, addressAllowlist);
+  logger.info(`Backend API only from: ${backendAccess.allowedEntries.join(', ')}`);
+}
 
 // Response compression (COMPRESSION=on|off, COMPRESSION_THRESHOLD bytes, COMPRESSION_LEVEL gzip 1-9)
 let compressionSettings;
@@ -399,9 +421,22 @@ const server = app.listen(PORT, HOST, () => {
   search.start().catch(error => logger.error(`Search: the worker did not start: ${error.message}`));
 });
 
+// The backend API's own port, if configured; the same app, told apart by the listener guard
+let backendServer = null;
+if (backendAccess.port !== null) {
+  backendServer = http.createServer(app);
+  backendServer.on('error', (error) => {
+    logger.error(`BACKEND_PORT: cannot listen on ${backendAccess.host}:${backendAccess.port}: ${error.message}`);
+    process.exit(1);
+  });
+  backendServer.listen(backendAccess.port, backendAccess.host, () => {
+    logger.info(`Backend API on ${backendAccess.host}:${backendAccess.port} only`);
+  });
+}
+
 // Stop on SIGTERM and SIGINT: requests in flight finish, then the storage is closed (services/shutdown.js)
 const shutdown = createShutdown({
-  server,
+  servers: [server, backendServer],
   before: [
     () => resetWatcher?.close(),
     () => search.stop()

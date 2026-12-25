@@ -8,6 +8,9 @@ The server is configured with environment variables, read once at start.
 |---|---|---|
 | `PORT` | `8080` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Address the server listens on |
+| `BACKEND_PORT` | none | A port of its own for the backend API. With it, `/api/v1/backend/` answers 404 on `PORT`, and this port serves only the backend API and the health endpoint. Must differ from `PORT`. See [Restricting the backend API](/operators/running#restricting-the-backend-api) |
+| `BACKEND_HOST` | `HOST` | Address the backend port listens on, such as `127.0.0.1` or an internal network address; only with `BACKEND_PORT` |
+| `BACKEND_ALLOWED_ADDRESSES` | none | Comma-separated addresses and CIDR ranges (IPv4 and IPv6) that may use the backend API; requests from other client addresses answer 403 before the key is checked. The client address follows `TRUST_PROXY` |
 | `API_KEY` | none, required | Key expected in the `X-Api-Key` header of the backend API. At least 32 characters, for example from `openssl rand -hex 32`. The server does not start without it or with a shorter one (except with `NODE_ENV=test`, where tests set their own) |
 | `AUTH_FAILURE_LIMIT` | `10` | Failed authentications at the backend API from one client address within `AUTH_FAILURE_WINDOW` after which that address is blocked: every backend request from it answers 429 with `Retry-After`, also with the valid key. `0` turns the limit off |
 | `AUTH_FAILURE_WINDOW` | `60` | Seconds in which failures are counted, and seconds an address stays blocked |

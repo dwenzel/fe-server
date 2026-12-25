@@ -9,7 +9,8 @@ export const SHUTDOWN_GRACE_MS = 8000;
 
 /**
  * @param {Object} options
- * @param {import('http').Server} options.server - the HTTP server
+ * @param {import('http').Server} [options.server] - the HTTP server
+ * @param {import('http').Server[]} [options.servers] - several HTTP servers, stopped together
  * @param {Array<() => (void|Promise<void>)>} [options.before] - background work to stop first
  *   (watchers, timers, workers); a failing step is logged and does not hold up the stop
  * @param {Array<() => (void|Promise<void>)>} [options.after] - run once no connection is left,
@@ -19,8 +20,9 @@ export const SHUTDOWN_GRACE_MS = 8000;
  * @param {(code: number) => void} [options.exit] - process.exit, replaceable in tests
  * @returns {(signal: string) => Promise<void>} the signal handler
  */
-export function createShutdown({ server, before = [], after = [], logger, grace = SHUTDOWN_GRACE_MS, exit = code => process.exit(code) }) {
+export function createShutdown({ server, servers = [server], before = [], after = [], logger, grace = SHUTDOWN_GRACE_MS, exit = code => process.exit(code) }) {
   let stopping = false;
+  const all = servers.filter(Boolean);
 
   const run = async (steps) => {
     for (const step of steps) {
@@ -42,17 +44,18 @@ export function createShutdown({ server, before = [], after = [], logger, grace 
     logger.info(`${signal} received: finishing requests in flight, then stopping`);
     await run(before);
 
-    const closed = new Promise(resolve => server.close(() => resolve()));
+    const closed = Promise.all(all.map(each => new Promise(resolve => each.close(() => resolve()))));
     // A keep-alive connection turns idle once its request is answered; close those as they come,
     // so the stop does not wait for the keep-alive timeout
-    server.closeIdleConnections?.();
-    const idle = setInterval(() => server.closeIdleConnections?.(), 100);
+    const closeIdle = () => all.forEach(each => each.closeIdleConnections?.());
+    closeIdle();
+    const idle = setInterval(closeIdle, 100);
     idle.unref?.();
     let timer;
     const late = new Promise(resolve => {
       timer = setTimeout(() => {
         logger.warn(`Shutdown: requests still open after ${grace} ms are closed`);
-        server.closeAllConnections?.();
+        all.forEach(each => each.closeAllConnections?.());
         resolve();
       }, grace);
       timer.unref?.();

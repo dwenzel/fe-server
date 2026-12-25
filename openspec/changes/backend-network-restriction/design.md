@@ -36,7 +36,7 @@ Entries are parsed into a `net.BlockList` (`addAddress` / `addSubnet`, IPv4 and 
 `createShutdown` accepts a list of servers and runs the same steps on each in parallel; the storage is closed after all are closed. The bounded time stays the same.
 
 ### 5. Validation
-`BACKEND_PORT`: integer 1–65535, not equal to `PORT` when the hosts are the same. `BACKEND_HOST`: any value `listen` accepts; a failure to listen stops the server with a message naming it. `BACKEND_ALLOWED_ADDRESSES`: every entry a valid address or CIDR range.
+`BACKEND_PORT`: integer 1–65535, not equal to `PORT` (also on another host: the guard tells the listeners apart by their local port). `BACKEND_HOST` only with `BACKEND_PORT`. `BACKEND_HOST`: any value `listen` accepts; a failure to listen stops the server with a message naming it. `BACKEND_ALLOWED_ADDRESSES`: every entry a valid address or CIDR range.
 
 ## Risks / Trade-offs
 
