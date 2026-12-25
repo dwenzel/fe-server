@@ -90,6 +90,15 @@ npx jest --config=jest.config.cjs tests/functional/menus.test.js
 
 The security audit of the server fails on vulnerabilities of severity high or critical in runtime dependencies (`npm audit --omit=dev --audit-level=high`). Vulnerabilities of lower severity and those in dev dependencies are reported in the log without failing. The audit of this site fails on high or critical vulnerabilities in any of its dependencies (`npm audit --audit-level=high` in `documentation/`), since they all build the published site. The test workflows and the image audit the server, the documentation workflow audits the site, and the nightly run audits both. It finds vulnerabilities that become known after a change was merged; GitHub sends its failure notice to the person who last changed the schedule in `security-audit.yml`. A failing audit blocks the release image or the publication of the site: nothing is pushed until the dependency is updated. Run it locally with `npm audit --omit=dev --audit-level=high`, and in `documentation/` with `npm audit --audit-level=high`.
 
+### Dependency updates
+
+Dependabot (`.github/dependabot.yml`) proposes updates as pull requests into `main` for the server, this site and the GitHub Actions of the workflows:
+
+- Security updates as soon as an advisory is known, minor and patch versions grouped per directory.
+- Version updates weekly on Monday, minor and patch versions in one pull request per directory, major versions one by one. A release is proposed only once it is 7 days old.
+
+Update pull requests run the same checks as any other and are reviewed and merged like them. A major version may need changes in the code; then the change is made on the update's branch or in a pull request of its own that replaces it. The `overrides` in `package.json` and `documentation/package.json` pin versions of indirect dependencies to fix known vulnerabilities; Dependabot does not change them. Remove an override once the packages that depend on it require a fixed version themselves.
+
 ## Measurements
 
 The scripts in `bench/` measure what a request costs for sites of growing size. They write their databases to `data/bench/` and remove them afterwards.
