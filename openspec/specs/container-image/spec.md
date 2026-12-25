@@ -105,3 +105,33 @@ For a release tag, the runtime dependencies of the server SHALL be checked again
 - **GIVEN** a runtime dependency has a known vulnerability of severity moderate and none of higher severity
 - **WHEN** the release tag `0.6.0` is pushed
 - **THEN** the images are published, and the vulnerability is reported in the check's log
+
+### Requirement: Image vulnerability scan before publication
+For a release tag, the built image SHALL be scanned for known vulnerabilities in its operating-system packages and its Node.js runtime before it is published. If a vulnerability of severity high or critical is found for which a fixed version is available, no image SHALL be published for that tag. Vulnerabilities without a fixed version and those of lower severity SHALL be reported without preventing publication.
+
+#### Scenario: Fixable vulnerability in the base image
+- **GIVEN** an operating-system package of the base image has a known vulnerability of severity critical, and a fixed version of the package is available
+- **WHEN** the release tag `0.6.0` is pushed
+- **THEN** no image is published for `0.6.0`, and the failed check names the package and the vulnerability
+
+#### Scenario: Vulnerability without a fix
+- **GIVEN** the only known vulnerability of severity high in the image has no fixed version yet
+- **WHEN** the release tag `0.6.0` is pushed
+- **THEN** the images `0.6.0`, `0.6` and `latest` are published, and the vulnerability is reported in the check's log
+
+#### Scenario: Moderate vulnerability
+- **GIVEN** the image has a known vulnerability of severity medium with a fix, and none of higher severity
+- **WHEN** the release tag `0.6.0` is pushed
+- **THEN** the images are published, and the vulnerability is reported in the check's log
+
+### Requirement: No package manager in the image
+The published image SHALL NOT contain npm, npx or corepack. A project SHALL be able to add an optional template engine by installing it in a separate build stage and copying the directory `engines/` into an image built from the published one.
+
+#### Scenario: npm is not available
+- **WHEN** `npm` is run in a container of the published image
+- **THEN** the command is not found
+
+#### Scenario: Engine added through a build stage
+- **GIVEN** an image built from the published one, with `engines/` copied from a build stage in which `pug@3` was installed
+- **WHEN** a container of it is started with a set in Pug
+- **THEN** the server activates that set, and the server's own packages are the same as in the published image
