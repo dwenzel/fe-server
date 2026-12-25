@@ -20,10 +20,16 @@ WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./
 COPY src/ ./src/
-# Optional template engines are installed here by a derived image (npm install pug@3)
+# Optional template engines are copied here by a derived image, from a build stage that installs them
 COPY engines/package.json ./engines/
 COPY templates/ ./templates/
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/fortlet-entrypoint
+
+# No package manager in the image: the server does not need one, and npm brings its own
+# dependencies with known vulnerabilities. A derived image installs optional engines in a build
+# stage of its own and copies engines/ in (see documentation/operators/container.md).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # Content database and files live in /data; the template set is expected at /srv/set
 RUN mkdir -p /data /srv && chown node:node /data

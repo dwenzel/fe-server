@@ -46,7 +46,7 @@ The server renders Handlebars sets as installed. A set written in Pug or Mustach
 cd engines && npm install --ignore-scripts pug@3        # or mustache@4
 ```
 
-The server finds the library there the next time a set is activated; a restart is not needed. Without it, the set is not valid and the server keeps or starts with its default set; the log names the package. For the container image, install it in an image of your own, see [Container image](/operators/container#optional-template-engines).
+The server finds the library there the next time a set is activated; a restart is not needed. Without it, the set is not valid and the server keeps or starts with its default set; the log names the package. The container image contains no package manager; install the library in a build stage of an image of your own, see [Container image](/operators/container#optional-template-engines).
 
 ## After the start
 

@@ -8,9 +8,10 @@
 # - the server process does not run as root
 # - docker stop ends the container by itself (exit 0) well within the 10 s stop timeout
 # - with BACKEND_PORT the backend API answers only on that port, and pages only on the public one
+# - the image contains no package manager (npm, npx, corepack, yarn)
 # - with a set in Pug it starts with the default set and names the package pug; an image derived
-#   from it with pug installed in /app/engines activates that set, and the server's own packages
-#   stay as they are
+#   from it, with engines/ copied from a build stage that installed pug, activates that set, and
+#   the server's own packages stay as they are
 set -euo pipefail
 
 IMAGE="${1:-fortlet-server:check}"
@@ -129,6 +130,14 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$BACKEND_PORT_O
 [ "$code" = "404" ] || fail "the backend port delivered a page ($code)"
 echo "   backend API only on its port, page delivered on the public port"
 
+echo "3c. No package manager"
+for tool in npm npx corepack yarn yarnpkg; do
+  if docker run --rm --entrypoint sh "$IMAGE" -c "command -v $tool" >/dev/null 2>&1; then
+    fail "the image contains $tool"
+  fi
+done
+echo "   npm, npx, corepack and yarn are not in the image"
+
 echo "4. A set in Pug without the engine"
 docker rm -f "$NAME" >/dev/null
 docker run -d --name "$NAME" -e API_KEY="$KEY" -p "$PORT:8080" \
@@ -140,9 +149,11 @@ log="$(docker logs "$NAME" 2>&1)"
 grep -q 'needs the package "pug"' <<<"$log" || fail "the log does not name the package pug"
 echo "   default set active, the log names the package pug"
 
-echo "5. An image derived with pug in /app/engines"
-printf 'FROM %s\nUSER root\nRUN cd /app/engines && npm install --ignore-scripts --no-audit --no-fund pug@3 && npm cache clean --force\nUSER node\n' "$IMAGE" \
-  | docker build -q -t "$DERIVED" - >/dev/null
+echo "5. An image derived with pug, installed in a build stage"
+# The same base image as the Dockerfile, which has npm
+BASE="$(sed -n 's/^FROM \([^ ]*\) AS dependencies$/\1/p' "$ROOT/Dockerfile")"
+printf 'FROM %s AS engines\nWORKDIR /engines\nCOPY --from=%s /app/engines/package.json ./\nRUN npm install --ignore-scripts --no-audit --no-fund pug@3\n\nFROM %s\nCOPY --from=engines /engines/ /app/engines/\n' \
+  "$BASE" "$IMAGE" "$IMAGE" | docker build -q -t "$DERIVED" - >/dev/null || fail "the derived image could not be built"
 [ "$(packages "$IMAGE")" = "$(packages "$DERIVED")" ] || fail "installing pug changed the server's own packages"
 echo "   the server's own packages are unchanged ($(packages "$IMAGE" | wc -l | tr -d ' ') packages)"
 docker rm -f "$NAME" >/dev/null

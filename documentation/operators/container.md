@@ -62,17 +62,20 @@ There are two ways to bring the set in:
 
 ## Optional template engines
 
-The image renders Handlebars sets. For a set in Pug or Mustache, build an image that adds the library to `/app/engines`:
+The image renders Handlebars sets. For a set in Pug or Mustache, build an image that adds the library to `/app/engines`. The image contains no package manager (no npm, npx, corepack or yarn), so install the library in a build stage of its own, on the Node.js image the server is built on, and copy the directory in:
 
 ```dockerfile
-FROM ghcr.io/dwenzel/fortlet-server:0.6
-USER root
-RUN cd /app/engines && npm install --ignore-scripts --no-audit --no-fund pug@3 && npm cache clean --force
-USER node
+FROM node:24-bookworm-slim AS engines
+WORKDIR /engines
+COPY --from=ghcr.io/dwenzel/fortlet-server:0.7 /app/engines/package.json ./
+RUN npm install --ignore-scripts --no-audit --no-fund pug@3
+
+FROM ghcr.io/dwenzel/fortlet-server:0.7
+COPY --from=engines /engines/ /app/engines/
 COPY set /srv/set
 ```
 
-Use `mustache@4` for a Mustache set. The server's own packages in `/app/node_modules` stay as they are; the image checks of the repository verify this and that such an image activates a set in Pug. A container of the published image with a set in Pug starts with the default set and logs `language pug needs the package "pug", which is not installed`.
+Use `mustache@4` for a Mustache set. Images up to 0.6 still contain npm; the recipe works for them too. The server's own packages in `/app/node_modules` stay as they are; the image checks of the repository verify this and that such an image activates a set in Pug. A container of the published image with a set in Pug starts with the default set and logs `language pug needs the package "pug", which is not installed`.
 
 ## User and permissions
 
