@@ -1,0 +1,35 @@
+name: Security Audit
+
+# Checks the dependencies of the server for known vulnerabilities with npm audit. It fails on
+# vulnerabilities of severity high or critical in runtime dependencies; the dev dependencies
+# are reported without failing. Runs nightly, by hand, and as a step of other workflows: the
+# tests (pushes and pull requests) and the container image (before anything is pushed).
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # npm audit reads package-lock.json; it needs no installed packages
+      - name: Runtime dependencies (fails on high or critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: All dependencies (report only)
+        if: always()
+        run: npm audit || echo "::warning::npm audit reports vulnerabilities below the failure threshold or in dev dependencies; see the log"
