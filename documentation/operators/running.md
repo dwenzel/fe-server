@@ -44,6 +44,8 @@ The content can also be restored by uploading the files and publishing everythin
 | Every page answers 404 | No root page is published, or the content database is new, for example because no volume is mounted |
 | An unknown address shows a plain page with only the status | The source names no [error page](/templates/error-pages) in `errors`, and the set declares no error template; the log names the step that was missing or failed |
 | Publications are rejected with `undefined … type` | The configured template set is not active; see the log at start and `/api/v1/version` |
+| The backend API answers 404 for every path | `BACKEND_PORT` is set and the source uses the public port; point it at the backend port |
+| The backend API answers 403 | The client address is not in `BACKEND_ALLOWED_ADDRESSES`. Behind a proxy, check `TRUST_PROXY` |
 | The backend API answers 429 with `Retry-After` | The client address reached `AUTH_FAILURE_LIMIT` failed authentications; the log names the address. Fix the source's key and wait for `Retry-After`. If the address is that of a reverse proxy, set `TRUST_PROXY` |
 | A write answers 409 and names a target | The source is configured for another target than `TARGET_NAME` |
 | A batch answers 413 | The request is larger than `BODY_LIMIT` |
@@ -63,4 +65,20 @@ TRUST_PROXY=1               # or: the first hop is a proxy
 ```
 
 Name the proxy's address or network rather than `true`. With `true`, every client can choose its address by sending `X-Forwarded-For` itself, and so escape the limit. The limit is kept in memory: each server process counts on its own, and a restart clears the counts.
+
+## Restricting the backend API
+
+Only the content sources need the backend API. Three ways keep everyone else away from it; they can be combined:
+
+- **A port of its own.** With `BACKEND_PORT`, the backend API answers only on that port, at `BACKEND_HOST` (default `HOST`). Bind it to an internal interface (`BACKEND_HOST=127.0.0.1` or a private address) or publish it only on the internal network. On the public port, `/api/v1/backend/` then answers 404. Change the source's address to the backend port at the same time.
+- **An address allowlist.** With `BACKEND_ALLOWED_ADDRESSES=10.0.0.0/8,192.0.2.7`, backend requests from other client addresses answer 403 before their key is checked, so they are not counted as failed authentications. Behind a proxy, set `TRUST_PROXY`, or the server sees only the proxy's address.
+- **The reverse proxy.** A proxy that serves only the public site can refuse the backend path, for example in nginx:
+
+```nginx
+location /api/v1/backend/ {
+    allow 10.0.0.0/8;
+    deny all;
+    proxy_pass http://fortlet:8080;
+}
+```
 

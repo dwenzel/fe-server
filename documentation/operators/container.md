@@ -29,6 +29,18 @@ The server does not start without `API_KEY` or with one shorter than 32 characte
 | `/srv/set` | The project's [template set](/operators/template-sets), read-only is enough |
 | `/srv/bundle` | The set's frontend bundle, if the set is assembled with one |
 
+With `BACKEND_PORT`, the backend API has a port of its own. Publish it only where the content source can reach it, for example on the host's internal address, and the public port as usual:
+
+```bash
+docker run -d --name my-site \
+  -p 8080:8080 -p 10.0.0.5:8081:8081 \
+  -e BACKEND_PORT=8081 \
+  -e API_KEY="$API_KEY" \
+  ghcr.io/dwenzel/fortlet-server:0.7
+```
+
+The health check of the image uses the public port.
+
 All settings are environment variables, with the names and rules of the [settings](/operators/settings). The image sets `PORT=8080`, `NODE_ENV=production`, `CONTENT_DATABASE=/data/content.sqlite` and `FILES_DIRECTORY=/data/files`.
 
 ## Providing the template set
