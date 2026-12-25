@@ -107,4 +107,5 @@ Example: `[BUGFIX] Keep the order of slot entries after removing a reference`
      through a pull request (commit tag `[RELEASE]`). Collecting the entries
      at release time avoids conflicts between pull requests that are open at
      the same time.
-  2. Tag the merge commit on `main` or on the support branch.
+  2. Tag the merge commit on `main` or on the support branch. The image is
+     published only if the security audit of the dependencies passes.

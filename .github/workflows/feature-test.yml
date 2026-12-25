@@ -14,6 +14,10 @@ permissions:
   pull-requests: write # Required for comments
 
 jobs:
+  audit:
+    name: Security Audit
+    uses: ./.github/workflows/security-audit.yml
+
   quick-test:
     name: Quick Feature Test
     runs-on: ubuntu-latest

@@ -2,7 +2,8 @@ name: Container Image
 
 # Builds and publishes ghcr.io/dwenzel/fortlet-server for a release tag (such as 0.3.0) with the
 # tags <version>, <major>.<minor> and latest, for linux/amd64 and linux/arm64. Nothing is
-# published for other commits. The amd64 image is checked before anything is pushed.
+# published for other commits. The dependencies are audited and the amd64 image is checked
+# before anything is pushed.
 on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+']
@@ -15,8 +16,13 @@ env:
   IMAGE: ghcr.io/dwenzel/fortlet-server
 
 jobs:
+  audit:
+    name: Security Audit
+    uses: ./.github/workflows/security-audit.yml
+
   image:
     name: Build, check and publish
+    needs: audit
     runs-on: ubuntu-latest
 
     steps:
