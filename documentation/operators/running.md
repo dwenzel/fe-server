@@ -54,6 +54,23 @@ The content can also be restored by uploading the files and publishing everythin
 | New content does not show | `X-Cache: HIT` on a server with several processes, see [Page cache](/operators/page-cache#several-server-processes) |
 | The process ends right after the start | A setting is not valid; the last error in the log names it |
 
+## Security headers
+
+Every response carries headers that limit what browsers do with it:
+
+| Header | Value | Effect |
+|--------|-------|--------|
+| `X-Content-Type-Options` | `nosniff` | Browsers use the declared media type and do not guess another |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Links to other sites send only the origin, not the address of the page |
+| `X-Frame-Options` | `FRAME_OPTIONS`, default `SAMEORIGIN` | Pages cannot be shown in a frame on another host |
+| `Strict-Transport-Security` | `max-age=HSTS_MAX_AGE`, only if set | Browsers use HTTPS only for the host, for that many seconds |
+
+The server sends no `X-Powered-By` header. Uploaded files keep their own headers: SVG files have a restrictive content security policy.
+
+- A CMS or another tool that shows pages in a frame on its own host needs `FRAME_OPTIONS=off`.
+- Set `HSTS_MAX_AGE` only once the host is served over HTTPS for good: browsers keep the rule for that time and cannot be told otherwise. Start with a short time, such as `300`, then raise it to a year (`31536000`). `includeSubDomains` and `preload` concern the whole domain and are not sent.
+- If the reverse proxy sets these headers itself, set `SECURITY_HEADERS=off` to avoid duplicates.
+
 ## Behind a reverse proxy
 
 Behind a reverse proxy, every request comes from the proxy's address. The server then counts the failed authentications of all clients together, and one client with a wrong key can block the content source. Set `TRUST_PROXY` so that the server takes the client address from `X-Forwarded-For`:
@@ -81,4 +98,3 @@ location /api/v1/backend/ {
     proxy_pass http://fortlet:8080;
 }
 ```
-

@@ -65,7 +65,7 @@ An empty server answers 404 for every page until a source has [published](/publi
 - Set `TARGET_NAME`, so that a source cannot write to the wrong server by mistake.
 - Behind a reverse proxy, set `TRUST_PROXY` to the proxy's address, so that failed authentications are counted per client and not for the proxy, see [Behind a reverse proxy](/operators/running#behind-a-reverse-proxy).
 - Keep the database and the uploaded files on a persistent volume and [back it up](/operators/running#backup).
-- Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only.
+- Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only. If the proxy does not send `Strict-Transport-Security`, set `HSTS_MAX_AGE`, see [Security headers](/operators/running#security-headers).
 - If that proxy compresses responses, set `COMPRESSION=off`, see [Compression](/operators/compression).
 - Make the backend API unreachable for everyone but the content sources: with `BACKEND_PORT` on an internal interface, with `BACKEND_ALLOWED_ADDRESSES`, or in the proxy, see [Restricting the backend API](/operators/running#restricting-the-backend-api).
 - If only known frontends read content from the browser, list their origins in `CORS_ORIGINS`; set it to `off` if no frontend on another origin does.
