@@ -16,6 +16,8 @@ import { backendAccessFrom } from './config/backend-access.js';
 import { createListenerGuard, createAddressAllowlist } from './middleware/backendAccess.js';
 import { corsFrom } from './config/cors.js';
 import { createCors } from './middleware/cors.js';
+import { securityHeadersFrom } from './config/security-headers.js';
+import { createSecurityHeaders } from './middleware/securityHeaders.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -82,6 +84,19 @@ if (config.testing.reset && !fs.existsSync(dataDir)) {
 
 // Create Express app
 const app = express();
+
+// No framework banner; security headers on every response unless a proxy sets them
+// (SECURITY_HEADERS, FRAME_OPTIONS, HSTS_MAX_AGE; middleware/securityHeaders.js)
+app.disable('x-powered-by');
+try {
+  const securityHeaders = createSecurityHeaders(securityHeadersFrom(process.env));
+  if (securityHeaders) {
+    app.use(securityHeaders);
+  }
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
 
 // Client address behind a reverse proxy (TRUST_PROXY), and the limit on failed authentication at
 // the backend API (AUTH_FAILURE_LIMIT failures within AUTH_FAILURE_WINDOW seconds block an address)
