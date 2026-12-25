@@ -1,5 +1,6 @@
 /**
- * Shared data API: publish, read, list and remove the shared documents the template set names.
+ * Shared data API: publish, read, list and remove the shared documents the template set names,
+ * and the document `errors`, in which the source names its error pages.
  *
  *   PUT    /api/v1/backend/shared/{name}[?locale=de-DE]   publish or replace a document
  *   GET    /api/v1/backend/shared/{name}[?locale=de-DE]   read it
@@ -10,6 +11,7 @@
  */
 import { Router } from 'express';
 import { validateApiKey } from './auth.js';
+import { ERRORS_DOCUMENT } from '../services/content/error-answers.js';
 
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -58,7 +60,8 @@ export class SharedMiddleware {
 
   async publish(req, res, locale) {
     const { name } = req.params;
-    if (!this.sharedData.names.includes(name)) {
+    // The source names its error pages in `errors`, whatever the set lists (see error-answers.js)
+    if (!this.sharedData.names.includes(name) && name !== ERRORS_DOCUMENT) {
       const names = this.sharedData.names.length ? this.sharedData.names.join(', ') : 'none';
       return res.status(400).json({ error: `${name} is not shared data of the active template set; its shared names: ${names}` });
     }

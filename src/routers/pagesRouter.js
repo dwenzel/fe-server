@@ -8,6 +8,7 @@ import { determineResponseFormat } from '../utils/content-negotiation.js';
 import { buildMenus, MenuTree } from '../services/templates/menus.js';
 import { menuValuePaths } from '../services/templates/page-tree-cache.js';
 import { markPageResponse } from '../middleware/pageCache.js';
+import { builtInErrorPage, ErrorAnswers } from '../services/content/error-answers.js';
 
 /**
  * Creates and configures the Pages router
@@ -47,18 +48,6 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     return Boolean(type && type.delivery === 'data');
   };
 
-  // A page or item that cannot be rendered: an error page without internal details; the cause is logged
-  const sendRenderFailure = (res, what) => {
-    let html;
-    try {
-      html = templateRenderer.renderError(`The ${what} could not be displayed`, 500);
-    } catch (error) {
-      logger.error(`Error rendering error page: ${error.message}`, error);
-      html = `<!DOCTYPE html><html><head><title>Error</title></head><body><h1>Error 500</h1><p>The ${what} could not be displayed</p></body></html>`;
-    }
-    res.status(500).type('html').send(html);
-  };
-
   // The shared data of a render: the published documents for the locale of the page, and the
   // menus the set declares, derived from the page tree for that page. An item rendered by id has
   // neither a current page nor a locale. The tree is read only if the set declares menus.
@@ -85,6 +74,37 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     });
   };
 
+  // The document of a delivered page, as page delivery renders it
+  const renderPageDocument = async (page, req) => (documents
+    ? documents.page(page, { shared: await sharedFor(page) })
+    : renderWithEngine(page, req));
+
+  // An error answer in HTML (see error-answers.js): the page the source names for the status,
+  // else the error template of the set, else the built-in page; at the requested address, with
+  // the error status. The context page gives locale, shared data and menus; without one, the root.
+  const sendErrorPage = async (req, res, status, message, context = null) => {
+    let html;
+    try {
+      const answers = new ErrorAnswers({
+        repository: pagesMiddleware.repository,
+        deliverPage,
+        renderPage: page => renderPageDocument(page, req),
+        documents,
+        sharedFor: documents ? sharedFor : null,
+        effectiveLocale: id => pagesMiddleware.effectiveLocale(id),
+        logger
+      });
+      html = await answers.html(status, { context: context || await pagesMiddleware.repository.rootPage(), message });
+    } catch (error) {
+      logger.error(`Error answer ${status}: ${error.message}`, error);
+      html = builtInErrorPage(status, message);
+    }
+    res.status(status).type('html').send(html);
+  };
+
+  // A page or item that cannot be rendered: an error answer without internal details; the cause is logged
+  const sendRenderFailure = (req, res, what, context = null) => sendErrorPage(req, res, 500, `The ${what} could not be displayed`, context);
+
   // Create slug resolver middleware
   const slugResolver = createSlugResolver(pagesMiddleware);
 
@@ -102,14 +122,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       const format = determineResponseFormat(req);
 
       if (format === 'html') {
-        // Render error page
-        try {
-          const html = templateRenderer.renderError('Page not found', 404);
-          return res.status(404).send(html);
-        } catch (error) {
-          logger.error(`Error rendering error page: ${error.message}`, error);
-          return res.status(404).json({ error: 'Page not found' });
-        }
+        return sendErrorPage(req, res, 404, 'Page not found');
       } else {
         return res.status(404).json({ error: 'Page not found' });
       }
@@ -122,12 +135,12 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
 
     if (format === 'html') {
       try {
-        const html = documents ? documents.page(page, { shared: await sharedFor(page) }) : await renderWithEngine(page, req);
+        const html = await renderPageDocument(page, req);
 
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
-        sendRenderFailure(res, 'page');
+        await sendRenderFailure(req, res, 'page', page);
       }
     } else {
       // Default to JSON response
@@ -182,14 +195,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       const format = determineResponseFormat(req);
 
       if (format === 'html') {
-        // Render error page
-        try {
-          const html = templateRenderer.renderError('Item not found', 404);
-          return res.status(404).send(html);
-        } catch (error) {
-          logger.error(`Error rendering error page: ${error.message}`, error);
-          return res.status(404).json({ error: 'Item not found' });
-        }
+        return sendErrorPage(req, res, 404, 'Item not found');
       } else {
         return res.status(404).json({ error: 'Item not found' });
       }
@@ -208,7 +214,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering item: ${error.message}`, error);
-        sendRenderFailure(res, 'item');
+        await sendRenderFailure(req, res, 'item');
       }
     } else {
       // Default to JSON response
@@ -270,14 +276,8 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       const format = determineResponseFormat(req);
 
       if (format === 'html') {
-        // Render error page
-        try {
-          const html = templateRenderer.renderError('Page not found', 404);
-          return res.status(404).send(html);
-        } catch (error) {
-          logger.error(`Error rendering error page: ${error.message}`, error);
-          return res.status(404).json({ error: 'Page not found' });
-        }
+        // The nearest stored page above the address gives the context; without one, the root
+        return sendErrorPage(req, res, 404, 'Page not found', req.nearestPage || null);
       } else {
         return res.status(404).json({ error: 'Page not found' });
       }
@@ -302,7 +302,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
-        sendRenderFailure(res, 'page');
+        await sendRenderFailure(req, res, 'page', page);
       }
     } else {
       // Default to JSON response
@@ -327,25 +327,16 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   // Keep this as a fallback, but the more specific routes above should handle most cases
   pagesRouter.use(renderResolvedPage);
 
-  // Error handling middleware
-  pagesRouter.use((err, req, res) => {
+  // Error handling middleware. Express recognises an error handler by its four parameters, so
+  // `next` stays although it is not called.
+  // eslint-disable-next-line no-unused-vars
+  pagesRouter.use(async (err, req, res, next) => {
     logger.error(`Pages router error: ${err.stack}`);
 
-    // Decide format for error response
-    const format = determineResponseFormat(req);
-
-    if (format === 'html') {
-      // Render error page
-      try {
-        const html = templateRenderer.renderError('An error occurred', 500);
-        return res.status(500).send(html);
-      } catch (error) {
-        logger.error(`Error rendering error page: ${error.message}`, error);
-        return res.status(500).json({ error: 'Internal server error' });
-      }
-    } else {
-      res.status(500).json({ error: 'Internal server error' });
+    if (determineResponseFormat(req) === 'html') {
+      return sendErrorPage(req, res, 500, 'An error occurred');
     }
+    res.status(500).json({ error: 'Internal server error' });
   });
 
   return pagesRouter;

@@ -215,17 +215,14 @@ class TemplateRenderer {
     } catch (err) {
       this.logger.error(`Error rendering ${contentType}: ${err.message}`, err);
 
-      // Attempt to render an error template if specified
+      // Attempt to render an error template if specified: neutral, without the cause, which is logged
       if (options.errorTemplate) {
+        const message = `The ${contentType} could not be displayed`;
         try {
           const errorEngine = this.engines[this.config.defaultEngine];
-          return errorEngine.render(options.errorTemplate, {
-            error: err.message,
-            stack: process.env.NODE_ENV === 'development' ? err.stack : null
-          });
+          return errorEngine.render(options.errorTemplate, { statusCode: 500, message }, { layout: false });
         } catch {
-          // If even the error template fails, return a basic error message
-          return `<h1>Error rendering ${contentType}</h1><p>${err.message}</p>`;
+          return `<h1>500</h1><p>${message}</p>`;
         }
       }
 
@@ -310,40 +307,6 @@ class TemplateRenderer {
       errorTemplate: this.config.defaultTemplates.error.default,
       ...options
     });
-  }
-
-  /**
-   * Render an error page
-   * @param {Object} error - Error object or message
-   * @param {number} statusCode - HTTP status code
-   * @returns {string} - Rendered error page
-   */
-  renderError(error, statusCode = 500) {
-    const errorMessage = error instanceof Error ? error.message : error;
-    const errorStack = error instanceof Error ? error.stack : null;
-
-    // Determine which error template to use
-    const templateName = this.config.defaultTemplates.error[statusCode] ||
-                          this.config.defaultTemplates.error.default;
-
-    const engineName = this.config.defaultEngine;
-    const engine = this.engines[engineName];
-
-    if (!engine) {
-      // Fallback to a basic HTML error if engine not available
-      return `<h1>Error ${statusCode}</h1><p>${errorMessage}</p>`;
-    }
-
-    try {
-      return engine.render(templateName, {
-        statusCode,
-        message: errorMessage,
-        stack: process.env.NODE_ENV === 'development' ? errorStack : null
-      });
-    } catch (err) {
-      this.logger.error(`Error rendering error template: ${err.message}`, err);
-      return `<h1>Error ${statusCode}</h1><p>${errorMessage}</p>`;
-    }
   }
 }
 

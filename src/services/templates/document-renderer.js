@@ -55,6 +55,39 @@ export class DocumentRenderer {
     return this.shell(body, { title: item.name || '', metadata: {}, locale: undefined, assets: [] }, shared);
   }
 
+  /**
+   * Whether the set declares an error template for a status, or for every status (`default`).
+   * @param {number} status
+   */
+  hasErrorTemplate(status) {
+    return Boolean(this.errorTemplate(status));
+  }
+
+  errorTemplate(status) {
+    const errors = this.manifest.errors || {};
+    const entry = errors[String(status)] || errors.default;
+    return entry ? entry.template : null;
+  }
+
+  /**
+   * The document of an error answer, from the error template the set declares for the status, or
+   * for `default`, inside the shell. The template receives the status; the shell an empty title,
+   * empty metadata and the locale of the context. No page assets apply.
+   * @param {number} status
+   * @param {Object} [options]
+   * @param {Object} [options.shared] - the shared data of the context: published documents and menus
+   * @param {string} [options.locale] - the effective locale of the context
+   * @returns {string|null} the document, or null if the set declares no error template
+   */
+  error(status, { shared = {}, locale } = {}) {
+    const template = this.errorTemplate(status);
+    if (!template) {
+      return null;
+    }
+    const body = this.templates.render(template, { status }, { shared, locale });
+    return this.shell(body, { title: '', metadata: {}, locale, assets: [] }, shared);
+  }
+
   shell(body, { title, metadata, locale, assets }, shared) {
     const publicPath = this.manifest.publicPath.replace(/\/+$/, '');
     const fromSet = file => `${publicPath}/${file.replace(/^\/+/, '')}`;

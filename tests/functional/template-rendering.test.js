@@ -243,9 +243,9 @@ describe('Template Rendering', () => {
       expect(response.status).toBe(404);
       expect(response.type).toMatch(/html/);
       
-      // Basic text verification (more resilient)
-      expect(response.text).toMatch(/Error/i);
-      expect(response.text).toMatch(/not found/i);
+      expect(response.text).toMatch(/404/);
+      expect(response.text).not.toContain('/api/v1');
+      expect(response.text).not.toContain('Frontend Server');
     });
   });
 

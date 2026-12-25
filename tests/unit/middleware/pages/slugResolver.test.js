@@ -78,6 +78,24 @@ describe('Slug Resolver Middleware', () => {
       expect(await resolve('/about/widget-x')).toBeUndefined();
     });
 
+    test('keeps the nearest page above an unmatched path', async () => {
+      const req = { path: '/about/missing/deeper' };
+      await createSlugResolver(pagesMiddleware)(req, {}, jest.fn());
+      expect(req.resolvedPage).toBeUndefined();
+      expect(req.nearestPage).toEqual(mockPages[1]);
+    });
+
+    test('keeps no nearest page for a matched path or without a root page', async () => {
+      const matched = { path: '/about' };
+      await createSlugResolver(pagesMiddleware)(matched, {}, jest.fn());
+      expect(matched.nearestPage).toBeUndefined();
+
+      pagesMiddleware = { repository: new MemoryRepository() };
+      const empty = { path: '/about' };
+      await createSlugResolver(pagesMiddleware)(empty, {}, jest.fn());
+      expect(empty.nearestPage).toBeUndefined();
+    });
+
     test('should handle path with query parameters', async () => {
       expect(await resolve('/about?param=value')).toEqual(mockPages[1]);
     });

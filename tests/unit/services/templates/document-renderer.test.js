@@ -49,6 +49,49 @@ describe('DocumentRenderer', () => {
 
   const text = (value) => ({ id: value, type: 'text', data: { text: value } });
 
+  describe('error documents', () => {
+    let location;
+    let withErrors;
+
+    beforeAll(() => {
+      location = fs.mkdtempSync(path.join(os.tmpdir(), 'document-renderer-errors-'));
+      const errorFiles = {
+        ...files,
+        [MANIFEST_FILE]: { ...files[MANIFEST_FILE], errors: { 404: { template: '@not-found' }, default: { template: '@error' } } },
+        'templates/errors/not-found.hbs': '<h1>{{status}} {{lang.notFound}}</h1>',
+        'templates/errors/error.hbs': '<h1>{{status}} {{lang.failed}}</h1>'
+      };
+      for (const [relative, content] of Object.entries(errorFiles)) {
+        fs.mkdirSync(path.dirname(path.join(location, relative)), { recursive: true });
+        fs.writeFileSync(path.join(location, relative), typeof content === 'string' ? content : JSON.stringify(content));
+      }
+      const prepared = prepareTemplateSet({ location });
+      expect(prepared.problems).toEqual([]);
+      withErrors = new DocumentRenderer(prepared);
+    });
+
+    afterAll(() => {
+      fs.rmSync(location, { recursive: true, force: true });
+    });
+
+    const shared = { lang: { notFound: 'Not here', failed: 'Broken' } };
+
+    test('renders the template of the status inside the shell, with an empty title and the locale', () => {
+      expect(withErrors.hasErrorTemplate(404)).toBe(true);
+      expect(withErrors.error(404, { shared, locale: 'en-GB' })).toBe('<html lang="en-GB"><title></title><link href="/assets/css/main.css">'
+        + '<h1>404 Not here</h1><script src="/assets/js/main.js"></script></html>');
+    });
+
+    test('renders the default template for another status', () => {
+      expect(withErrors.error(500, { shared })).toContain('<h1>500 Broken</h1>');
+    });
+
+    test('renders nothing when the set declares no error template', () => {
+      expect(documents.hasErrorTemplate(404)).toBe(false);
+      expect(documents.error(404, { shared })).toBeNull();
+    });
+  });
+
   test('renders a page with the templates its types name, inside the shell', () => {
     const html = documents.page({
       id: 'p', name: 'Home', metadata: { title: 'Welcome' }, locale: 'en-US',

@@ -1,16 +1,12 @@
-{{!-- Default error template for Handlebars --}}
-<div class="error">
-  <h1>Error {{statusCode}}</h1>
+{{!-- Generic error template: the fallback of generic page and item rendering. Neutral on purpose. --}}
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{statusCode}} {{message}}</title>
+</head>
+<body>
+  <h1>{{statusCode}}</h1>
   <p>{{message}}</p>
-
-  {{#if stack}}
-  <div class="error-details">
-    <h3>Error Details:</h3>
-    <pre>{{stack}}</pre>
-  </div>
-  {{/if}}
-
-  <div class="actions">
-    <a href="/api/v1/pages">Back to Pages</a>
-  </div>
-</div>
+</body>
+</html>

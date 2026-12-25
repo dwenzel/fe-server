@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- Error pages for the project: an HTML error answer, such as 404 for an unknown address, shows the page the source names for the status in the shared document `errors`, else the error template the set declares in its manifest under `errors`, else a built-in page. The answer stays at the requested address with the error status. Locale, shared data and menus come from the nearest stored page above the address.
+- The backend accepts the shared document `errors` whether or not the set lists it; the name is reserved for error pages.
+- The example set declares a `default` error template.
+
+### Changed
+
+- The built-in error page is a plain document with the status and a short message. It no longer uses the layout `layouts/main` of the set, and it shows no server name, no links into the API and no stack trace. The generic `errors/error` templates of the default and example sets are neutral too.
+- An error while delivering a page requested as HTML is answered with the error page instead of a JSON error.
+
 ## 0.5.0 – 2026-12-24
 
 Pug and Mustache become optional template engines; the server and the image carry only Handlebars. Installations with a set in Pug or Mustache must install its library, see the breaking change below. Sets in Handlebars need no action. Type definitions can bind selections for templates, so that the picked entries reach a template under their own key and in the shape it expects.

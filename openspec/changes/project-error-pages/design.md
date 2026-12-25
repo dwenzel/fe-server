@@ -34,10 +34,9 @@ A Handlebars set renders documents through `DocumentRenderer`: `page()` and `ite
 A new module, `src/services/content/error-answers.js`, takes `{ status, path?, locale?, page? }` and returns the HTML. It walks the order:
 1. page named in `errors`;
 2. set template;
-3. built-in page;
-4. minimal fragment.
+3. built-in page.
 
-Each step is tried in a `try`. A failure is logged and leads to the next step.
+Each step is tried in a `try`. A failure is logged and leads to the next step. The built-in page is built in code (decision 7) and cannot fail, so no further step follows it. The minimal fragment remains only as the fallback of generic rendering in `renderContent`.
 
 The router's five callers use it, and `renderError` remains only as the built-in step.
 
@@ -56,6 +55,8 @@ For errors without an address (unknown id, render failure), the context is:
 
 ### 3. Reading `errors` outside the set's shared list
 The service reads `errors` with `repository.getShared('errors', locale)` and falls back to the document without a locale, like `forLocale`. It does so whether or not the set lists `errors` under `shared`.
+
+The backend accepts the shared document `errors` for publishing whether or not the set lists it; any other name the set does not list is still refused. Reading, listing and removing it work like any shared document.
 
 The locale is the effective locale of the context page.
 
@@ -91,11 +92,15 @@ Only Handlebars sets have a shell. Manifest validation rejects `errors` in a set
 All problems are reported together, like the menu and search checks.
 
 ### 7. Neutral built-in page
-`templates/templates/handlebars/errors/error.hbs` becomes a complete document of its own, with no layout. It shows the status and a short message, with no stack, no API links and no server name.
+Today `renderError` renders the generic template `errors/error` of the *active* set (below `templates/<language>/` of the set or its bundle) inside that set's `layouts/main`. Sets that started from the default set carry copies of the prototype's `errors/error.hbs` and `layouts/main.hbs`, so they show the prototype page although they never chose it.
 
-The messages stay generic ("Page not found", "The page could not be displayed").
+The built-in step is therefore produced by the server itself: a small, complete HTML document built in code, independent of the active set. It shows the status and a short, generic message ("Page not found", "The page could not be displayed"), with the text escaped. It has no stack, no API links and no server name.
 
-The development-only stack output is dropped. Logs carry the cause.
+`TemplateRenderer.renderError` is removed, because page delivery no longer uses it.
+
+The generic `errors/error` templates of the default set and the example sets stay only as the fallback of the generic page and item rendering in `renderContent`. They are made neutral in the same way (no stack, no API links, no layout).
+
+*Alternative:* keep rendering the active set's `errors/error`. That would leave every copied prototype page in place, and a set would have two ways to style errors.
 
 ### 8. Caching
 Error answers already have a status other than 200, and the cache keeps only 200 answers. No change is needed. A test covers that a named error page answering 404 is not stored, since it renders like a cacheable page.

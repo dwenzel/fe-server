@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { EngineRegistry } from '../../../../src/services/templates/engines.js';
-import { loadTemplateSet, checkManifest, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference, validateTemplateSet, prepareTemplateSet, selectStartSet } from '../../../../src/services/templates/template-set.js';
+import { loadTemplateSet, checkManifest, checkErrors, MANIFEST_FILE, indexTemplates, handleOfFile, handleOfReference, validateTemplateSet, prepareTemplateSet, selectStartSet } from '../../../../src/services/templates/template-set.js';
 
 const manifest = {
   name: 'example',
@@ -148,6 +148,23 @@ describe('Template sets', () => {
     ]);
   });
 
+  test('accepts error templates by status and default, and reports every problem of the errors section', () => {
+    expect(checkManifest({ ...manifest, errors: { 404: { template: '@not-found' }, default: { template: '@error--plain' } } })).toEqual([]);
+    expect(checkManifest({ ...manifest, errors: { 302: { template: '@x' }, 404: '@x', 500: { template: 'x' } } })).toEqual([
+      'manifest entry "errors" has the key "302"; keys are statuses from 400 to 599 or default',
+      'manifest entry "errors": 404 must be an object with the handle of a template, such as { "template": "@not-found" }',
+      'manifest entry "errors": 500 must be an object with the handle of a template, such as { "template": "@not-found" }'
+    ]);
+    expect(checkManifest({ ...manifest, errors: [] })).toEqual(['manifest entry "errors" must be an object']);
+    expect(checkErrors({ 600: { template: '@x' }, abc: { template: '@x' } }, 'handlebars')).toHaveLength(2);
+  });
+
+  test('rejects error templates in a set without a shell', () => {
+    expect(checkManifest({ ...manifest, language: 'pug', errors: { default: { template: '@error' } } })).toEqual([
+      'manifest entry "errors" needs a set with a shell; a set in pug has none'
+    ]);
+  });
+
   describe('handles', () => {
     test('a template is addressed by @ and its file name, wherever it is located', () => {
       const location = path.join(root, 'set');
@@ -212,6 +229,15 @@ describe('Template sets', () => {
       expect(types.get('item', 'teaser').template).toBe('@text--plain');
       expect([...handles.keys()].sort()).toEqual(['@page', '@shell', '@text']);
       expect(sources.size).toBe(3);
+    });
+
+    test('checks that the error templates are in the set', () => {
+      const { problems } = validate({
+        ...validSet,
+        [MANIFEST_FILE]: { ...manifest, errors: { 404: { template: '@not-found' }, default: { template: '@page--error' } } }
+      });
+
+      expect(problems).toEqual(['manifest entry "errors": 404 names the template @not-found, which is not in the set']);
     });
 
     test('checks the search section against the types of the set', () => {

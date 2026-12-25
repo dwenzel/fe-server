@@ -78,12 +78,27 @@ export function describeRepository(name, create, destroy = async () => {}) {
         expect(await repository.resolvePath(['en', 'missing'])).toBeNull();
       });
 
+      test('finds the nearest page above a path', async () => {
+        const root = { id: uuidv4(), isRoot: true, slug: '' };
+        const en = { id: uuidv4(), parent: root.id, slug: 'en', locale: 'en-US' };
+        const news = { id: uuidv4(), parent: en.id, slug: 'news' };
+        for (const page of [root, en, news]) {
+          await repository.replacePage(page, null);
+        }
+
+        expect(await repository.resolveNearest(['en', 'news'])).toEqual({ page: news, complete: true });
+        expect(await repository.resolveNearest([])).toEqual({ page: root, complete: true });
+        expect(await repository.resolveNearest(['en', 'missing', 'deeper'])).toEqual({ page: en, complete: false });
+        expect(await repository.resolveNearest(['missing'])).toEqual({ page: root, complete: false });
+      });
+
       test('resolves nothing without a root page', async () => {
         await repository.replacePage({ id: uuidv4(), slug: 'loose' }, null);
 
         expect(await repository.rootPage()).toBeNull();
         expect(await repository.resolvePath([])).toBeNull();
         expect(await repository.resolvePath(['loose'])).toBeNull();
+        expect(await repository.resolveNearest(['loose'])).toEqual({ page: null, complete: false });
       });
     });
 

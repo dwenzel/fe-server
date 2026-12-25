@@ -46,6 +46,7 @@ describe('Recording repository reads', () => {
     ['rootPage', r => r.rootPage(), [`page:${ROOT}`, 'tree']],
     ['childrenOf', r => r.childrenOf(ABOUT), [`page:${ABOUT}`, `page:${TEAM}`, 'tree']],
     ['resolvePath', r => r.resolvePath(['about', 'team']), [`page:${TEAM}`, 'tree']],
+    ['resolveNearest', r => r.resolveNearest(['about', 'missing']), [`page:${ABOUT}`, 'tree']],
     ['listPages', r => r.listPages(), ['pages:*', 'tree']],
     ['getItem', r => r.getItem(ITEM), [`item:${ITEM}`]],
     ['slotsOf a page', r => r.slotsOf('page', ABOUT), [`page:${ABOUT}`]],

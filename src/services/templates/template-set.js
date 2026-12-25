@@ -74,6 +74,9 @@ export function checkManifest(manifest) {
       problems.push('"search" names shared data or a menu, but holds the search data of results pages');
     }
   }
+  if (manifest.errors !== undefined) {
+    problems.push(...checkErrors(manifest.errors, manifest.language));
+  }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
       problems.push(`manifest entry "${entry}" is missing`);
@@ -82,6 +85,35 @@ export function checkManifest(manifest) {
     const result = check(manifest[entry]);
     if (result !== true) {
       problems.push(`manifest entry "${entry}" ${result}`);
+    }
+  }
+  return problems;
+}
+
+/** A key of the manifest entry `errors`: an HTTP error status, or `default`. */
+const isErrorKey = key => key === 'default' || (/^[45]\d\d$/.test(key));
+
+/**
+ * Checks the optional manifest entry `errors`: { "<400..599>"|default: { template: "@handle" } }.
+ * Error templates render inside the shell, which only Handlebars sets have. Whether the handles
+ * exist is checked with the templates of the set (validateTemplateSet).
+ * @returns {Array<string>} problems
+ */
+export function checkErrors(entry, language) {
+  const prefix = 'manifest entry "errors"';
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    return [`${prefix} must be an object`];
+  }
+  const problems = [];
+  if (language !== undefined && language !== 'handlebars') {
+    problems.push(`${prefix} needs a set with a shell; a set in ${language} has none`);
+  }
+  for (const [key, value] of Object.entries(entry)) {
+    if (!isErrorKey(key)) {
+      problems.push(`${prefix} has the key "${key}"; keys are statuses from 400 to 599 or default`);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value) || !(isText(value.template) && value.template.startsWith('@'))) {
+      problems.push(`${prefix}: ${key} must be an object with the handle of a template, such as { "template": "@not-found" }`);
     }
   }
   return problems;
@@ -289,6 +321,14 @@ export function validateTemplateSet(set, engines = installedEngines) {
 
   if (!handles.has(handleOfReference(set.manifest.shell))) {
     problems.push(`the shell template ${set.manifest.shell} is not in the set`);
+  }
+
+  if (set.manifest.errors && typeof set.manifest.errors === 'object') {
+    for (const [key, value] of Object.entries(set.manifest.errors)) {
+      if (value && isText(value.template) && !handles.has(handleOfReference(value.template))) {
+        problems.push(`manifest entry "errors": ${key} names the template ${value.template}, which is not in the set`);
+      }
+    }
   }
 
   if (types && set.manifest.search !== undefined) {
