@@ -8,11 +8,14 @@ This page starts a server with the example template set, publishes two pages and
 git clone https://github.com/dwenzel/fe-server.git
 cd fe-server
 docker build -t fortlet-server .
+export API_KEY="$(openssl rand -hex 32)"
 docker run --rm -p 8080:8080 \
   -v "$PWD/examples/example-set:/srv/set:ro" \
-  -e API_KEY=secret \
+  -e API_KEY \
   fortlet-server
 ```
+
+The key must have at least 32 characters. The commands below send it as `$API_KEY`; in another terminal, set the variable to the same value first.
 
 The version endpoint names the active template set:
 
@@ -32,7 +35,7 @@ Every site has one root page. It is delivered at `/`. The source chooses the ids
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/backend/pages \
-  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{
     "id": "11111111-1111-4111-8111-111111111111",
     "isRoot": true,
@@ -51,7 +54,7 @@ A batch takes several entries. This one publishes a page with a list, and a news
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/backend/batch \
-  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{
     "entries": [
       { "action": "publish", "page": {
@@ -97,7 +100,7 @@ The answer has status 404 and shows the error template of the example set, with 
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/backend/pages \
-  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{
     "id": "66666666-6666-4666-8666-666666666666",
     "parent": "11111111-1111-4111-8111-111111111111",
@@ -106,7 +109,7 @@ curl -X POST http://localhost:8080/api/v1/backend/pages \
     "data": { "description": "This page does not exist. Try the news." }
   }'
 curl -X PUT http://localhost:8080/api/v1/backend/shared/errors \
-  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{ "404": "66666666-6666-4666-8666-666666666666" }'
 ```
 

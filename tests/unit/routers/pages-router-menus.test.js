@@ -18,7 +18,7 @@ import { createPagesRouter } from '../../../src/routers/pagesRouter.js';
 jest.mock('../../../src/services/logger.js', () => ({ __esModule: true, default: { info() {}, warn() {}, error() {}, debug() {} } }));
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
-const KEY = { 'X-Api-Key': 'test-api-key' };
+const KEY = { 'X-Api-Key': process.env.API_KEY };
 const prepared = prepareTemplateSet({ location: 'examples/example-set' });
 
 describe('Pages router with a page tree cache', () => {

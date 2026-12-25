@@ -12,7 +12,7 @@ import { ContentStore } from '../../../src/services/content/content-store.js';
 import { TypeRegistry } from '../../../src/services/types/type-registry.js';
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
-const KEY = { 'X-Api-Key': 'test-api-key' };
+const KEY = { 'X-Api-Key': process.env.API_KEY };
 
 const registry = new TypeRegistry([
   { name: 'default', kind: 'page', slots: { main: {} } },

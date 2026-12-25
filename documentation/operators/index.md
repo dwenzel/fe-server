@@ -17,7 +17,7 @@ docker run -d --name my-site -p 8080:8080 \
 
 - **`/data`** holds the content database and the uploaded files. Without a volume, they are lost when the container is removed.
 - **`/srv/set`** is the project's [template set](/operators/template-sets), mounted or copied into an image of the project's own.
-- **`API_KEY`** protects the backend API. There is no built-in key; the server does not start without one.
+- **`API_KEY`** protects the backend API. There is no built-in key; the server does not start without one or with one shorter than 32 characters. Generate it, for example with `openssl rand -hex 32`.
 
 [Container image](/operators/container) describes paths, permissions, health, stopping, memory and upgrades.
 
@@ -61,7 +61,7 @@ An empty server answers 404 for every page until a source has [published](/publi
 
 ## Checklist for a public server
 
-- Set `API_KEY` to a secret of its own for each target.
+- Set `API_KEY` to a generated secret of its own for each target (`openssl rand -hex 32`).
 - Set `TARGET_NAME`, so that a source cannot write to the wrong server by mistake.
 - Keep the database and the uploaded files on a persistent volume and [back it up](/operators/running#backup).
 - Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only.

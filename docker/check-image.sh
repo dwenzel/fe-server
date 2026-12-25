@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks a built server image the way an operator runs it:
 #   docker/check-image.sh [image]   (default fortlet-server:check)
-# - without API_KEY the container does not start and names the setting
+# - without API_KEY, or with one shorter than 32 characters, the container does not start and
+#   names the setting
 # - with a key and the example set mounted read-only (root filesystem read-only too) it becomes
 #   healthy, a page published through the API is delivered, and the content is written under /data
 # - the server process does not run as root
@@ -15,7 +16,7 @@ IMAGE="${1:-fortlet-server:check}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="fortlet-image-check-$$"
 PORT="${CHECK_PORT:-18080}"
-KEY="image-check-key"
+KEY="image-check-key-0123456789abcdef0123456789"
 PAGE_ID="3f1d2c4b-5a6e-4f70-8b91-a2c3d4e5f607"
 
 fail() { echo "FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -20 >&2 || true; exit 1; }
@@ -28,6 +29,14 @@ if output="$(docker run --rm "$IMAGE" 2>&1)"; then
   fail "the container started without API_KEY"
 fi
 grep -q "API_KEY" <<<"$output" || fail "the message does not name API_KEY: $output"
+echo "   refused: $(tail -1 <<<"$output" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-100)"
+
+echo "1b. With an API_KEY shorter than 32 characters"
+if output="$(docker run --rm -e API_KEY=short-key "$IMAGE" 2>&1)"; then
+  fail "the container started with a short API_KEY"
+fi
+grep -q "API_KEY: must have at least 32 characters" <<<"$output" || fail "the message does not name the minimum: $output"
+grep -q "short-key" <<<"$output" && fail "the message contains the key: $output"
 echo "   refused: $(tail -1 <<<"$output" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-100)"
 
 echo "2. With a key and the example set"

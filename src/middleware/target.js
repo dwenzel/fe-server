@@ -6,7 +6,7 @@
  * Reads pass, and so do requests without a valid API key: they are refused by the route itself,
  * so that the guard does not answer for a client that may not write.
  */
-import config from '../config.js';
+import { apiKeyMatches } from './auth.js';
 
 export const TARGET_HEADER = 'X-Target';
 
@@ -18,7 +18,7 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export function createTargetGuard(name) {
   return (req, res, next) => {
     const stated = req.header(TARGET_HEADER);
-    if (READS.has(req.method) || stated === undefined || req.header('X-Api-Key') !== config.api.key || stated === name) {
+    if (READS.has(req.method) || stated === undefined || !apiKeyMatches(req.header('X-Api-Key')) || stated === name) {
       return next();
     }
     const error = name

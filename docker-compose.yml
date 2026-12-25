@@ -9,7 +9,8 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=8080
-      - API_KEY=test-api-key
+      # A known key for trying out and tests, long enough to start (at least 32 characters)
+      - API_KEY=compose-test-key-not-for-production-use
       # Full text search; with the profile "search" Solr and Tika run next to the server
       - SEARCH_ENGINE=${SEARCH_ENGINE:-off}
       - SEARCH_SOLR_URL=${SEARCH_SOLR_URL:-http://solr:8983/solr/fortlet}
@@ -44,7 +45,7 @@ services:
     environment:
       - NODE_ENV=test
       - API_URL=http://api:8080
-      - API_KEY=test-api-key
+      - API_KEY=compose-test-key-not-for-production-use
       - TEST_TYPE=${TEST_TYPE:-all}
     volumes:
       - ./.build/reports:/app/.build/reports
