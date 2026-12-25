@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.0 – 2026-12-26
+
+Security release. The backend API limits failed authentication per address and can be restricted to a port and to client addresses of its own. Cross-origin access is limited to public reads, every response carries security headers, and the image contains no package manager and is scanned for vulnerabilities. Installations that derive an image to add Pug or Mustache, or that frame Fortlet pages from another origin, must act, see the breaking changes below.
+
+### Breaking changes
+
+- The image contains no package manager (npm, npx, corepack, yarn). A derived image that runs `npm install` on top of the published one fails. Install optional template engines in a build stage of the derived image and copy `engines/` in, as described under Optional template engines in the container documentation.
+- Responses carry `X-Frame-Options: SAMEORIGIN`. A page of another origin can no longer show Fortlet pages in a frame. `FRAME_OPTIONS=off` restores the previous behaviour, `DENY` forbids frames altogether.
+
+### Security
+
+- Failed authentication at the backend API is limited per client address: after `AUTH_FAILURE_LIMIT` failures (default 10) within `AUTH_FAILURE_WINDOW` seconds (default 60), the address is answered with 429 and `Retry-After` for that time, without comparing the key. `AUTH_FAILURE_LIMIT=0` turns the limit off. Behind a reverse proxy, `TRUST_PROXY` names the proxies trusted to give the client address in `X-Forwarded-For`; without it, the limit counts the proxy's address.
+- The backend API can be restricted: `BACKEND_PORT` gives it a port of its own (listening on `BACKEND_HOST`), which serves only the backend API and the health endpoint; backend paths then answer 404 on the public port. `BACKEND_ALLOWED_ADDRESSES` takes addresses and CIDR ranges (IPv4, IPv6); backend requests from other addresses answer 403. Without these settings, nothing changes.
+- CORS headers are sent only for public reads (GET and HEAD outside `/api/<version>/backend`) and without credentials. Before, every path, the backend API included, allowed any origin. `CORS_ORIGINS` takes `*` (default), `off`, or a comma-separated list of origins.
+- Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options` (see above), and no longer `X-Powered-By`. `HSTS_MAX_AGE` adds `Strict-Transport-Security`. `SECURITY_HEADERS=off` leaves all of them to a reverse proxy.
+- The server does not start with an unusable value in one of these settings; it names the setting and exits with status 1.
+
+### Development
+
+- CI scans the container image before it is pushed and fails on high or critical vulnerabilities that have a fixed version; it also scans the published `latest` image nightly. Images up to 0.6.0 fail the nightly scan because of the npm they contain; 0.7.0 does not contain it.
+- Dependabot groups the updates of `@babel/*`; the Babel plugin `syntax-import-meta` was removed.
+- The logger test waits for its log files instead of a fixed time.
+
 ## 0.6.0 – 2026-12-25
 
 An unknown address or a page that cannot be displayed now shows an error page of the project instead of the server's prototype page. The API key is compared in constant time and must have at least 32 characters; installations with a shorter key must replace it, see the breaking change below.
