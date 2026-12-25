@@ -1,21 +1,31 @@
 name: Security Audit
 
-# Checks the dependencies of the server for known vulnerabilities with npm audit. It fails on
-# vulnerabilities of severity high or critical in runtime dependencies; the dev dependencies
-# are reported without failing. Runs nightly, by hand, and as a step of other workflows: the
-# tests (pushes and pull requests) and the container image (before anything is pushed).
+# Checks dependencies for known vulnerabilities with npm audit.
+# - Server: fails on vulnerabilities of severity high or critical in runtime dependencies; the
+#   dev dependencies are reported without failing.
+# - Documentation site (documentation/): fails on high or critical in any of its dependencies,
+#   which are all build tools of the published site.
+# Runs nightly for both, by hand, and as a step of other workflows: the tests (pushes and pull
+# requests) and the container image (before anything is pushed) for the server, the
+# documentation workflow (before the site is built and deployed) for the site.
 on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
   workflow_call:
+    inputs:
+      scope:
+        description: 'What to audit: server, documentation or all'
+        type: string
+        default: all
 
 permissions:
   contents: read
 
 jobs:
-  npm-audit:
-    name: npm audit
+  server:
+    name: npm audit (server)
+    if: inputs.scope != 'documentation'
     runs-on: ubuntu-latest
 
     steps:
@@ -33,3 +43,20 @@ jobs:
       - name: All dependencies (report only)
         if: always()
         run: npm audit || echo "::warning::npm audit reports vulnerabilities below the failure threshold or in dev dependencies; see the log"
+
+  documentation:
+    name: npm audit (documentation site)
+    if: inputs.scope != 'server'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: All dependencies (fails on high or critical)
+        run: npm audit --audit-level=high
+        working-directory: documentation

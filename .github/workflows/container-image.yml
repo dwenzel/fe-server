@@ -19,6 +19,8 @@ jobs:
   audit:
     name: Security Audit
     uses: ./.github/workflows/security-audit.yml
+    with:
+      scope: server
 
   image:
     name: Build, check and publish

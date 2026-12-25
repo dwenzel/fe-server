@@ -16,6 +16,8 @@ jobs:
   audit:
     name: Security Audit
     uses: ./.github/workflows/security-audit.yml
+    with:
+      scope: server
 
   unit-tests:
     name: Unit Tests

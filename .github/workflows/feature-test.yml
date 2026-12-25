@@ -17,6 +17,8 @@ jobs:
   audit:
     name: Security Audit
     uses: ./.github/workflows/security-audit.yml
+    with:
+      scope: server
 
   quick-test:
     name: Quick Feature Test
