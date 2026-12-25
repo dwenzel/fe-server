@@ -84,11 +84,28 @@ npx jest --config=jest.config.cjs tests/functional/menus.test.js
 | `test-matrix.yml` | both on Node.js 22 and 24 |
 | `docker-test.yml` | tests in Docker containers |
 | `feature-test.yml` | security audit and quick test of pushed feature branches |
-| `security-audit.yml` | `npm audit` of the server and of this site: nightly, by hand, and as part of the other workflows |
-| `container-image.yml` | for a release tag: security audit, then build, check and publication of the image |
+| `security-audit.yml` | `npm audit` of the server and of this site, and a vulnerability scan of the latest published image: nightly, by hand, and the audits as part of the other workflows |
+| `container-image.yml` | for a release tag: security audit, then build, check, vulnerability scan and publication of the image |
 | `documentation.yml` | security audit, build of this site; publication from `main` |
 
 The security audit of the server fails on vulnerabilities of severity high or critical in runtime dependencies (`npm audit --omit=dev --audit-level=high`). Vulnerabilities of lower severity and those in dev dependencies are reported in the log without failing. The audit of this site fails on high or critical vulnerabilities in any of its dependencies (`npm audit --audit-level=high` in `documentation/`), since they all build the published site. The test workflows and the image audit the server, the documentation workflow audits the site, and the nightly run audits both. It finds vulnerabilities that become known after a change was merged; GitHub sends its failure notice to the person who last changed the schedule in `security-audit.yml`. A failing audit blocks the release image or the publication of the site: nothing is pushed until the dependency is updated. Run it locally with `npm audit --omit=dev --audit-level=high`, and in `documentation/` with `npm audit --audit-level=high`.
+
+### Vulnerability scan of the image
+
+`docker/scan-image.sh <image>` scans a container image with [Trivy](https://trivy.dev), run as a container image pinned by version and digest. It fails on vulnerabilities of severity high or critical that have a fixed version, in Debian packages and in Node.js packages of the image; then it lists all known vulnerabilities without failing. The release workflow scans the amd64 image after `docker/check-image.sh` and before the login to the registry, so a failing scan publishes nothing; the arm64 image is built from the same base and lockfile and is not scanned separately. The nightly run scans `ghcr.io/dwenzel/fortlet-server:latest`. Run it locally on an image you built:
+
+```bash
+docker build -t fortlet-server:check .
+docker/scan-image.sh fortlet-server:check
+```
+
+After a finding:
+
+- In a Node.js package of the server: update the dependency, or pin a fixed version in `overrides`, as for a failing audit.
+- In the base image: rebuild. Debian and Node.js images are rebuilt with fixes; a new release, or a patch release of the current version, picks them up. When the nightly scan fails on the latest release, make a patch release.
+- When no fix applies to Fortlet, such as a vulnerable function the server never reaches: add the id to `.trivyignore`, with a comment giving the reason, who decided, and a date by which to look again. Remove the entry by that date or renew it with a new reason.
+
+The scanner is pinned in `docker/scan-image.sh`. Dependabot does not update it: to update, take the new version's digest (`docker buildx imagetools inspect aquasec/trivy:<version>`), change both in the script, and run the scan locally.
 
 ### Dependency updates
 

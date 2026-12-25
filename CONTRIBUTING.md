@@ -108,4 +108,7 @@ Example: `[BUGFIX] Keep the order of slot entries after removing a reference`
      at release time avoids conflicts between pull requests that are open at
      the same time.
   2. Tag the merge commit on `main` or on the support branch. The image is
-     published only if the security audit of the dependencies passes.
+     published only if the security audit of the dependencies, the image
+     check and the vulnerability scan of the image pass
+     (`docker/scan-image.sh`; see the contributor documentation for what to
+     do after a finding).

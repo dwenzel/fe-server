@@ -1,12 +1,14 @@
 name: Security Audit
 
-# Checks dependencies for known vulnerabilities with npm audit.
-# - Server: fails on vulnerabilities of severity high or critical in runtime dependencies; the
-#   dev dependencies are reported without failing.
-# - Documentation site (documentation/): fails on high or critical in any of its dependencies,
-#   which are all build tools of the published site.
-# Runs nightly for both, by hand, and as a step of other workflows: the tests (pushes and pull
-# requests) and the container image (before anything is pushed) for the server, the
+# Checks for known vulnerabilities.
+# - Server: npm audit fails on vulnerabilities of severity high or critical in runtime
+#   dependencies; the dev dependencies are reported without failing.
+# - Documentation site (documentation/): npm audit fails on high or critical in any of its
+#   dependencies, which are all build tools of the published site.
+# - Image: the latest published container image is scanned with docker/scan-image.sh, which
+#   fails on high or critical with a fix; the remedy is a patch release on a current base image.
+# Runs nightly for all three, by hand, and as a step of other workflows: the tests (pushes and
+# pull requests) and the container image (before anything is pushed) for the server, the
 # documentation workflow (before the site is built and deployed) for the site.
 on:
   schedule:
@@ -15,7 +17,7 @@ on:
   workflow_call:
     inputs:
       scope:
-        description: 'What to audit: server, documentation or all'
+        description: 'What to audit: server, documentation, image or all'
         type: string
         default: all
 
@@ -25,7 +27,7 @@ permissions:
 jobs:
   server:
     name: npm audit (server)
-    if: inputs.scope != 'documentation'
+    if: inputs.scope != 'documentation' && inputs.scope != 'image'
     runs-on: ubuntu-latest
 
     steps:
@@ -46,7 +48,7 @@ jobs:
 
   documentation:
     name: npm audit (documentation site)
-    if: inputs.scope != 'server'
+    if: inputs.scope != 'server' && inputs.scope != 'image'
     runs-on: ubuntu-latest
 
     steps:
@@ -60,3 +62,18 @@ jobs:
       - name: All dependencies (fails on high or critical)
         run: npm audit --audit-level=high
         working-directory: documentation
+
+  image:
+    name: Vulnerability scan (latest image)
+    if: inputs.scope != 'server' && inputs.scope != 'documentation'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The image is public; the pull needs no login
+      - name: Pull the latest release
+        run: docker pull ghcr.io/dwenzel/fortlet-server:latest
+
+      - name: Scan (fails on high or critical with a fix)
+        run: docker/scan-image.sh ghcr.io/dwenzel/fortlet-server:latest
