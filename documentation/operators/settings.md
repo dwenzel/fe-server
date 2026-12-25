@@ -8,7 +8,7 @@ The server is configured with environment variables, read once at start.
 |---|---|---|
 | `PORT` | `8080` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Address the server listens on |
-| `API_KEY` | none, required | Key expected in the `X-Api-Key` header of the backend API. The server does not start without it (except with `NODE_ENV=test`, where tests set their own) |
+| `API_KEY` | none, required | Key expected in the `X-Api-Key` header of the backend API. At least 32 characters, for example from `openssl rand -hex 32`. The server does not start without it or with a shorter one (except with `NODE_ENV=test`, where tests set their own) |
 | `TARGET_NAME` | none | Name of the [target](/publishers/targets) this server serves; a write stating another target is refused |
 | `BODY_LIMIT` | `10mb` | Largest JSON request body; a larger one is answered with 413. File uploads have their own limit, `FILE_MAX_SIZE` |
 | `LOG_LEVEL` | `info` | Lowest level that is logged: `error`, `warn`, `info` or `debug` |

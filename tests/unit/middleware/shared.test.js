@@ -9,7 +9,7 @@ import { SharedData } from '../../../src/services/content/shared-data.js';
 import { MemoryRepository } from '../../../src/services/storage/memory-repository.js';
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
-const KEY = { 'X-Api-Key': 'test-api-key' };
+const KEY = { 'X-Api-Key': process.env.API_KEY };
 
 describe('Shared data endpoints', () => {
   let app;

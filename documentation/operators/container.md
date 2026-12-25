@@ -21,7 +21,7 @@ docker run -d --name my-site -p 8080:8080 \
   ghcr.io/dwenzel/fortlet-server:0.5
 ```
 
-The server does not start without `API_KEY`; the image contains no key and no other secret. It reports the missing setting and exits with status 1.
+The server does not start without `API_KEY` or with one shorter than 32 characters; the image contains no key and no other secret. It reports the setting and exits with status 1. Generate a key with `openssl rand -hex 32`.
 
 | Path | Content |
 |------|---------|
@@ -109,7 +109,7 @@ The content is kept in the volume and need not be published again. To return to 
 
 ```bash
 docker build -t fortlet-server .
-docker run --rm -p 8080:8080 -e API_KEY=secret fortlet-server
+docker run --rm -p 8080:8080 -e API_KEY="$(openssl rand -hex 32)" fortlet-server
 ```
 
 `npm run docker:build` and `npm run docker:run` do the same; the latter passes `API_KEY` from the environment.

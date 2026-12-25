@@ -43,24 +43,29 @@ frontend project  --- deploy: templates --->  +-----------------+
 With Docker, using the example template set:
 
 ```bash
+export API_KEY="$(openssl rand -hex 32)"
 docker build -t fortlet-server .
 docker run --rm -p 8080:8080 \
   -v "$PWD/examples/example-set:/srv/set:ro" \
-  -e API_KEY=secret \
+  -e API_KEY \
   fortlet-server
 ```
+
+In another terminal, set `API_KEY` to the same value before running the commands below.
 
 Publish a root page and open `http://localhost:8080/`:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/backend/pages \
-  -H 'X-Api-Key: secret' -H 'Content-Type: application/json' \
+  -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{ "id": "11111111-1111-4111-8111-111111111111", "isRoot": true, "name": "Home", "data": { "description": "Welcome" } }'
 ```
 
 Released versions are published as the image `ghcr.io/dwenzel/fortlet-server`, see [Container image](https://dwenzel.github.io/fe-server/operators/container).
 
-Without Docker, the server needs Node.js 22.13 or later: `npm ci`, then `API_KEY=secret npm start`.
+Without Docker, the server needs Node.js 22.13 or later: `npm ci`, then `API_KEY="$(openssl rand -hex 32)" npm start`.
+
+The API key must have at least 32 characters; the server does not start with a shorter one.
 
 ## Documentation
 

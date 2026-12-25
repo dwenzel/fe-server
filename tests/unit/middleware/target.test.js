@@ -6,7 +6,7 @@ import express from 'express';
 import request from 'supertest';
 import { createTargetGuard } from '../../../src/middleware/target.js';
 
-const KEY = 'test-api-key';
+const KEY = process.env.API_KEY;
 
 const appFor = name => {
   const app = express();
