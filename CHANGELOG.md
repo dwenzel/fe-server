@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 – 2026-12-25
+
+An unknown address or a page that cannot be displayed now shows an error page of the project instead of the server's prototype page. The API key is compared in constant time and must have at least 32 characters; installations with a shorter key must replace it, see the breaking change below.
+
+### Breaking changes
+
+- The API key must have at least 32 characters. Outside the test environment (`NODE_ENV=test`) the server does not start with a shorter `API_KEY`; it names the setting and its length and exits with status 1. Generate a key with `openssl rand -hex 32`, and give the publishing side the same key.
+
+### Security
+
+- The backend API compares the key sent in `X-Api-Key` in constant time (both values are hashed and compared with `timingSafeEqual`), so the time of a refused request reveals nothing about the key.
 
 ### Added
 
@@ -12,6 +22,12 @@
 
 - The built-in error page is a plain document with the status and a short message. It no longer uses the layout `layouts/main` of the set, and it shows no server name, no links into the API and no stack trace. The generic `errors/error` templates of the default and example sets are neutral too.
 - An error while delivering a page requested as HTML is answered with the error page instead of a JSON error.
+- The Compose file uses a 32-character test key (`compose-test-key-not-for-production-use`) instead of `test-api-key`.
+
+### Development
+
+- CI audits dependencies with `npm audit`, nightly and as a step of other workflows. The server fails on high or critical vulnerabilities in its runtime dependencies, before the tests and before an image is pushed. The documentation site fails on high or critical in any of its dependencies, before it is built and deployed.
+- Dependabot proposes updates for npm (server and documentation site) and GitHub Actions.
 
 ## 0.5.0 – 2026-12-24
 
