@@ -45,6 +45,8 @@ jobs:
         env:
           NODE_ENV: test
           TEST_RESET: 'true'
+          # Several tests send wrong keys on purpose; the limit has a test of its own
+          AUTH_FAILURE_LIMIT: '0'
           TEMPLATE_SET: examples/example-set
           SEARCH_ENGINE: sqlite
           FILE_REDIRECTS: /test-files/=https://files.example.org

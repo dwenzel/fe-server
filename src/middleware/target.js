@@ -4,9 +4,11 @@
  * that states no target is processed. A server without a name refuses every write that states one.
  *
  * Reads pass, and so do requests without a valid API key: they are refused by the route itself,
- * so that the guard does not answer for a client that may not write.
+ * so that the guard does not answer for a client that may not write. Requests from an address
+ * blocked after failed authentications pass as well, without their key being compared, so that
+ * the guard's answer does not tell a blocked client whether its key is right.
  */
-import { apiKeyMatches } from './auth.js';
+import { apiKeyMatches, authenticationBlocked } from './auth.js';
 
 export const TARGET_HEADER = 'X-Target';
 
@@ -18,7 +20,7 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export function createTargetGuard(name) {
   return (req, res, next) => {
     const stated = req.header(TARGET_HEADER);
-    if (READS.has(req.method) || stated === undefined || !apiKeyMatches(req.header('X-Api-Key')) || stated === name) {
+    if (READS.has(req.method) || stated === undefined || stated === name || authenticationBlocked(req) || !apiKeyMatches(req.header('X-Api-Key'))) {
       return next();
     }
     const error = name

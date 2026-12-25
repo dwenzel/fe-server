@@ -33,6 +33,7 @@ The content can also be restored by uploading the files and publishing everythin
 ## Access
 
 - The backend API (`/api/v1/backend/`) requires the header `X-Api-Key`. There is one key per server instance.
+- After `AUTH_FAILURE_LIMIT` failed authentications (default 10) within `AUTH_FAILURE_WINDOW` seconds (default 60), the client address is blocked for that many seconds: its backend requests answer 429 with `Retry-After`, also with the valid key, and the log names the address once. Other addresses and the public endpoints are not affected. Behind a proxy, see [below](#behind-a-reverse-proxy).
 - Everything else is public: pages, items, uploaded files, the query endpoints and the type definitions. Do not publish data that must not be read by everyone, even if no template shows it.
 - Every response allows requests from other origins (`Access-Control-Allow-Origin: *`).
 
@@ -43,9 +44,23 @@ The content can also be restored by uploading the files and publishing everythin
 | Every page answers 404 | No root page is published, or the content database is new, for example because no volume is mounted |
 | An unknown address shows a plain page with only the status | The source names no [error page](/templates/error-pages) in `errors`, and the set declares no error template; the log names the step that was missing or failed |
 | Publications are rejected with `undefined … type` | The configured template set is not active; see the log at start and `/api/v1/version` |
+| The backend API answers 429 with `Retry-After` | The client address reached `AUTH_FAILURE_LIMIT` failed authentications; the log names the address. Fix the source's key and wait for `Retry-After`. If the address is that of a reverse proxy, set `TRUST_PROXY` |
 | A write answers 409 and names a target | The source is configured for another target than `TARGET_NAME` |
 | A batch answers 413 | The request is larger than `BODY_LIMIT` |
 | An upload answers 413 or 415 | The file is larger than `FILE_MAX_SIZE`, or its type is not among `FILE_TYPES`. A 413 can also come from a proxy in front of the server |
 | Publications are rejected with `file … is not held by the server` | The source did not [upload](/publishers/files) the file first, or it was removed after `FILE_RETENTION` |
 | New content does not show | `X-Cache: HIT` on a server with several processes, see [Page cache](/operators/page-cache#several-server-processes) |
 | The process ends right after the start | A setting is not valid; the last error in the log names it |
+
+## Behind a reverse proxy
+
+Behind a reverse proxy, every request comes from the proxy's address. The server then counts the failed authentications of all clients together, and one client with a wrong key can block the content source. Set `TRUST_PROXY` so that the server takes the client address from `X-Forwarded-For`:
+
+```bash
+TRUST_PROXY=10.0.0.5        # the proxy's address
+TRUST_PROXY=10.0.0.0/24     # or the network the proxies are in
+TRUST_PROXY=1               # or: the first hop is a proxy
+```
+
+Name the proxy's address or network rather than `true`. With `true`, every client can choose its address by sending `X-Forwarded-For` itself, and so escape the limit. The limit is kept in memory: each server process counts on its own, and a restart clears the counts.
+
