@@ -16,7 +16,7 @@
 
 ## 4. Checks
 
-- [ ] 4.1 `openspec validate ci-security-audit --strict` passes, and the checks of the pull request pass, including the audit
+- [x] 4.1 `openspec validate ci-security-audit --strict` passes, and the checks of the pull request pass, including the audit
 
 ## Workflow follow-up
 
