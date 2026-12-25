@@ -63,6 +63,7 @@ An empty server answers 404 for every page until a source has [published](/publi
 
 - Set `API_KEY` to a generated secret of its own for each target (`openssl rand -hex 32`).
 - Set `TARGET_NAME`, so that a source cannot write to the wrong server by mistake.
+- Behind a reverse proxy, set `TRUST_PROXY` to the proxy's address, so that failed authentications are counted per client and not for the proxy, see [Behind a reverse proxy](/operators/running#behind-a-reverse-proxy).
 - Keep the database and the uploaded files on a persistent volume and [back it up](/operators/running#backup).
 - Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only.
 - If that proxy compresses responses, set `COMPRESSION=off`, see [Compression](/operators/compression).

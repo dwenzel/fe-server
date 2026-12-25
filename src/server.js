@@ -9,6 +9,9 @@ import { fileURLToPath } from 'url';
 import logger from './services/logger.js';
 import config from './config.js';
 import { apiKeyProblem } from './config/api-key.js';
+import { authLimitFrom, trustProxyFrom } from './config/auth-limit.js';
+import { createAuthFailureLimiter } from './middleware/authFailureLimiter.js';
+import { useAuthFailureLimiter } from './middleware/auth.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -75,6 +78,25 @@ if (config.testing.reset && !fs.existsSync(dataDir)) {
 
 // Create Express app
 const app = express();
+
+// Client address behind a reverse proxy (TRUST_PROXY), and the limit on failed authentication at
+// the backend API (AUTH_FAILURE_LIMIT failures within AUTH_FAILURE_WINDOW seconds block an address)
+try {
+  const trustProxy = trustProxyFrom(process.env);
+  app.set('trust proxy', trustProxy);
+  const authLimit = authLimitFrom(process.env);
+  useAuthFailureLimiter(authLimit.limit > 0 ? createAuthFailureLimiter({
+    ...authLimit,
+    onBlock: (address, seconds) => logger.warn(`Backend API: ${address} blocked for ${seconds} s after ${authLimit.limit} failed authentications`)
+  }) : null);
+  logger.info(authLimit.limit > 0
+    ? `Failed authentication: ${authLimit.limit} within ${authLimit.window} s block an address; trust proxy: ${trustProxy}`
+    : `Failed authentication: not limited; trust proxy: ${trustProxy}`);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
 const PORT = config.server.port;
 const HOST = config.server.host;
 

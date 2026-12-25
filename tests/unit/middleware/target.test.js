@@ -5,6 +5,8 @@ import { describe, test, expect } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 import { createTargetGuard } from '../../../src/middleware/target.js';
+import { useAuthFailureLimiter, validateApiKey } from '../../../src/middleware/auth.js';
+import { createAuthFailureLimiter } from '../../../src/middleware/authFailureLimiter.js';
 
 const KEY = process.env.API_KEY;
 
@@ -49,5 +51,19 @@ describe('Target guard', () => {
   test('reads and requests without a valid key pass to the route', async () => {
     expect((await request(appFor('production')).get('/write').set('X-Target', 'preview')).status).toBe(201);
     expect((await request(appFor('production')).post('/write').set('X-Api-Key', 'wrong').set('X-Target', 'preview').send({})).status).toBe(201);
+  });
+
+  test('a blocked address is passed to the route without its key being compared', async () => {
+    const app = express();
+    app.use(createTargetGuard('production'));
+    app.all('/write', validateApiKey, (req, res) => res.status(201).json({ applied: true }));
+    try {
+      useAuthFailureLimiter(createAuthFailureLimiter({ limit: 1, window: 30 }));
+      expect((await request(app).post('/write').set('X-Api-Key', 'wrong')).status).toBe(401);
+      const response = await request(app).post('/write').set('X-Api-Key', KEY).set('X-Target', 'preview');
+      expect(response.status).toBe(429);
+    } finally {
+      useAuthFailureLimiter(null);
+    }
   });
 });
