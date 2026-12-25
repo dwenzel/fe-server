@@ -8,6 +8,24 @@ import path from 'path';
 import winston from 'winston';
 import { createLogger } from '../../../src/services/logger.js';
 
+/**
+ * The text of a file once it matches, read again every 20 ms for up to 5 s. The file transports
+ * write after the logger has finished, and how long that takes depends on the load of the machine;
+ * a fixed wait made the test fail now and then in full runs (board #723).
+ */
+async function contentMatching(file, pattern) {
+  const deadline = Date.now() + 5000;
+  let content = '';
+  while (Date.now() < deadline) {
+    content = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (pattern.test(content)) {
+      return content;
+    }
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  return content;
+}
+
 describe('Logger', () => {
   let base;
 
@@ -44,8 +62,7 @@ describe('Logger', () => {
     logger.error('written to both files');
     logger.end();
     await finished;
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(fs.readFileSync(path.join(directory, 'combined.log'), 'utf8')).toMatch(/written to both files/);
-    expect(fs.readFileSync(path.join(directory, 'error.log'), 'utf8')).toMatch(/written to both files/);
+    expect(await contentMatching(path.join(directory, 'combined.log'), /written to both files/)).toMatch(/written to both files/);
+    expect(await contentMatching(path.join(directory, 'error.log'), /written to both files/)).toMatch(/written to both files/);
   });
 });
