@@ -3,7 +3,6 @@
  */
 import express from 'express';
 import http from 'http';
-import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -15,6 +14,8 @@ import { createAuthFailureLimiter } from './middleware/authFailureLimiter.js';
 import { useAuthFailureLimiter } from './middleware/auth.js';
 import { backendAccessFrom } from './config/backend-access.js';
 import { createListenerGuard, createAddressAllowlist } from './middleware/backendAccess.js';
+import { corsFrom } from './config/cors.js';
+import { createCors } from './middleware/cors.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -139,7 +140,18 @@ const compress = createCompression(compressionSettings);
 if (compress) {
   app.use(compress);
 }
-app.use(cors());
+// Cross-origin reads of public content; never for the backend API (CORS_ORIGINS, middleware/cors.js)
+let corsSettings;
+try {
+  corsSettings = corsFrom(process.env);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+const crossOrigin = createCors(corsSettings, config.api.version);
+if (crossOrigin) {
+  app.use(crossOrigin);
+}
 // JSON bodies are parsed for the API, except the content of an uploaded file, which the files
 // router reads as it is, whatever its media type
 app.use(exceptFileUploads(express.json({ limit: config.server.bodyLimit }), `/api/${config.api.version}/backend/files`));

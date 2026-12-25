@@ -68,4 +68,5 @@ An empty server answers 404 for every page until a source has [published](/publi
 - Run the server behind a reverse proxy that terminates TLS. The server speaks HTTP only.
 - If that proxy compresses responses, set `COMPRESSION=off`, see [Compression](/operators/compression).
 - Make the backend API unreachable for everyone but the content sources: with `BACKEND_PORT` on an internal interface, with `BACKEND_ALLOWED_ADDRESSES`, or in the proxy, see [Restricting the backend API](/operators/running#restricting-the-backend-api).
+- If only known frontends read content from the browser, list their origins in `CORS_ORIGINS`; set it to `off` if no frontend on another origin does.
 - Leave `TEST_RESET` unset.

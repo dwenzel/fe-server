@@ -15,6 +15,7 @@ The server is configured with environment variables, read once at start.
 | `AUTH_FAILURE_LIMIT` | `10` | Failed authentications at the backend API from one client address within `AUTH_FAILURE_WINDOW` after which that address is blocked: every backend request from it answers 429 with `Retry-After`, also with the valid key. `0` turns the limit off |
 | `AUTH_FAILURE_WINDOW` | `60` | Seconds in which failures are counted, and seconds an address stays blocked |
 | `TRUST_PROXY` | off | Reverse proxies trusted to name the client address in `X-Forwarded-For`: `true`, a number of hops, or a comma-separated list of addresses, CIDR ranges or `loopback`, `linklocal`, `uniquelocal`. Without it, the address of the connection is used. See [Behind a reverse proxy](/operators/running#behind-a-reverse-proxy) |
+| `CORS_ORIGINS` | `*` | Origins whose browser code may read public content (`GET`, `HEAD` outside `/api/v1/backend/`): `*` for any, a comma-separated list such as `https://www.example.org,https://app.example.org` (scheme, host and optional port, no path), or `off` for none. The backend API never allows cross-origin requests. An invalid value prevents the start |
 | `TARGET_NAME` | none | Name of the [target](/publishers/targets) this server serves; a write stating another target is refused |
 | `BODY_LIMIT` | `10mb` | Largest JSON request body; a larger one is answered with 413. File uploads have their own limit, `FILE_MAX_SIZE` |
 | `LOG_LEVEL` | `info` | Lowest level that is logged: `error`, `warn`, `info` or `debug` |

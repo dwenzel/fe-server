@@ -35,7 +35,7 @@ The content can also be restored by uploading the files and publishing everythin
 - The backend API (`/api/v1/backend/`) requires the header `X-Api-Key`. There is one key per server instance.
 - After `AUTH_FAILURE_LIMIT` failed authentications (default 10) within `AUTH_FAILURE_WINDOW` seconds (default 60), the client address is blocked for that many seconds: its backend requests answer 429 with `Retry-After`, also with the valid key, and the log names the address once. Other addresses and the public endpoints are not affected. Behind a proxy, see [below](#behind-a-reverse-proxy).
 - Everything else is public: pages, items, uploaded files, the query endpoints and the type definitions. Do not publish data that must not be read by everyone, even if no template shows it.
-- Every response allows requests from other origins (`Access-Control-Allow-Origin: *`).
+- Browsers on other origins may read public content: `GET` and `HEAD` requests outside `/api/v1/backend/`, and their preflight, carry CORS headers for the origins in `CORS_ORIGINS` (default any, `Access-Control-Allow-Origin: *`), never with credentials. The backend API never carries CORS headers, so frontend code on another origin cannot publish or delete content, even with a key. Server-side clients such as the content source are not affected; CORS concerns browsers only.
 
 ## Common problems
 
