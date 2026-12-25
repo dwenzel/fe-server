@@ -84,11 +84,11 @@ npx jest --config=jest.config.cjs tests/functional/menus.test.js
 | `test-matrix.yml` | both on Node.js 22 and 24 |
 | `docker-test.yml` | tests in Docker containers |
 | `feature-test.yml` | security audit and quick test of pushed feature branches |
-| `security-audit.yml` | `npm audit` of the dependencies: nightly, by hand, and as part of the other workflows |
+| `security-audit.yml` | `npm audit` of the server and of this site: nightly, by hand, and as part of the other workflows |
 | `container-image.yml` | for a release tag: security audit, then build, check and publication of the image |
-| `documentation.yml` | build of this site; publication from `main` |
+| `documentation.yml` | security audit, build of this site; publication from `main` |
 
-The security audit fails on vulnerabilities of severity high or critical in runtime dependencies (`npm audit --omit=dev --audit-level=high`). Vulnerabilities of lower severity and those in dev dependencies are reported in the log without failing. The nightly run finds vulnerabilities that become known after a change was merged; GitHub sends its failure notice to the person who last changed the schedule in `security-audit.yml`. A failing audit blocks the release image: nothing is pushed until the dependency is updated. Run it locally with `npm audit --omit=dev --audit-level=high`.
+The security audit of the server fails on vulnerabilities of severity high or critical in runtime dependencies (`npm audit --omit=dev --audit-level=high`). Vulnerabilities of lower severity and those in dev dependencies are reported in the log without failing. The audit of this site fails on high or critical vulnerabilities in any of its dependencies (`npm audit --audit-level=high` in `documentation/`), since they all build the published site. The test workflows and the image audit the server, the documentation workflow audits the site, and the nightly run audits both. It finds vulnerabilities that become known after a change was merged; GitHub sends its failure notice to the person who last changed the schedule in `security-audit.yml`. A failing audit blocks the release image or the publication of the site: nothing is pushed until the dependency is updated. Run it locally with `npm audit --omit=dev --audit-level=high`, and in `documentation/` with `npm audit --audit-level=high`.
 
 ## Measurements
 
