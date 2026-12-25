@@ -95,7 +95,7 @@ The security audit of the server fails on vulnerabilities of severity high or cr
 Dependabot (`.github/dependabot.yml`) proposes updates as pull requests into `main` for the server, this site and the GitHub Actions of the workflows:
 
 - Security updates as soon as an advisory is known, minor and patch versions grouped per directory.
-- Version updates weekly on Monday, minor and patch versions in one pull request per directory, major versions one by one. A release is proposed only once it is 7 days old.
+- Version updates weekly on Monday, minor and patch versions in one pull request per directory, major versions one by one, except the `@babel/*` packages, which only work at the same major version and come together. A release is proposed only once it is 7 days old.
 
 Update pull requests run the same checks as any other and are reviewed and merged like them. A major version may need changes in the code; then the change is made on the update's branch or in a pull request of its own that replaces it. The `overrides` in `package.json` and `documentation/package.json` pin versions of indirect dependencies to fix known vulnerabilities; Dependabot does not change them. Remove an override once the packages that depend on it require a fixed version themselves.
 

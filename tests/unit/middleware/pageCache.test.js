@@ -2,6 +2,7 @@
  * Unit tests for the page cache middleware
  */
 import express from 'express';
+import http from 'http';
 import request from 'supertest';
 import zlib from 'zlib';
 import { describe, test, expect, beforeEach, jest } from '@jest/globals';
@@ -185,13 +186,19 @@ describe('Page cache middleware', () => {
       });
       return app;
     };
-    /** Requests with an encoding and keeps the raw bytes. */
-    const get = (app, path, encoding) => request(app).get(path).set('Accept', 'text/html').set('Accept-Encoding', encoding)
-      .buffer(true).parse((res, done) => {
-        const chunks = [];
-        res.on('data', chunk => chunks.push(chunk));
-        res.on('end', () => done(null, Buffer.concat(chunks)));
+    /**
+     * Requests with an encoding and keeps the raw bytes. Plain http rather than supertest, which
+     * decodes gzip and, from 7.3 on, brotli by itself.
+     */
+    const get = (app, path, encoding) => new Promise((resolve, reject) => {
+      const server = app.listen(0, '127.0.0.1', () => {
+        http.get({ host: '127.0.0.1', port: server.address().port, path, headers: { Accept: 'text/html', 'Accept-Encoding': encoding } }, (res) => {
+          const chunks = [];
+          res.on('data', chunk => chunks.push(chunk));
+          res.on('end', () => server.close(() => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) })));
+        }).on('error', (error) => server.close(() => reject(error)));
       });
+    });
 
     test('a hit is sent from a brotli copy, made once, with Vary and a weak entity tag', async () => {
       const compress = jest.spyOn(zlib, 'brotliCompress');
@@ -221,8 +228,7 @@ describe('Page cache middleware', () => {
 
       const hit = await get(app, '/about', 'gzip');
       expect(hit.headers['content-encoding']).toBe('gzip');
-      // supertest decodes gzip by itself
-      expect(hit.body.toString()).toBe(long);
+      expect(zlib.gunzipSync(hit.body).toString()).toBe(long);
 
       const again = await request(app).get('/about').set('Accept', 'text/html').set('Accept-Encoding', 'gzip').set('If-None-Match', hit.headers.etag);
       expect(again.status).toBe(304);

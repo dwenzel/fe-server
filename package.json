@@ -51,7 +51,6 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.21",
-    "@babel/plugin-syntax-import-meta": "^7.10.4",
     "@babel/preset-env": "^7.24.0",
     "@eslint/js": "^10.0.1",
     "babel-jest": "^30.5.2",
