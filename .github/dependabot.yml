@@ -1,7 +1,7 @@
 # Dependency updates as pull requests into main, assigned to the maintainer.
 # - Security updates come as soon as an advisory is known (enabled in the repository settings).
 # - Version updates come weekly, minor and patch grouped into one pull request per directory;
-#   major versions come one by one. New releases wait 7 days (cooldown), so that a broken or
+#   major versions come one by one, except the Babel packages, which come together. New releases wait 7 days (cooldown), so that a broken or
 #   compromised release is more likely to be withdrawn before it is proposed.
 # The overrides in package.json (glob, minimatch) and documentation/package.json (vite) are kept
 # by hand; see documentation/contributors/index.md.
@@ -15,6 +15,10 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # The Babel packages only work at the same major version, so they are updated together
+      babel:
+        applies-to: version-updates
+        patterns: ["@babel/*"]
       server-minor-and-patch:
         applies-to: version-updates
         update-types: [minor, patch]

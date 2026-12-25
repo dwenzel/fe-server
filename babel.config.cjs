@@ -14,11 +14,7 @@ module.exports = {
       },
     ],
   ],
-  // Plugins for test features
-  plugins: [
-    // Add support for import.meta.url in tests
-    '@babel/plugin-syntax-import-meta'
-  ],
+  // import.meta is parsed without a plugin since Babel 7.10
   // Support ESM features
   assumptions: {
     superIsCallableConstructor: false,
