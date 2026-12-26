@@ -58,7 +58,8 @@ export default defineConfig({
         ['Shared data', '/templates/shared-data'],
         ['Email protection', '/templates/email-protection'],
         ['Search', '/templates/search'],
-        ['Error pages', '/templates/error-pages']
+        ['Error pages', '/templates/error-pages'],
+        ['Content Security Policy', '/templates/content-security-policy']
       ]),
       section('Publisher authors', [
         ['Publishing content', '/publishers/'],

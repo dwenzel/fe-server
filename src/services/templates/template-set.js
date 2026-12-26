@@ -17,6 +17,7 @@ import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
 import { checkMenus } from './menus.js';
 import { MANIFEST_FILES, findManifest, readSetFile } from './set-files.js';
 import { checkSearchSection, checkSearchTypes } from '../search/search-section.js';
+import { checkContentSecurityPolicy } from '../content-security-policy.js';
 
 // Accepted names of the manifest; `template-set.json` is the name sets have used so far
 export { MANIFEST_FILES };
@@ -79,6 +80,9 @@ export function checkManifest(manifest) {
   }
   if (manifest.errors !== undefined) {
     problems.push(...checkErrors(manifest.errors, manifest.language));
+  }
+  if (manifest.contentSecurityPolicy !== undefined) {
+    problems.push(...checkContentSecurityPolicy(manifest.contentSecurityPolicy));
   }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {

@@ -1,5 +1,5 @@
 /* global document, window */
-document.documentElement.classList.add('js');
+// The class js is set by an inline script of the shell (templates/components/document.hbs)
 
 // Email links arrive protected (emailProtection in the manifest): the address is shifted within
 // the character ranges + to :, @ to Z and a to z; a click shifts it back and opens it.

@@ -9,6 +9,14 @@ scripts:
 shell: "@document"
 shared:
   - labels
+# Sent with every page; the hashes of inline scripts are added to script-src (made from default-src)
+contentSecurityPolicy:
+  default-src: ["'self'"]
+  img-src: ["'self'", "data:", "https:"]
+  object-src: ["'none'"]
+  base-uri: ["'self'"]
+  form-action: ["'self'"]
+  frame-ancestors: ["'self'"]
 emailProtection:
   shift: 1
   at: (at)

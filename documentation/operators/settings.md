@@ -53,6 +53,8 @@ The server is configured with environment variables, read once at start.
 | `SECURITY_HEADERS` | `on` | `on` or `off`. With `on`, every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and the headers below; `off` leaves them to a reverse proxy. See [Security headers](/operators/running#security-headers) |
 | `FRAME_OPTIONS` | `SAMEORIGIN` | `X-Frame-Options`: `SAMEORIGIN` (pages may be framed only by pages of the same origin), `DENY`, or `off` if pages are shown in a frame on another host |
 | `HSTS_MAX_AGE` | none | Seconds for `Strict-Transport-Security: max-age=…`, for a proxy that does not set it; unset or `0`: not sent |
+| `CONTENT_SECURITY_POLICY` | `report-only` | `off`, `report-only` or `enforce`: how the Content Security Policy the set declares is sent with pages. `report-only` sends `Content-Security-Policy-Report-Only`, `enforce` sends `Content-Security-Policy`. See [Content Security Policy](/operators/running#content-security-policy) |
+| `CSP_REPORT_URI` | none | Address browsers send violation reports to (`report-uri` of the policy) |
 | `COMPRESSION_THRESHOLD` | `1024` | Smallest response in bytes that is compressed |
 | `COMPRESSION_LEVEL` | `6` | gzip level from 1 to 9 for responses compressed as they are sent |
 

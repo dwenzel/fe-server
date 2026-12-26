@@ -187,6 +187,45 @@ describe('Template sets', () => {
     expect(checkErrors({ 600: { template: '@x' }, abc: { template: '@x' } }, 'handlebars')).toHaveLength(2);
   });
 
+  describe('content security policy', () => {
+    test('accepts directives with lists of sources', () => {
+      expect(checkManifest({ ...manifest, contentSecurityPolicy: {
+        'default-src': ['\'self\''],
+        'script-src': ['\'self\'', 'https://cdn.example.org'],
+        'frame-src': ['https://video.example.org'],
+        'upgrade-insecure-requests': []
+      } })).toEqual([]);
+    });
+
+    test('names an unknown directive', () => {
+      expect(checkManifest({ ...manifest, contentSecurityPolicy: { 'scripts-src': ['\'self\''] } }))
+        .toEqual(['manifest entry "contentSecurityPolicy" has the unknown directive "scripts-src"']);
+    });
+
+    test('names a directive whose source would end the directive or the header', () => {
+      for (const source of ['\'self\'; script-src *', 'a.example.org, b.example.org', '\'self\'\nscript-src *']) {
+        expect(checkManifest({ ...manifest, contentSecurityPolicy: { 'img-src': [source] } }))
+          .toEqual(['manifest entry "contentSecurityPolicy": a source of img-src contains a semicolon, comma or line break']);
+      }
+    });
+
+    test('names a directive without a list of non-empty texts', () => {
+      for (const sources of ['\'self\'', [], [''], [1], null]) {
+        expect(checkManifest({ ...manifest, contentSecurityPolicy: { 'img-src': sources } }))
+          .toEqual(['manifest entry "contentSecurityPolicy": img-src must be a list of sources (non-empty texts)']);
+      }
+    });
+
+    test('refuses reporting directives and a policy that is not an object', () => {
+      expect(checkManifest({ ...manifest, contentSecurityPolicy: { 'report-uri': ['https://r.example.org'], 'report-to': ['csp'] } })).toEqual([
+        'manifest entry "contentSecurityPolicy": report-uri is set by the operator (CSP_REPORT_URI), not by the set',
+        'manifest entry "contentSecurityPolicy": report-to is set by the operator (CSP_REPORT_URI), not by the set'
+      ]);
+      expect(checkManifest({ ...manifest, contentSecurityPolicy: ['default-src'] }))
+        .toEqual(['manifest entry "contentSecurityPolicy" must be an object of directives and lists of sources']);
+    });
+  });
+
   test('rejects error templates in a set without a shell', () => {
     expect(checkManifest({ ...manifest, language: 'pug', errors: { default: { template: '@error' } } })).toEqual([
       'manifest entry "errors" needs a set with a shell; a set in pug has none'

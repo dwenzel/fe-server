@@ -26,9 +26,11 @@ See proposal.md for the motivation. The security headers of 0.7.0 are set by one
 
 **Default `report-only`.** Sending an enforced policy by default could break pages of sets that declare an incomplete policy. Report-only shows the problems in the browser console and, with `CSP_REPORT_URI`, at a collector, without breaking anything. The CHANGELOG and the documentation recommend switching to `enforce` after a test period.
 
-**Validation of the manifest policy.** Directive names from the CSP Level 3 list (fetch, document, navigation and reporting directives); `report-uri` and `report-to` are not accepted in the manifest, since reporting is the operator's setting. Sources are not checked in detail (hosts, schemes, keywords), only for characters that would end a directive or the header (`;`, `,`, line breaks).
+**Validation of the manifest policy.** Directive names from the CSP Level 3 list (fetch, document, navigation and reporting directives); `report-uri` and `report-to` are not accepted in the manifest, since reporting is the operator's setting. Sources are not checked in detail (hosts, schemes, keywords), only for characters that would end a directive or the header (`;`, `,`, line breaks). Directives that take no sources (`sandbox`, `upgrade-insecure-requests`, `block-all-mixed-content`, `trusted-types`) may have an empty list; all others need at least one source.
 
-**Fixed policy for managed files.** `default-src 'none'; style-src 'unsafe-inline'; sandbox` lets images, PDFs and videos display while an SVG or HTML file opened directly cannot run script or reach anything. The mode setting applies, so it starts as report-only like the page policy.
+**Hashes also in `script-src-elem`.** Browsers use `script-src-elem` instead of `script-src` for script elements when it is declared, so a declared `script-src-elem` receives the hashes too.
+
+**Fixed policies for managed files.** SVG files keep the policy they have carried since 0.7.0, `default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox`, enforced in every mode: an SVG can hold scripts, and its protection must not become report-only by default (decided by the user). `img-src data:` keeps images embedded in SVGs. Other managed files get `default-src 'none'; style-src 'unsafe-inline'; sandbox` in the chosen mode, so a file of another type opened directly cannot run script or reach anything once the mode is `enforce`.
 
 ## Risks / Trade-offs
 

@@ -11,6 +11,10 @@
  * compressed copy is made once per entry and encoding, on the first hit in that encoding, and kept
  * with the entry, so later hits are not compressed again. Misses are compressed as they are sent
  * (see middleware/compression.js).
+ *
+ * The Content Security Policy of a page is computed when it is kept and kept with it; a hit is sent
+ * with it (see middleware/contentSecurityPolicy.js). An entry kept before policies existed gets its
+ * policy computed when it is sent.
  */
 import zlib from 'zlib';
 import { promisify } from 'util';
@@ -46,9 +50,10 @@ const cacheable = req => (req.method === 'GET' || req.method === 'HEAD') && !req
  * @param {PageCache|null} pageCache - null when the cache is off
  * @param {Object} [logger]
  * @param {{ enabled: boolean, threshold: number }} [compression] - settings; default off
+ * @param {{ policyFor: Function, apply: Function }|null} [contentSecurityPolicy] - see middleware/contentSecurityPolicy.js
  * @returns {Function} express middleware
  */
-export function createPageCacheMiddleware(pageCache, logger = null, compression = { enabled: false, threshold: 0 }) {
+export function createPageCacheMiddleware(pageCache, logger = null, compression = { enabled: false, threshold: 0 }, contentSecurityPolicy = null) {
   /** The kept copy in an encoding, or a new one, which is added to the entry. */
   const copyOf = async (req, key, kept, encoding) => {
     if (kept.encoded[encoding]) {
@@ -77,6 +82,9 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
     }
     if (kept) {
       res.set('X-Cache', 'HIT');
+      if (contentSecurityPolicy) {
+        contentSecurityPolicy.apply(res, kept.policy === undefined ? contentSecurityPolicy.policyFor(kept.body) : kept.policy);
+      }
       const encoding = req.method === 'GET' ? chosenEncoding(req, byteLength(kept.body), compression) : null;
       if (encoding) {
         try {
@@ -100,7 +108,10 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
       res.send = send;
       // A response that recorded no read could not be removed by any write, so it is not kept
       if (res.locals.pageCacheable && res.statusCode === 200 && read.size > 0 && (typeof body === 'string' || Buffer.isBuffer(body))) {
-        pageCache.store(key, { body, contentType: res.get('Content-Type') }, started, read)
+        // Computed once here, and used for this answer too (middleware/contentSecurityPolicy.js)
+        const policy = contentSecurityPolicy ? contentSecurityPolicy.policyFor(body) : null;
+        res.locals.pagePolicy = policy;
+        pageCache.store(key, { body, contentType: res.get('Content-Type'), policy }, started, read)
           .catch(error => logger && logger.error(`Page cache store failed: ${error.message}`));
       }
       return send(body);

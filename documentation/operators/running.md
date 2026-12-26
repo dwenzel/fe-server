@@ -65,11 +65,38 @@ Every response carries headers that limit what browsers do with it:
 | `X-Frame-Options` | `FRAME_OPTIONS`, default `SAMEORIGIN` | Pages cannot be shown in a frame on another host |
 | `Strict-Transport-Security` | `max-age=HSTS_MAX_AGE`, only if set | Browsers use HTTPS only for the host, for that many seconds |
 
-The server sends no `X-Powered-By` header. Uploaded files keep their own headers: SVG files have a restrictive content security policy.
+The server sends no `X-Powered-By` header. Uploaded files keep their own headers, see [Uploaded files](#uploaded-files) below.
 
 - A CMS or another tool that shows pages in a frame on its own host needs `FRAME_OPTIONS=off`.
 - Set `HSTS_MAX_AGE` only once the host is served over HTTPS for good: browsers keep the rule for that time and cannot be told otherwise. Start with a short time, such as `300`, then raise it to a year (`31536000`). `includeSubDomains` and `preload` concern the whole domain and are not sent.
 - If the reverse proxy sets these headers itself, set `SECURITY_HEADERS=off` to avoid duplicates.
+
+### Content Security Policy
+
+When the active set declares a [Content Security Policy](/templates/content-security-policy), every HTML page rendered from it, error pages included, carries the policy with the hashes of the page's inline scripts. JSON answers carry none. `CONTENT_SECURITY_POLICY` chooses how it is sent:
+
+| Value | Header | Effect |
+|-------|--------|--------|
+| `report-only` (default) | `Content-Security-Policy-Report-Only` | Browsers report violations in the console, and to `CSP_REPORT_URI` if set, and block nothing |
+| `enforce` | `Content-Security-Policy` | Browsers block what the policy does not allow |
+| `off` | none | No policy is sent |
+
+- Start with `report-only`, watch the reports, and switch to `enforce` when pages report no violations. `off` is the way back if an enforced policy breaks pages.
+- `CSP_REPORT_URI` names any collector of reports; the server does not collect them itself.
+- The policy of a page is computed when the page is rendered and kept with it in the [page cache](/operators/page-cache); cached and compressed pages are not read again. The mode and the report address are applied when a page is sent, so changing them needs no clearing of the cache.
+- `SECURITY_HEADERS=off` does not turn the policy off; a proxy that sets its own policy needs `CONTENT_SECURITY_POLICY=off`.
+- The server does not start with another value, and names the setting.
+
+#### Uploaded files
+
+Files uploaded by content sources (`/files/…`) carry a policy of their own, whatever the set declares:
+
+| Files | Policy | Mode |
+|-------|--------|------|
+| SVG | `default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox` | Always enforced, also with `CONTENT_SECURITY_POLICY=off`: an SVG can hold scripts |
+| Others | `default-src 'none'; style-src 'unsafe-inline'; sandbox` | As `CONTENT_SECURITY_POLICY` chooses, with `CSP_REPORT_URI` |
+
+A file opened directly in the browser cannot run scripts or load anything; images, videos and PDFs still display.
 
 ## Behind a reverse proxy
 
