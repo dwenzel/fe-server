@@ -57,6 +57,7 @@ describe('Template set activation', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.templateSet).toEqual({ name: 'example', version: '0.1.0' });
+    expect(response.body.server).toBe('Fortlet');
   });
 
   test('activation lists stored items that are not valid against the new definitions, and activates anyway', async () => {

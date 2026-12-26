@@ -24,7 +24,7 @@ curl http://localhost:8080/api/v1/version
 ```
 
 ```json
-{ "version": "v1", "server": "Frontend Server API", "target": null, "templateSet": { "name": "example", "version": "0.1.0" } }
+{ "version": "v1", "server": "Fortlet", "target": null, "templateSet": { "name": "example", "version": "0.1.0" } }
 ```
 
 The server holds no content yet, so `http://localhost:8080/` answers 404.

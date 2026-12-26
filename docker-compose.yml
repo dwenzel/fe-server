@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: pages-items-api
+    container_name: fortlet
     ports:
       - "8080:8080"
     environment:
@@ -43,7 +43,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.test
-    container_name: pages-items-api-test
+    container_name: fortlet-test
     environment:
       - NODE_ENV=test
       - API_URL=http://api:8080

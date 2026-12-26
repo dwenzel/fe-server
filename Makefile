@@ -2,8 +2,8 @@
 
 # Variables
 DOCKER_COMPOSE = docker-compose
-CONTAINER_NAME = pages-items-api
-TEST_CONTAINER = pages-items-api-test
+CONTAINER_NAME = fortlet
+TEST_CONTAINER = fortlet-test
 
 # Default target
 help:
@@ -145,4 +145,4 @@ test-%:
 clean:
 	@echo "Cleaning up..."
 	$(DOCKER_COMPOSE) down -v
-	docker system prune -f --filter "label=com.docker.compose.project=pages-items-api"
+	docker system prune -f --filter "label=com.docker.compose.project=fortlet"
