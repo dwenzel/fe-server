@@ -1,0 +1,4 @@
+{{!-- The current page in its other languages; drawn only when there is a second one --}}
+{{#if languageSwitch.[1]}}
+<nav class="language-switch" aria-label="Languages">{{#each languageSwitch}}<a href="{{link}}" hreflang="{{hreflang}}" lang="{{hreflang}}"{{#if current}} aria-current="page"{{/if}}>{{hreflang}}</a>{{/each}}</nav>
+{{/if}}

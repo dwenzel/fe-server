@@ -5,6 +5,7 @@
 ### Added
 
 - The manifest and the type definitions of a template set can be written in YAML: `template-set.yaml` or `template-set.yml`, and `.yaml` or `.yml` files in `types/`. JSON files keep working, and a set may mix both. YAML is read as plain data (no custom tags; dates stay text; a duplicate key is an error), and errors name the file, line and column. Two files for the same thing, such as `template-set.json` beside `template-set.yaml`, are reported and the set is not activated. The image uses `/srv/set` when it holds a manifest under any of the three names. The example set is written in YAML.
+- Language menus: a page can name the page it translates in `translationOf`, and a set can declare a menu of the kind `languages`, which lists the current page in every language it is published in (title, path, locale, current), ordered by `LOCALES`. A new translation appears in the menus of its group without republishing the other pages. A republication that changes a page's `translationOf` removes the cached pages of both translation groups. The example set draws a language switch.
 
 ### Development
 

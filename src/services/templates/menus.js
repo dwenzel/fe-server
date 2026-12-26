@@ -10,6 +10,10 @@
  * declaration can rename, and further values of the page it names. The entries of the first level
  * can be wrapped in an object under a key, as a bundle's templates read them; a wrapped menu
  * without entries is null. Flags that are false are left out.
+ *
+ * A `languages` menu lists the translation group of the current page: the page a translation
+ * names in `translationOf` and every page that names it. Its entries carry title, path, locale and
+ * current, ordered by the site's locales.
  */
 import { valueAt, VALUE_PATH } from './value-paths.js';
 
@@ -19,9 +23,13 @@ export const ENTRY_FIELDS = ['title', 'path', 'level', 'active', 'current', 'chi
 /** The fields of an entry of a list menu as the server names them. */
 export const LIST_ENTRY_FIELDS = ['title', 'path', 'active', 'current', 'external'];
 
-const KINDS = ['tree', 'breadcrumb', 'list'];
+/** The fields of an entry of a languages menu as the server names them. */
+export const LANGUAGE_ENTRY_FIELDS = ['title', 'path', 'locale', 'current'];
 
-const fieldsOf = kind => (kind === 'list' ? LIST_ENTRY_FIELDS : ENTRY_FIELDS);
+const KINDS = ['tree', 'breadcrumb', 'list', 'languages'];
+
+const FIELDS_BY_KIND = { list: LIST_ENTRY_FIELDS, languages: LANGUAGE_ENTRY_FIELDS };
+const fieldsOf = kind => FIELDS_BY_KIND[kind] || ENTRY_FIELDS;
 
 /** Options and the check of each value; `only` names the kinds an option belongs to. */
 const OPTIONS = {
@@ -150,6 +158,43 @@ export class MenuTree {
       this.assignPaths(this.root, '/');
     }
     this.byPath = new Map([...this.paths].map(([id, path]) => [path, this.byId.get(id)]));
+    // Translation groups: original id -> the pages that name it, in the order they were first stored
+    this.translations = new Map();
+    for (const page of pages) {
+      if (typeof page.translationOf === 'string' && page.translationOf !== page.id) {
+        if (!this.translations.has(page.translationOf)) {
+          this.translations.set(page.translationOf, []);
+        }
+        this.translations.get(page.translationOf).push(page);
+      }
+    }
+  }
+
+  /**
+   * The translation group of a page: its original (the page it names, or itself) if stored, and
+   * every page naming the original. Translations of translations are not followed.
+   * @returns {Array<Object>} pages
+   */
+  groupOf(id) {
+    const page = this.byId.get(id);
+    if (!page) {
+      return [];
+    }
+    const originalId = typeof page.translationOf === 'string' && page.translationOf !== page.id ? page.translationOf : page.id;
+    const original = this.byId.get(originalId);
+    return [...(original ? [original] : []), ...(this.translations.get(originalId) || [])];
+  }
+
+  /** The locale of a page, or of its nearest ancestor that has one; undefined if none has. */
+  localeOf(id) {
+    const line = this.lineOf(id);
+    const pages = line.length ? line : [this.byId.get(id)].filter(Boolean);
+    for (let index = pages.length - 1; index >= 0; index -= 1) {
+      if (pages[index].locale !== undefined) {
+        return pages[index].locale;
+      }
+    }
+    return undefined;
   }
 
   assignPaths(page, path) {
@@ -190,14 +235,18 @@ export class MenuTree {
  * @param {Object} declarations - the manifest entry `menus`, already checked
  * @param {MenuTree} tree
  * @param {string|null} currentId - the page being rendered; null for an item rendered by id
+ * @param {{ locales?: Array<string> }} [options] - locales: the site's locales, in the order
+ *   languages menus list them
  * @returns {Object} menu name -> menu
  */
-export function buildMenus(declarations, tree, currentId) {
+export function buildMenus(declarations, tree, currentId, { locales = [] } = {}) {
   const line = currentId ? tree.lineOf(currentId) : [];
   const menus = {};
   for (const [name, declaration] of Object.entries(declarations || {})) {
     let entries;
-    if (declaration.kind === 'list') {
+    if (declaration.kind === 'languages') {
+      entries = languageEntries(declaration, tree, currentId, locales);
+    } else if (declaration.kind === 'list') {
       entries = listEntries(declaration, name, tree, line);
     } else {
       const start = startOf(declaration.start, tree, line);
@@ -248,6 +297,35 @@ function listEntries(declaration, name, tree, line) {
     return [entry];
   });
   return declaration.maxEntries ? entries.slice(0, declaration.maxEntries) : entries;
+}
+
+/**
+ * The entries of a languages menu: the reachable pages of the current page's translation group,
+ * ordered by the position of their locale in the site's locales, then by locale name; pages of
+ * the same locale by path.
+ */
+function languageEntries(declaration, tree, currentId, locales) {
+  if (!currentId) {
+    return [];
+  }
+  const rank = locale => {
+    const index = locales.indexOf(locale);
+    return index < 0 ? locales.length : index;
+  };
+  return tree.groupOf(currentId)
+    .filter(page => tree.paths.has(page.id))
+    .map(page => ({ page, locale: tree.localeOf(page.id), path: tree.paths.get(page.id) }))
+    .sort((a, b) => (rank(a.locale) - rank(b.locale))
+      || String(a.locale ?? '').localeCompare(String(b.locale ?? ''))
+      || a.path.localeCompare(b.path))
+    .map(({ page, locale }) => {
+      const entry = entryOf({ ...declaration, fields: {} }, tree, page, { current: page.id === currentId });
+      const ordered = { title: entry.title, path: entry.path };
+      if (locale !== undefined) {
+        ordered.locale = locale;
+      }
+      return renamed(declaration, { ...ordered, ...entry });
+    });
 }
 
 function startOf(start = 'root', tree, line) {

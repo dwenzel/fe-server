@@ -54,11 +54,13 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   // The page tree of the menus: from the cache if there is one, else read for every request
   const valuePaths = documents ? menuValuePaths(documents.menuDeclarations) : [];
   const menuTree = async () => (pageTreeCache ? pageTreeCache.tree(valuePaths) : new MenuTree(await pagesMiddleware.listPages()));
+  // The site's locales, in the order languages menus list them
+  const locales = (pagesMiddleware.localePolicy && pagesMiddleware.localePolicy.allowed) || [];
   const sharedFor = async page => {
     const shared = sharedData ? await sharedData.forLocale(page ? page.locale : null) : {};
     const declarations = documents.menuDeclarations;
     if (Object.keys(declarations).length) {
-      Object.assign(shared, buildMenus(declarations, await menuTree(), page ? page.id : null));
+      Object.assign(shared, buildMenus(declarations, await menuTree(), page ? page.id : null, { locales }));
     }
     return shared;
   };

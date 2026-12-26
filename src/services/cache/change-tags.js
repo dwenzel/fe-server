@@ -7,6 +7,8 @@
  * - A change of anything menus show of a page (its navigation, name, title, type, or a value the
  *   set's menus put into their entries): the page, the pages that show its content, and the
  *   menus and lines that show it.
+ * - A changed translationOf: the languages menus of the translation group the page leaves and of
+ *   the one it joins.
  * - Any other change of a page: the page and the pages that show its content (by id, or through a
  *   selection of its type).
  * - An independent item: the item, and selections of its type, old and new.
@@ -21,6 +23,9 @@ import { tagOf, ANY_ITEM, ANY_PAGE } from './dependencies.js';
 const TREE_FIELDS = ['parent', 'slug', 'isRoot', 'locale'];
 
 const EVERYTHING = { all: true, tags: [] };
+
+/** The id of the original of a page's translation group: the page it translates, or itself. */
+const originalOf = page => (typeof page.translationOf === 'string' ? page.translationOf : page.id);
 
 const typeOf = record => (record && record.type !== undefined ? record.type : 'default');
 
@@ -52,6 +57,10 @@ function tagsOfPageWrite(before, after, valuePaths) {
     return EVERYTHING;
   }
   const tags = new Set([tagOf.page(after.id), tagOf.pages(typeOf(before)), tagOf.pages(typeOf(after)), ANY_PAGE]);
+  if (!isDeepStrictEqual(before.translationOf, after.translationOf)) {
+    tags.add(tagOf.group(originalOf(before)));
+    tags.add(tagOf.group(originalOf(after)));
+  }
   if (!isDeepStrictEqual(leanPage(before, valuePaths), leanPage(after, valuePaths))) {
     tags.add(tagOf.navPage(after.id));
     if (after.parent !== undefined && after.parent !== null) {

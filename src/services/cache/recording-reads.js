@@ -62,11 +62,13 @@ export function recordingReads(repository) {
 
 /**
  * A menu tree whose reads add their tags: the children a menu lists (nav:<parent>), the pages
- * on the line of the current page and the pages a list menu names (navpage:<id>), and pages found
- * by path (tree). Reads what menus.js reads of a MenuTree.
+ * on the line of the current page and the pages a list menu names (navpage:<id>), the translation
+ * group a languages menu lists (group:<original id>, and navpage:<id> of its pages), and pages
+ * found by path (tree). Reads what menus.js reads of a MenuTree.
  * @param {import('../templates/menus.js').MenuTree} tree
  */
 export function recordingTree(tree) {
+  const originalOf = (page, id) => (page && typeof page.translationOf === 'string' ? page.translationOf : id);
   return {
     get root() {
       if (tree.root) {
@@ -97,6 +99,15 @@ export function recordingTree(tree) {
     visibleChildren: id => {
       record(tagOf.nav(id));
       return tree.visibleChildren(id);
+    },
+    groupOf: id => {
+      const group = tree.groupOf(id);
+      record(tagOf.group(originalOf(tree.byId.get(id), id)), ...group.map(page => tagOf.navPage(page.id)));
+      return group;
+    },
+    localeOf: id => {
+      record(TREE);
+      return tree.localeOf(id);
     }
   };
 }

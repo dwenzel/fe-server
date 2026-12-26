@@ -47,6 +47,25 @@ describe('Pages API (old)', () => {
     pageId = newPage.id;
   });
 
+  test('a translation is stored and delivered with translationOf, before its original exists', async () => {
+    const original = uuidv4();
+    const translation = { id: uuidv4(), name: 'Translation', locale: 'en-US', translationOf: original };
+    try {
+      const written = await request(API_URL).post('/api/v1/backend/pages').set('X-Api-Key', API_KEY).send(translation);
+      expect(written.status).toBe(201);
+
+      const read = await request(API_URL).get(`/api/v1/pages/${translation.id}`).set('Accept', 'application/json');
+      expect(read.status).toBe(200);
+      expect(read.body.translationOf).toBe(original);
+
+      const itself = await request(API_URL).put(`/api/v1/backend/pages/${translation.id}`).set('X-Api-Key', API_KEY).send({ ...translation, translationOf: translation.id });
+      expect(itself.status).toBe(400);
+      expect(itself.body.violations.map(v => v.location)).toEqual(['/translationOf']);
+    } finally {
+      await request(API_URL).delete(`/api/v1/backend/pages/${translation.id}`).set('X-Api-Key', API_KEY);
+    }
+  });
+
   test('PUT /backend/pages/{id} - Update a page', async () => {
     const response = await request(API_URL)
       .put(`/api/v1/backend/pages/${pageId}`)

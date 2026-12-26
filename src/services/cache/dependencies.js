@@ -12,6 +12,7 @@
  *   pages:<type>           a selection that can pick pages of that type; pages:* any page
  *   nav:<id>               a menu that lists the children of that page
  *   navpage:<id>           a menu entry or breadcrumb that shows that page, or the page's line
+ *   group:<id>             a languages menu of the translation group of that original page
  *   shared:<name>:<locale> a shared document; the locale is empty for the document without one
  *   tree                   the shape of the page tree, read by every page to resolve its address
  */
@@ -30,6 +31,7 @@ export const tagOf = {
   pages: type => `pages:${type}`,
   nav: id => `nav:${id}`,
   navPage: id => `navpage:${id}`,
+  group: id => `group:${id}`,
   shared: (name, locale) => `shared:${name}:${locale ?? ''}`
 };
 

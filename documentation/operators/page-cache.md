@@ -15,6 +15,7 @@ While a page is rendered, the server notes what it reads: the page and its items
 |---|---|
 | A page's content, with the same navigation and place in the tree | The page, and the pages that show it: by id, in a selection that lists it, or in a selection of its type that lists no ids |
 | A page's navigation: menu title, position, hidden, section, list menus, the name or title used as menu title, or a value the set's menus show | As above, and the pages whose menus or breadcrumbs show the page, including the pages below it |
+| A page's `translationOf` | As above, and the pages whose language menus list the translation group it leaves or joins |
 | A page created, removed or moved, a changed address segment or locale, a changed root page | All pages, as addresses, menus and the locale of the pages below can change anywhere |
 | An independent item | The pages that show it by reference or in a selection that lists it, and the pages whose selections without listed ids can pick items of its type, old and new |
 | A shared document | The pages that used that document in that locale; a document without locale also reaches the pages whose locale has none of its own |

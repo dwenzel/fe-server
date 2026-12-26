@@ -26,6 +26,7 @@
 | `name` | name of the page; used as title if the metadata has none |
 | `type` | page type of the template set; default: `default` |
 | `locale` | language with optional script and region, such as `de` or `de-DE`; inherited from the nearest ancestor if missing |
+| `translationOf` | id of the page this page translates; see Languages below |
 | `metadata` | `title`, `description`, `robots`, `keywords` (a list) |
 | `data` | content of the page, valid against the schema of its type |
 | `navigation` | how the page appears in menus, see below |
@@ -59,6 +60,14 @@ Publish each language version as a branch of the tree and set the locale on its 
 ```
 
 If the server is configured with a list of locales, a page with another one is rejected.
+
+A translation names the page it translates in `translationOf`, usually the page in the default language:
+
+```json
+{ "id": "…", "parent": "…", "slug": "about", "translationOf": "<id of /ueber-uns>" }
+```
+
+A page and the pages that name it form a translation group, which [language menus](/templates/menus#language-menus) list so that visitors can switch to the same page in another language. The named page need not be stored yet: a translation can be published before its original, and joins the group once the original arrives. A page cannot name itself, and a page that is itself a translation is not named by others: all translations name the same original.
 
 ## Navigation
 
