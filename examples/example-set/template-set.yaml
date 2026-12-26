@@ -28,6 +28,7 @@ menus:
   breadcrumb:
     kind: breadcrumb
     start: section
+    hidden: skip
     fields:
       path: link
   footerMenu:

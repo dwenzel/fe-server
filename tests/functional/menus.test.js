@@ -1,6 +1,6 @@
 /**
  * Functional test for menus: the example set declares a main menu from the root, and a section menu
- * and a breadcrumb that start at the section of the current page. A section with pages on three levels, one of them hidden, is
+ * and a breadcrumb that start at the section of the current page; the breadcrumb skips hidden pages. A section with pages on three levels, one of them hidden, is
  * published and a page inside it rendered.
  * The server under test runs with the example set (TEMPLATE_SET=examples/example-set).
  */
@@ -58,9 +58,13 @@ describe('Menus of the example set', () => {
     expect(page).not.toContain('>Hidden<');
   });
 
-  test('the breadcrumb runs from the section to the page, and lists a hidden page', async () => {
+  test('the breadcrumb runs from the section to the page, and skips a hidden page (hidden: skip)', async () => {
     expect(await html(`/${slug}/first/deep`)).toContain('<nav class="breadcrumb">'
       + `<a href="/${slug}">Section</a><a href="/${slug}/first">First</a><a href="/${slug}/first/deep" aria-current="page">Deep page</a></nav>`);
-    expect(await html(`/${slug}/hidden/below`)).toContain(`<a href="/${slug}/hidden">Hidden</a>`);
+    expect(await html(`/${slug}/hidden/below`)).toContain('<nav class="breadcrumb">'
+      + `<a href="/${slug}">Section</a><a href="/${slug}/hidden/below" aria-current="page">Below hidden</a></nav>`);
+    const hiddenPage = await html(`/${slug}/hidden`);
+    expect(hiddenPage).toContain(`<nav class="breadcrumb"><a href="/${slug}">Section</a></nav>`);
+    expect(hiddenPage).not.toContain('<a href="/' + slug + '/hidden" aria-current="page">');
   });
 });

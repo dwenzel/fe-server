@@ -44,7 +44,7 @@ describe('Menus', () => {
     test('accepts trees and breadcrumbs with every option', () => {
       expect(checkMenus({
         main: { kind: 'tree', start: 'section', depth: 4, maxEntries: 5, firstLevel: 0, entries: 'pages', fields: { path: 'link', level: 'lvl', subtitle: 'sub' }, entryData: { subtitle: 'data.subtitle', key: 'metadata.title', anchor: 'id' } },
-        crumbs: { kind: 'breadcrumb', start: '/about', fromLevel: 1, firstLevel: 1, entries: 'pages', fields: { path: 'link' } },
+        crumbs: { kind: 'breadcrumb', start: '/about', fromLevel: 1, firstLevel: 1, hidden: 'skip', entries: 'pages', fields: { path: 'link' } },
         plain: { kind: 'tree', start: 'root' },
         footer: { kind: 'list', list: 'footer', maxEntries: 3, entries: 'pages', fields: { path: 'link', external: 'isExternal' }, entryData: { sub: 'data.subtitle' } }
       })).toEqual([]);
@@ -64,6 +64,8 @@ describe('Menus', () => {
       [{ kind: 'list', fields: { level: 'lvl' } }, 'menu "m": fields: entries have no field level'],
       [{ kind: 'list', entryData: { external: 'data.x' } }, 'menu "m": entryData key "external" must be non-empty and not one of: title, path, active, current, external'],
       [{ kind: 'tree', fromLevel: 1 }, 'menu "m": option fromLevel applies only to a breadcrumb menu'],
+      [{ kind: 'tree', hidden: 'skip' }, 'menu "m": option hidden applies only to a breadcrumb menu'],
+      [{ kind: 'breadcrumb', hidden: 'drop' }, 'menu "m": hidden must be show or skip'],
       [{ kind: 'tree', start: 'about' }, 'menu "m": start must be root, section or the path of a page, such as /about'],
       [{ kind: 'tree', depth: 0 }, 'menu "m": depth must be an integer of at least 1'],
       [{ kind: 'tree', maxEntries: 1.5 }, 'menu "m": maxEntries must be an integer of at least 1'],
@@ -165,8 +167,27 @@ describe('Menus', () => {
       ]);
     });
 
-    test('lists hidden pages', () => {
+    test('lists hidden pages, also with hidden: show', () => {
       expect(titles(menu({ kind: 'breadcrumb' }, 'below-secret'))).toEqual(['Home', 'About', 'Secret', 'Below-secret']);
+      expect(titles(menu({ kind: 'breadcrumb', hidden: 'show' }, 'below-secret'))).toEqual(['Home', 'About', 'Secret', 'Below-secret']);
+    });
+
+    test('hidden: skip leaves out a hidden page above and keeps the pages below it, with consecutive levels', () => {
+      expect(menu({ kind: 'breadcrumb', hidden: 'skip' }, 'below-secret')).toEqual([
+        { title: 'Home', path: '/', level: 1, active: true },
+        { title: 'About', path: '/about', level: 2, active: true },
+        { title: 'Below-secret', path: '/about/secret/below', level: 3, active: true, current: true }
+      ]);
+    });
+
+    test('hidden: skip leaves out a hidden current page and marks no entry current', () => {
+      const entries = menu({ kind: 'breadcrumb', hidden: 'skip' }, 'secret');
+      expect(titles(entries)).toEqual(['Home', 'About']);
+      expect(entries.some(entry => entry.current)).toBe(false);
+    });
+
+    test('hidden: skip applies after the level the breadcrumb begins at', () => {
+      expect(titles(menu({ kind: 'breadcrumb', fromLevel: 2, hidden: 'skip' }, 'below-secret'))).toEqual(['Below-secret']);
     });
 
     test('begins at a level, counting the start page as level 0', () => {
