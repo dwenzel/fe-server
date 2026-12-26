@@ -8,6 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
 import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { parseSetFile } from '../../src/services/templates/set-files.js';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const API_KEY = process.env.API_KEY || 'test-api-key';
@@ -122,10 +123,10 @@ describe('Template set activation', () => {
   });
 
   describe('the search section of the manifest', () => {
-    const manifestFile = path.join(TYPES_DIRECTORY, '..', 'template-set.json');
+    const manifestFile = path.join(TYPES_DIRECTORY, '..', 'template-set.yaml');
     let original;
 
-    const writeSearch = search => fs.writeFileSync(manifestFile, JSON.stringify({ ...JSON.parse(original), search }, null, 2));
+    const writeSearch = search => fs.writeFileSync(manifestFile, JSON.stringify({ ...parseSetFile(original, manifestFile), search }, null, 2));
 
     beforeEach(() => {
       original = fs.readFileSync(manifestFile, 'utf8');

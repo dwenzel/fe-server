@@ -1,0 +1,94 @@
+name: example
+version: "0.1.0"
+language: handlebars
+publicPath: /assets
+styles:
+  - css/example.css
+scripts:
+  - js/example.js
+shell: "@document"
+shared:
+  - labels
+emailProtection:
+  shift: 1
+  at: (at)
+menus:
+  mainMenu:
+    kind: tree
+    start: root
+    entries: pages
+    fields:
+      path: link
+  sectionMenu:
+    kind: tree
+    start: section
+    depth: 2
+    fields:
+      path: link
+  breadcrumb:
+    kind: breadcrumb
+    start: section
+    fields:
+      path: link
+  footerMenu:
+    kind: list
+    list: footer
+    entries: pages
+    fields:
+      path: link
+errors:
+  default:
+    template: "@error-page"
+search:
+  results: search-results
+  filters:
+    - category
+  pages:
+    default:
+      fields:
+        description: summary
+    list:
+      fields:
+        description: summary
+  items:
+    text:
+      fields:
+        headline: title
+        text: text
+        date: date
+        category: category
+      returned:
+        - date
+    news:
+      fields:
+        text: text
+        date: date
+        image: image
+      returned:
+        - date
+        - author
+    news-press:
+      fields:
+        text: text
+        date: date
+        contact: text
+      returned:
+        - date
+    event:
+      fields:
+        text: text
+        location: text
+        date: date
+      returned:
+        - date
+        - location
+    project:
+      fields:
+        text: text
+        client: text
+      returned:
+        - client
+        - year
+    teaser-list:
+      fields:
+        headline: text

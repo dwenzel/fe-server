@@ -1,0 +1,23 @@
+name: page-teasers
+kind: item
+schema:
+  type: object
+  properties:
+    lead:
+      $ref: selection
+    pages:
+      $ref: selection
+selections:
+  lead:
+    key: featured
+    as: one
+    entryData:
+      headline: metadata.title
+      text: data.description
+  pages:
+    key: cards
+    entryBase: data
+    entryData:
+      headline: metadata.title
+      url: path
+template: "@page-teasers"

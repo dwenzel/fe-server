@@ -1,0 +1,10 @@
+name: teaser-list
+kind: item
+schema:
+  type: object
+  properties:
+    headline:
+      type: string
+    entries:
+      $ref: selection
+template: "@teaser-list"

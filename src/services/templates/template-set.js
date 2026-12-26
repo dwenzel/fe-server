@@ -1,7 +1,7 @@
 /**
  * Template sets: what a frontend deploys to a server instance.
  *
- * A set is a directory with a manifest (`template-set.json`), type definitions (`types/`),
+ * A set is a directory with a manifest (`template-set.json`, `.yaml` or `.yml`), type definitions (`types/`),
  * templates (`templates/`, any depth) and static files (`static/`). It can be assembled from two
  * directories: the set description (manifest, types, and for instance the shell template) and a
  * bundle as the frontend builds it (templates and static files). Both may contain `templates/`
@@ -15,9 +15,12 @@ import path from 'path';
 import { engines as installedEngines, EngineUnavailableError, LANGUAGES } from './engines.js';
 import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
 import { checkMenus } from './menus.js';
+import { MANIFEST_FILES, findManifest, readSetFile } from './set-files.js';
 import { checkSearchSection, checkSearchTypes } from '../search/search-section.js';
 
-export const MANIFEST_FILE = 'template-set.json';
+// Accepted names of the manifest; `template-set.json` is the name sets have used so far
+export { MANIFEST_FILES };
+export const MANIFEST_FILE = MANIFEST_FILES[0];
 
 /** Template languages and the file extensions of their templates (see engines.js). */
 export { LANGUAGES };
@@ -49,7 +52,7 @@ function isTextList(value) {
  */
 export function checkManifest(manifest) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-    return ['the manifest must be a JSON object'];
+    return ['the manifest must be an object'];
   }
   const problems = [];
   // Optional entries
@@ -190,13 +193,14 @@ export function loadTemplateSet({ location, bundle } = {}) {
   }
 
   let manifest = null;
-  const manifestPath = path.join(location, MANIFEST_FILE);
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch (error) {
-    problems.push(error.code === 'ENOENT'
-      ? `the set has no manifest ${MANIFEST_FILE}`
-      : `the manifest ${MANIFEST_FILE} cannot be read: ${error.message}`);
+  const found = findManifest(location);
+  problems.push(...found.problems);
+  if (found.file) {
+    try {
+      manifest = readSetFile(found.file);
+    } catch (error) {
+      problems.push(`the manifest ${error.file} cannot be read: ${error.reason}`);
+    }
   }
   if (manifest !== null) {
     problems.push(...checkManifest(manifest));

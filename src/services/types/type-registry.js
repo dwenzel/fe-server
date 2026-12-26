@@ -30,6 +30,7 @@ import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import { SELECTION_SCHEMA, selectionProperties } from '../content/selections.js';
 import { isSafePath } from '../templates/value-paths.js';
+import { listSetFiles, readSetFile } from '../templates/set-files.js';
 
 export const KINDS = ['page', 'item'];
 export const DELIVERY_MODES = ['template', 'data'];
@@ -183,7 +184,8 @@ export class TypeRegistry {
   }
 
   /**
-   * Loads every `*.json` file of a directory as one definition.
+   * Loads every `.json`, `.yaml` and `.yml` file of a directory as one definition. A name in more
+   * than one format is a problem.
    * @param {string} directory
    * @returns {TypeRegistry}
    */
@@ -191,17 +193,18 @@ export class TypeRegistry {
     if (!fs.existsSync(directory)) {
       throw new TypeDefinitionError([{ definition: directory, message: 'directory does not exist' }]);
     }
-    const files = fs.readdirSync(directory).filter(file => file.endsWith('.json')).sort();
-    const problems = [];
+    const listed = listSetFiles(directory);
+    const files = listed.files;
+    const problems = listed.problems.map(message => ({ definition: path.basename(directory), message }));
     const definitions = [];
     const sources = new Map();
     for (const file of files) {
       try {
-        const definition = JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
+        const definition = readSetFile(path.join(directory, file));
         definitions.push(definition);
         sources.set(definition, file);
       } catch (error) {
-        problems.push({ definition: file, message: `cannot be read: ${error.message}` });
+        problems.push({ definition: file, message: `cannot be read: ${error.reason ?? error.message}` });
       }
     }
     if (problems.length) {

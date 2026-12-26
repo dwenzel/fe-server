@@ -140,6 +140,46 @@ describe('TypeRegistry', () => {
       expect(registry.list().map(type => `${type.kind}:${type.name}`)).toEqual(['item:teaser', 'page:default']);
     });
 
+    test('loads definitions in YAML and JSON side by side', () => {
+      fs.writeFileSync(path.join(directory, 'default.yaml'), 'name: default\nkind: page\n');
+      fs.writeFileSync(path.join(directory, 'teaser.yml'), [
+        '# a teaser item',
+        'name: teaser',
+        'kind: item',
+        'schema:',
+        '  type: object',
+        '  properties:',
+        '    title: { type: string }'
+      ].join('\n'));
+      fs.writeFileSync(path.join(directory, 'text.json'), JSON.stringify({ name: 'text', kind: 'item' }));
+
+      const registry = TypeRegistry.fromDirectory(directory);
+
+      expect(registry.list().map(type => `${type.kind}:${type.name}`)).toEqual(['item:teaser', 'item:text', 'page:default']);
+    });
+
+    test('a definition in YAML equals the same definition in JSON', () => {
+      fs.writeFileSync(path.join(directory, 'teaser.json'), JSON.stringify(teaser));
+      const fromJson = TypeRegistry.fromDirectory(directory).list();
+      fs.rmSync(path.join(directory, 'teaser.json'));
+      fs.writeFileSync(path.join(directory, 'teaser.yaml'), JSON.stringify(teaser, null, 2));
+
+      expect(TypeRegistry.fromDirectory(directory).list()).toEqual(fromJson);
+    });
+
+    test('a name in two formats names both files', () => {
+      fs.writeFileSync(path.join(directory, 'teaser.json'), JSON.stringify(teaser));
+      fs.writeFileSync(path.join(directory, 'teaser.yaml'), 'name: teaser\nkind: item\n');
+
+      expect(() => TypeRegistry.fromDirectory(directory)).toThrow(/teaser\.json and teaser\.yaml define the same thing/);
+    });
+
+    test('names the file, line and column of a YAML syntax error', () => {
+      fs.writeFileSync(path.join(directory, 'broken.yaml'), 'name: broken\nkind: [item\n');
+
+      expect(() => TypeRegistry.fromDirectory(directory)).toThrow(/broken\.yaml: cannot be read: .*\(line \d+, column \d+\)/);
+    });
+
     test('names the file of a definition that cannot be parsed', () => {
       fs.writeFileSync(path.join(directory, 'broken.json'), '{ "name": ');
 

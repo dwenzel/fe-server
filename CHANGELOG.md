@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- The manifest and the type definitions of a template set can be written in YAML: `template-set.yaml` or `template-set.yml`, and `.yaml` or `.yml` files in `types/`. JSON files keep working, and a set may mix both. YAML is read as plain data (no custom tags; dates stay text; a duplicate key is an error), and errors name the file, line and column. Two files for the same thing, such as `template-set.json` beside `template-set.yaml`, are reported and the set is not activated. The image uses `/srv/set` when it holds a manifest under any of the three names. The example set is written in YAML.
+
+### Development
+
+- js-yaml is a runtime dependency.
+
 ### Changed
 
 - The server uses its name Fortlet where it still said Frontend Server: `GET /api/v1/version` answers `"server": "Fortlet"`, the OpenAPI document is titled Fortlet API, log entries carry the service `fortlet`, and the layouts of the default and example sets show Fortlet. Tools that compared the `server` value with `Frontend Server API` must compare with `Fortlet`.

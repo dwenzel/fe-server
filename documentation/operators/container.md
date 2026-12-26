@@ -45,7 +45,7 @@ All settings are environment variables, with the names and rules of the [setting
 
 ## Providing the template set
 
-The server uses `/srv/set` when it holds a `template-set.json`, and `/srv/bundle` when that directory exists. `TEMPLATE_SET` and `TEMPLATE_BUNDLE` name other places. Without a set, the server starts with its default set; check `/api/v1/version` to see which set is active.
+The server uses `/srv/set` when it holds a manifest (`template-set.json`, `template-set.yaml` or `template-set.yml`), and `/srv/bundle` when that directory exists. `TEMPLATE_SET` and `TEMPLATE_BUNDLE` name other places. Without a set, the server starts with its default set; check `/api/v1/version` to see which set is active.
 
 There are two ways to bring the set in:
 
