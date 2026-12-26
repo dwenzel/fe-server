@@ -1,0 +1,8 @@
+name: news-press
+kind: item
+base: news
+schema:
+  type: object
+  properties:
+    contact:
+      type: string

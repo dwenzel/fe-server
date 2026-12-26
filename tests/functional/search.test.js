@@ -11,10 +11,11 @@ import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import { rootPage } from '../fixtures/test-pages.js';
+import { parseSetFile } from '../../src/services/templates/set-files.js';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const API_KEY = process.env.API_KEY || 'test-api-key';
-const MANIFEST = path.join(process.cwd(), 'examples', 'example-set', 'template-set.json');
+const MANIFEST = path.join(process.cwd(), 'examples', 'example-set', 'template-set.yaml');
 
 const backend = (method, route) => request(API_URL)[method](`/api/v1/backend${route}`).set('X-Api-Key', API_KEY);
 const search = query => request(API_URL).get('/api/v1/search').query(query);
@@ -269,7 +270,7 @@ describe('Full text search', () => {
     });
 
     test('activating a set with a changed search section rebuilds the index: a type no longer named leaves it', async () => {
-      const manifest = JSON.parse(original);
+      const manifest = parseSetFile(original, MANIFEST);
       delete manifest.search.items.news;
       fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2));
       expect((await backend('post', '/template-set/activate')).status).toBe(200);

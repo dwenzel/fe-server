@@ -1,0 +1,11 @@
+name: accordion
+kind: item
+slots:
+  panels:
+    key: items
+    as: list
+    entryKey: renderedContent
+    entryData:
+      label: data.headline
+      anchor: id
+template: "@accordion"

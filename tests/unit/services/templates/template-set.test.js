@@ -125,7 +125,7 @@ describe('Template sets', () => {
     fs.mkdirSync(location);
     expect(loadTemplateSet({ location, bundle: path.join(root, 'nobundle') }).problems).toEqual([
       `the bundle location ${path.join(root, 'nobundle')} is not a directory`,
-      `the set has no manifest ${MANIFEST_FILE}`,
+      'the set has no manifest (template-set.json, template-set.yaml or template-set.yml)',
       'the set has no directory types/'
     ]);
   });
@@ -135,7 +135,35 @@ describe('Template sets', () => {
     writeTree(location, { [MANIFEST_FILE]: '{ "name": ', 'types/x.json': {} });
     expect(loadTemplateSet({ location }).problems[0]).toMatch(/^the manifest template-set.json cannot be read: /);
 
-    expect(checkManifest(['name'])).toEqual(['the manifest must be a JSON object']);
+    expect(checkManifest(['name'])).toEqual(['the manifest must be an object']);
+  });
+
+  test('reads a manifest in YAML as it reads the same manifest in JSON', () => {
+    const yamlSet = path.join(root, 'yaml-set');
+    const yamlManifest = Object.entries(manifest).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n');
+    writeTree(yamlSet, { 'template-set.yaml': yamlManifest, 'types/page-default.yml': 'name: default\nkind: page\n', 'templates/shell.hbs': '' });
+    const jsonSet = path.join(root, 'json-set');
+    writeTree(jsonSet, { [MANIFEST_FILE]: manifest, 'types/page-default.json': { name: 'default', kind: 'page' }, 'templates/shell.hbs': '' });
+
+    const fromYaml = loadTemplateSet({ location: yamlSet });
+    const fromJson = loadTemplateSet({ location: jsonSet });
+
+    expect(fromYaml.problems).toEqual(fromJson.problems);
+    expect(fromYaml.set.manifest).toEqual(fromJson.set.manifest);
+  });
+
+  test('reports two manifests and names both files', () => {
+    const location = path.join(root, 'set');
+    writeTree(location, { [MANIFEST_FILE]: manifest, 'template-set.yml': 'name: example\n', 'types/x.json': {} });
+
+    expect(loadTemplateSet({ location }).problems).toContain('the set has more than one manifest: template-set.json, template-set.yml; keep one');
+  });
+
+  test('reports a YAML manifest with a syntax error by file, line and column', () => {
+    const location = path.join(root, 'set');
+    writeTree(location, { 'template-set.yaml': 'name: example\nversion: [1\n', 'types/x.json': {} });
+
+    expect(loadTemplateSet({ location }).problems[0]).toMatch(/^the manifest template-set\.yaml cannot be read: .*\(line \d+, column \d+\)$/);
   });
 
   test('reports problems of the search section with the manifest', () => {

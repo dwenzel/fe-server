@@ -1,0 +1,12 @@
+name: dynamic
+kind: item
+schema:
+  type: object
+  properties:
+    featured:
+      type: boolean
+    position:
+      type: string
+    text:
+      type: string
+template: "@demo-item"

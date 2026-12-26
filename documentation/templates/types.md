@@ -2,7 +2,24 @@
 
 A type definition describes one type of page or item. It is the contract between the content source, the server and the templates: the server rejects content that does not match it.
 
-Each definition is a JSON file in `types/`:
+Each definition is one file in `types/`, in YAML or JSON (see [File formats](/templates/#file-formats)). `types/item-news.yaml`:
+
+```yaml
+# A news item: title, date and text
+name: news
+kind: item
+schema:
+  type: object
+  required: [title]
+  properties:
+    title: { type: string }
+    date: { type: string, format: date }
+    text: { type: string }
+  additionalProperties: false
+template: "@news"
+```
+
+The same definition as `types/item-news.json`:
 
 ```json
 {
@@ -21,6 +38,8 @@ Each definition is a JSON file in `types/`:
   "template": "@news"
 }
 ```
+
+The further examples on this page are written in JSON; YAML works the same way.
 
 | Property | Meaning |
 |---|---|

@@ -5,8 +5,14 @@
 # signals reach the server directly.
 set -e
 
-if [ -z "${TEMPLATE_SET:-}" ] && [ -f /srv/set/template-set.json ]; then
-  export TEMPLATE_SET=/srv/set
+# A manifest in any accepted name marks a set (template-set.json, .yaml or .yml)
+if [ -z "${TEMPLATE_SET:-}" ]; then
+  for manifest in /srv/set/template-set.json /srv/set/template-set.yaml /srv/set/template-set.yml; do
+    if [ -f "$manifest" ]; then
+      export TEMPLATE_SET=/srv/set
+      break
+    fi
+  done
 fi
 
 if [ -z "${TEMPLATE_BUNDLE:-}" ] && [ -d /srv/bundle ]; then

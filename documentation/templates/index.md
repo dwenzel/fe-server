@@ -8,15 +8,36 @@ The repository contains two sets to look at: the minimal default set in `templat
 
 ```
 my-set/
-  template-set.json     manifest
-  types/                one JSON file per type definition
+  template-set.yaml     manifest (or template-set.json)
+  types/                one YAML or JSON file per type definition
   templates/            templates in the set's language, at any depth
   static/               files served under the public path
 ```
 
 Only files with an extension of the set's language are templates. Other files beside them, such as fixture scripts of a pattern library, are neither loaded nor run: a set contains no program code for the server.
 
+## File formats
+
+The manifest and the type definitions can be written in YAML or JSON: `template-set.yaml`, `template-set.yml` or `template-set.json`, and files ending in `.yaml`, `.yml` or `.json` in `types/`. Both formats describe the same data, and a set may mix them, for example while it is converted file by file. YAML allows comments; one format per set is easier to review.
+
+YAML is read as plain data only: maps, lists, strings, numbers, booleans and null. A value that looks like a date stays text, tags such as `!include` are refused, and a key that appears twice in a map is an error. Quote values that must stay text but look like numbers, such as a version `"1.10"`, which YAML would read as the number 1.1.
+
+Two files for the same thing are an error: two manifests, or `page-default.json` next to `page-default.yaml`. The server names both files and does not activate the set.
+
 ## Manifest
+
+```yaml
+name: my-site
+version: "1.4.0"
+language: handlebars
+publicPath: /assets
+styles: [css/main.css]
+scripts: [js/main.js]
+shell: "@document"
+shared: [lang]
+```
+
+The same manifest as `template-set.json`:
 
 ```json
 {
@@ -78,7 +99,8 @@ Error pages of page delivery, such as the answer to an unknown address, are desc
 
 The server activates a set only if all of this holds, and otherwise reports every problem:
 
-- the manifest is complete and valid;
+- there is one manifest, and it is complete and valid;
+- every manifest and type file can be read, and no name exists in two formats;
 - the type definitions form a valid set;
 - every type rendered by a template names one that exists;
 - every handle is unique;
