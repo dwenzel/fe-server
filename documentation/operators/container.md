@@ -3,8 +3,8 @@
 Each release of the server is published as a container image for linux/amd64 and linux/arm64:
 
 ```text
-ghcr.io/dwenzel/fortlet-server:<version>   e.g. 0.6.0, never changes
-ghcr.io/dwenzel/fortlet-server:<major>.<minor>   e.g. 0.6, follows the patch releases
+ghcr.io/dwenzel/fortlet-server:<version>   e.g. 0.7.0, never changes
+ghcr.io/dwenzel/fortlet-server:<major>.<minor>   e.g. 0.7, follows the patch releases
 ghcr.io/dwenzel/fortlet-server:latest      the newest release
 ```
 
@@ -18,7 +18,7 @@ docker run -d --name my-site -p 8080:8080 \
   -v /srv/my-site/set:/srv/set:ro \
   -e API_KEY="$API_KEY" \
   -e TARGET_NAME=production \
-  ghcr.io/dwenzel/fortlet-server:0.6
+  ghcr.io/dwenzel/fortlet-server:0.7
 ```
 
 The server does not start without `API_KEY` or with one shorter than 32 characters; the image contains no key and no other secret. It reports the setting and exits with status 1. Generate a key with `openssl rand -hex 32`.
@@ -53,7 +53,7 @@ There are two ways to bring the set in:
 - **Derive an image** that contains the set, so that one image holds everything a site needs:
 
   ```dockerfile
-  FROM ghcr.io/dwenzel/fortlet-server:0.6
+  FROM ghcr.io/dwenzel/fortlet-server:0.7
   COPY set /srv/set
   # COPY bundle /srv/bundle
   ```
