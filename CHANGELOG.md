@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 – 2026-12-26
+
+Template sets can be written in YAML, can draw language switches and breadcrumbs without hidden pages, and can declare a Content Security Policy, which the server completes per page with the hashes of its inline scripts. The server now calls itself Fortlet everywhere. Installations that compare the `server` value of `GET /api/v1/version`, or address the Compose containers by name, must act, see the breaking changes below. Pages now carry a Content Security Policy in report-only mode by default, which blocks nothing.
+
+### Breaking changes
+
+- The server uses its name Fortlet where it still said Frontend Server: `GET /api/v1/version` answers `"server": "Fortlet"`, the OpenAPI document is titled Fortlet API, log entries carry the service `fortlet`, and the layouts of the default and example sets show Fortlet. Tools that compared the `server` value with `Frontend Server API` must compare with `Fortlet`.
+- The Compose file and the Makefile name their containers `fortlet` and `fortlet-test`.
 
 ### Added
 
@@ -11,12 +18,7 @@
 
 ### Development
 
-- js-yaml is a runtime dependency.
-
-### Changed
-
-- The server uses its name Fortlet where it still said Frontend Server: `GET /api/v1/version` answers `"server": "Fortlet"`, the OpenAPI document is titled Fortlet API, log entries carry the service `fortlet`, and the layouts of the default and example sets show Fortlet. Tools that compared the `server` value with `Frontend Server API` must compare with `Fortlet`.
-- The Compose file and the Makefile name their containers `fortlet` and `fortlet-test`.
+- js-yaml is a runtime dependency. The code imports it by name, so it also works with js-yaml 5.
 
 ## 0.7.0 – 2026-12-26
 
