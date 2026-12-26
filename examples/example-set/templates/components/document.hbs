@@ -8,6 +8,8 @@
   {{#if metadata.description}}<meta name="description" content="{{metadata.description}}">{{/if}}
   {{#each styles}}<link rel="stylesheet" href="{{this}}">
   {{/each}}
+  {{!-- Inline, so styles for scripted pages apply before the first paint; allowed by its hash --}}
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 {{body}}

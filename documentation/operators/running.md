@@ -71,6 +71,22 @@ The server sends no `X-Powered-By` header. Uploaded files keep their own headers
 - Set `HSTS_MAX_AGE` only once the host is served over HTTPS for good: browsers keep the rule for that time and cannot be told otherwise. Start with a short time, such as `300`, then raise it to a year (`31536000`). `includeSubDomains` and `preload` concern the whole domain and are not sent.
 - If the reverse proxy sets these headers itself, set `SECURITY_HEADERS=off` to avoid duplicates.
 
+### Content Security Policy
+
+When the active set declares a [Content Security Policy](/templates/content-security-policy), every HTML page rendered from it, error pages included, carries the policy with the hashes of the page's inline scripts. JSON answers carry none. `CONTENT_SECURITY_POLICY` chooses how it is sent:
+
+| Value | Header | Effect |
+|-------|--------|--------|
+| `report-only` (default) | `Content-Security-Policy-Report-Only` | Browsers report violations in the console, and to `CSP_REPORT_URI` if set, and block nothing |
+| `enforce` | `Content-Security-Policy` | Browsers block what the policy does not allow |
+| `off` | none | No policy is sent |
+
+- Start with `report-only`, watch the reports, and switch to `enforce` when pages report no violations. `off` is the way back if an enforced policy breaks pages.
+- `CSP_REPORT_URI` names any collector of reports; the server does not collect them itself.
+- The policy of a page is computed when the page is rendered and kept with it in the [page cache](/operators/page-cache); cached and compressed pages are not read again. The mode and the report address are applied when a page is sent, so changing them needs no clearing of the cache.
+- `SECURITY_HEADERS=off` does not turn the policy off; a proxy that sets its own policy needs `CONTENT_SECURITY_POLICY=off`.
+- The server does not start with another value, and names the setting.
+
 ## Behind a reverse proxy
 
 Behind a reverse proxy, every request comes from the proxy's address. The server then counts the failed authentications of all clients together, and one client with a wrong key can block the content source. Set `TRUST_PROXY` so that the server takes the client address from `X-Forwarded-For`:

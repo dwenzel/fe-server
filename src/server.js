@@ -18,6 +18,8 @@ import { corsFrom } from './config/cors.js';
 import { createCors } from './middleware/cors.js';
 import { securityHeadersFrom } from './config/security-headers.js';
 import { createSecurityHeaders } from './middleware/securityHeaders.js';
+import { contentSecurityPolicyFrom } from './config/content-security-policy.js';
+import { createContentSecurityPolicy } from './middleware/contentSecurityPolicy.js';
 import { timeZoneFrom } from './config/time.js';
 import { startFileRedirects, overlapsWith } from './config/file-redirects.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
@@ -93,6 +95,19 @@ try {
   if (securityHeaders) {
     app.use(securityHeaders);
   }
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
+// Content Security Policy of HTML documents from the active set's manifest, with the hashes of
+// their inline scripts (CONTENT_SECURITY_POLICY, CSP_REPORT_URI; middleware/contentSecurityPolicy.js)
+let contentSecurityPolicy;
+try {
+  const cspSettings = contentSecurityPolicyFrom(process.env);
+  contentSecurityPolicy = createContentSecurityPolicy(cspSettings, () => active?.manifest.contentSecurityPolicy);
+  app.use(contentSecurityPolicy.middleware);
+  logger.info(`Content Security Policy: ${cspSettings.mode}${cspSettings.reportUri ? `, reports to ${cspSettings.reportUri}` : ''}`);
 } catch (error) {
   logger.error(error.message);
   process.exit(1);
@@ -403,7 +418,7 @@ app.use(createEndpointsRouter(endpointProxy));
 app.use(createFilesDeliveryRouter(fileStore));
 app.use(`/api/${apiVersion}/search`, createSearchRouter(search, logger));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
-app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings), (req, res, next) => active.pagesRouter(req, res, next));
+app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings, contentSecurityPolicy), (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
 let resetWatcher = null;
