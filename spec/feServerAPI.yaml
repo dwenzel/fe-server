@@ -1,8 +1,8 @@
 openapi: 3.0.2
 info:
   version: 1.0.0
-  title: Frontend Server API
-  description: An API for the Frontend Server to manage pages & items
+  title: Fortlet API
+  description: The API of Fortlet for publishing and reading pages and items
 paths:
   /api/v1/backend/pages:
     post:

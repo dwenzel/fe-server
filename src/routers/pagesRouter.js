@@ -163,7 +163,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
           pages: pagesArray,
           meta: {
             title: 'All Pages',
-            description: 'List of all pages in the Frontend Server'
+            description: 'List of all pages stored in Fortlet'
           }
         };
 
@@ -237,7 +237,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
           items: itemsArray,
           meta: {
             title: 'All Items',
-            description: 'List of all items in the Frontend Server'
+            description: 'List of all items stored in Fortlet'
           }
         };
 

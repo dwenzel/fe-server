@@ -33,7 +33,7 @@ export function createApiRouter(pagesMiddleware, itemsMiddleware, typeRegistry, 
   apiRouter.get('/version', (req, res) => {
     const body = {
       version: apiVersion,
-      server: 'Frontend Server API'
+      server: 'Fortlet'
     };
     body.target = config.server.target;
     if (templateSet) {

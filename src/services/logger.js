@@ -40,7 +40,7 @@ export function createLogger({ level, format, directory = null }) {
       winston.format.timestamp(),
       format === 'json' ? winston.format.json() : winston.format.simple()
     ),
-    defaultMeta: { service: 'pages-items-api' },
+    defaultMeta: { service: 'fortlet' },
     transports
   });
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The server uses its name Fortlet where it still said Frontend Server: `GET /api/v1/version` answers `"server": "Fortlet"`, the OpenAPI document is titled Fortlet API, log entries carry the service `fortlet`, and the layouts of the default and example sets show Fortlet. Tools that compared the `server` value with `Frontend Server API` must compare with `Fortlet`.
+- The Compose file and the Makefile name their containers `fortlet` and `fortlet-test`.
+
 ## 0.7.0 – 2026-12-26
 
 Security release. The backend API limits failed authentication per address and can be restricted to a port and to client addresses of its own. Cross-origin access is limited to public reads, every response carries security headers, and the image contains no package manager and is scanned for vulnerabilities. Installations that derive an image to add Pug or Mustache, or that frame Fortlet pages from another origin, must act, see the breaking changes below.
