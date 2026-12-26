@@ -37,6 +37,7 @@ A menu name must not also be a name of shared data.
 | `maxEntries` | tree, list | none | entries at most, on the first level |
 | `fromLevel` | breadcrumb | `0` | level to begin at; the start page is level 0 |
 | `firstLevel` | tree, breadcrumb | `1` | the `level` number of the first entries |
+| `hidden` | breadcrumb | `show` | `show` lists pages marked hidden; `skip` leaves them out, see below |
 | `list` | list | name of the menu | name of the published list |
 | `entries` | all | none | wraps the first level in an object under this key |
 | `fields` | all | none | renames fields of the entries on every level, e.g. `{ "path": "link" }` |
@@ -61,7 +62,7 @@ Flags that are false are left out.
 
 ## Which pages appear
 
-Pages appear in the order of their navigation position; pages without one follow in the order they were first stored. Hidden pages are left out of trees together with everything below them, but appear in breadcrumbs. [Navigation of a page](/publishers/pages#navigation) describes what a source publishes for this.
+Pages appear in the order of their navigation position; pages without one follow in the order they were first stored. Hidden pages are left out of trees together with everything below them, but appear in breadcrumbs. A breadcrumb with `hidden: skip` leaves out every hidden page on its line, the current page included, as many content management systems do; the pages below a hidden page stay. `start` and `fromLevel` count the levels of the page tree before hidden pages are left out, `level` numbers the entries that are shown, and when the current page is hidden, no entry is marked `current`. [Navigation of a page](/publishers/pages#navigation) describes what a source publishes for this.
 
 A list menu shows the list of the nearest page at or above the current page. A list on the root applies to the whole site, and a list on a section page replaces it there. References to pages that are not stored are left out.
 

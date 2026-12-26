@@ -39,6 +39,7 @@ const OPTIONS = {
   maxEntries: { only: ['tree', 'list'], check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
   fromLevel: { only: ['breadcrumb'], check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
   firstLevel: { only: ['tree', 'breadcrumb'], check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
+  hidden: { only: ['breadcrumb'], check: value => value === 'show' || value === 'skip' || 'must be show or skip' },
   list: { only: ['list'], check: value => (typeof value === 'string' && value !== '') || 'must be the name of a menu list' },
   entries: { check: value => (typeof value === 'string' && value !== '') || 'must be a non-empty string' },
   fields: { check: value => isPlainObject(value) || 'must be an object of field names and new names' },
@@ -368,10 +369,14 @@ function breadcrumbEntries(declaration, tree, start, line) {
     return [];
   }
   const firstLevel = declaration.firstLevel ?? 1;
-  return line.slice(from + (declaration.fromLevel || 0)).map((page, index, pages) => entryOf(declaration, tree, page, {
+  const current = line[line.length - 1];
+  // Start page and fromLevel count the levels of the tree; hidden pages are skipped after that
+  const shown = line.slice(from + (declaration.fromLevel || 0))
+    .filter(page => declaration.hidden !== 'skip' || !(page.navigation && page.navigation.hidden === true));
+  return shown.map((page, index) => entryOf(declaration, tree, page, {
     level: firstLevel + index,
     active: true,
-    current: index === pages.length - 1
+    current: page === current
   }));
 }
 
