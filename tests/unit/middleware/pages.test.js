@@ -57,6 +57,43 @@ describe('Pages Middleware', () => {
     expect(mockNext).toHaveBeenCalled();
   });
   
+  describe('translationOf', () => {
+    const validate = async page => {
+      const res = mockResponse();
+      await pagesMiddleware.validatePage(mockRequest(page), res, mockNext);
+      return res;
+    };
+
+    test('accepts the id of another page, also one that is not stored', async () => {
+      await validate({ id: uuidv4(), name: 'Home', locale: 'en-US', translationOf: uuidv4() });
+
+      expect(mockNext).toHaveBeenCalled();
+    });
+
+    test('rejects a value that is not a page id and names translationOf', async () => {
+      for (const translationOf of ['german-home', 42, null]) {
+        mockNext.mockClear();
+        const res = await validate({ id: uuidv4(), name: 'Home', translationOf });
+
+        expect(mockNext).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json.mock.calls[0][0].violations).toEqual([
+          expect.objectContaining({ location: '/translationOf', message: 'translationOf must be the id of a page' })
+        ]);
+      }
+    });
+
+    test('rejects the page\'s own id', async () => {
+      const id = uuidv4();
+      const res = await validate({ id, name: 'Home', translationOf: id });
+
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(res.json.mock.calls[0][0].violations).toEqual([
+        expect.objectContaining({ location: '/translationOf', message: 'a page cannot be a translation of itself' })
+      ]);
+    });
+  });
+
   test('validatePage should pass valid root page with empty slug', async () => {
     const validRootPage = {
       id: uuidv4(),

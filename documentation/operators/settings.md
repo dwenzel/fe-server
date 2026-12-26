@@ -27,7 +27,7 @@ The server is configured with environment variables, read once at start.
 | Variable | Default | Purpose |
 |---|---|---|
 | `CONTENT_DATABASE` | `data/content.sqlite` | SQLite file holding the content; `:memory:` keeps content only while the process runs |
-| `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US`; pages with another locale are rejected. Without it, every well-formed locale is accepted |
+| `LOCALES` | none | Comma-separated locales of the site, such as `de-DE,en-US`; pages with another locale are rejected. Without it, every well-formed locale is accepted. The order is the order of language menus |
 | `TIME_ZONE` | `UTC` | IANA time zone, such as `Europe/Berlin`, in which templates show date-times and in which a day begins for relative dates and the page cache |
 
 ## Template set

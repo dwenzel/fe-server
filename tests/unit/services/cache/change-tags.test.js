@@ -57,6 +57,14 @@ describe('Tags of a content write', () => {
     expect(replaced(changes)).toEqual({ all: true, tags: [] });
   });
 
+  test('a changed translationOf reaches the languages menus of the group left and the group joined', () => {
+    expect(sorted(replaced({ translationOf: 'g' })).tags).toEqual(expect.arrayContaining(['group:p', 'group:g']));
+    const moved = tagsOfChange({ method: 'replacePage', args: [{ ...page, translationOf: 'h' }, null], before: { ...page, translationOf: 'g' } });
+    expect(moved.all).toBe(false);
+    expect(moved.tags).toEqual(expect.arrayContaining(['group:g', 'group:h']));
+    expect(replaced({ name: page.name }).tags.filter(tag => tag.startsWith('group:'))).toEqual([]);
+  });
+
   test('a new page and a removed page change the tree', () => {
     expect(tagsOfChange({ method: 'replacePage', args: [page, null], before: null }).all).toBe(true);
     expect(tagsOfChange({ method: 'removePage', args: ['p'], before: page }).all).toBe(true);

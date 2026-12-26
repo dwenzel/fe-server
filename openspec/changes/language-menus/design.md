@@ -21,7 +21,7 @@ See proposal.md for the motivation. Menus are computed from the page tree cache 
 
 **Menu kind `languages`.** Reuses the declaration, field renaming and further values of the other menus (`menus.js`). Its entry fields are those of a menu entry plus `locale`; it has no `start`, `depth`, `maxEntries` or `list`. Order: position of the locale in the site's `LOCALES` setting, else locale name; pages with the same locale keep the order of their paths.
 
-**Cache tags per group.** A page rendered with a languages menu gets the tag of its group (the original's id). A write that adds a page to a group, removes it, changes its `translationOf`, its path (parent or slug) or its locale emits the tags of the old and the new group. The page cache rule "Writes clear the cache" already removes the written page itself.
+**Cache tags per group.** A page rendered with a languages menu gets the tag of its group (the original's id). A republication that changes a page's `translationOf` emits the tags of the old and the new group. Creating or removing a page and changing its parent, slug or locale already clear the whole cache ("Writes clear the cache"), so they need no group tags. The written page itself is removed by the same rule.
 
 ## Risks / Trade-offs
 

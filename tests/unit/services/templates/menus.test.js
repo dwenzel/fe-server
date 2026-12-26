@@ -51,7 +51,7 @@ describe('Menus', () => {
     });
 
     test.each([
-      [{ kind: 'menu' }, 'menu "m": kind must be one of: tree, breadcrumb, list'],
+      [{ kind: 'menu' }, 'menu "m": kind must be one of: tree, breadcrumb, list, languages'],
       [{}, 'menu "m": kind is missing'],
       [{ kind: 'tree', colour: 'red' }, 'menu "m": unknown option colour'],
       [{ kind: 'breadcrumb', depth: 2 }, 'menu "m": option depth applies only to a tree menu'],
@@ -279,5 +279,91 @@ describe('Menus', () => {
 
     expect(templates.render('@page', {}, { shared: menus }))
       .toBe('<div><header><nav><a href="/news" aria-current="page">Latest</a><a href="/about">About</a><a href="/project">Project</a></nav></header></div>');
+  });
+});
+
+/*
+ * root (/), de-DE
+ * ├── about (/about), German original
+ * ├── en (/en), en-US
+ * │   └── about-en (/en/about), translation of about
+ * ├── fr (/fr), fr-FR
+ * │   └── about-fr (/fr/a-propos), translation of about, menu title "À propos"
+ * ├── contact (/contact), no translation
+ * └── orphan-en (/orphan), en-US, translation of a page not stored
+ */
+describe('Languages menus', () => {
+  const languagePages = [
+    { id: 'root', isRoot: true, slug: '', name: 'Start', locale: 'de-DE' },
+    page('about', 'root', 'about', { name: 'Über uns' }),
+    page('en', 'root', 'en', { locale: 'en-US' }),
+    page('fr', 'root', 'fr', { locale: 'fr-FR' }),
+    page('about-fr', 'fr', 'a-propos', { translationOf: 'about', navigation: { title: 'À propos' } }),
+    page('about-en', 'en', 'about', { translationOf: 'about', name: 'About us', data: { flag: 'gb' } }),
+    page('contact', 'root', 'contact'),
+    page('orphan-en', 'root', 'orphan', { locale: 'en-US', translationOf: 'missing' })
+  ];
+  const languageTree = new MenuTree(languagePages);
+  const locales = ['de-DE', 'en-US', 'fr-FR'];
+  const languages = (current, declaration = { kind: 'languages' }, options = { locales }) => buildMenus({ m: declaration }, languageTree, current, options).m;
+
+  test('the declaration takes only options for the shape of its entries', () => {
+    expect(checkMenus({ switch: { kind: 'languages', entries: 'languages', fields: { path: 'link', locale: 'hreflang' }, entryData: { flag: 'data.flag' } } })).toEqual([]);
+    expect(checkMenus({ m: { kind: 'languages', start: 'root' } })).toEqual(['menu "m": option start applies only to a tree or breadcrumb menu']);
+    expect(checkMenus({ m: { kind: 'languages', depth: 1 } })).toEqual(['menu "m": option depth applies only to a tree menu']);
+    expect(checkMenus({ m: { kind: 'languages', maxEntries: 2 } })).toEqual(['menu "m": option maxEntries applies only to a tree or list menu']);
+    expect(checkMenus({ m: { kind: 'languages', list: 'x' } })).toEqual(['menu "m": option list applies only to a list menu']);
+    expect(checkMenus({ m: { kind: 'languages', fields: { level: 'lvl' } } })).toEqual(['menu "m": fields: entries have no field level']);
+    expect(checkMenus({ m: { kind: 'languages', entryData: { locale: 'data.x' } } })).toEqual(['menu "m": entryData key "locale" must be non-empty and not one of: title, path, locale, current']);
+  });
+
+  test('the original lists itself as current and its translations, in the order of the locales', () => {
+    expect(languages('about')).toEqual([
+      { title: 'Über uns', path: '/about', locale: 'de-DE', current: true },
+      { title: 'About us', path: '/en/about', locale: 'en-US' },
+      { title: 'À propos', path: '/fr/a-propos', locale: 'fr-FR' }
+    ]);
+  });
+
+  test('a translation lists the same group, itself marked current', () => {
+    expect(languages('about-fr').map(entry => [entry.locale, entry.current === true])).toEqual([['de-DE', false], ['en-US', false], ['fr-FR', true]]);
+  });
+
+  test('without configured locales the entries are ordered by locale name', () => {
+    expect(languages('about-en', { kind: 'languages' }, {}).map(entry => entry.locale)).toEqual(['de-DE', 'en-US', 'fr-FR']);
+    expect(buildMenus({ m: { kind: 'languages' } }, languageTree, 'about').m.map(entry => entry.locale)).toEqual(['de-DE', 'en-US', 'fr-FR']);
+  });
+
+  test('a locale not configured comes after the configured ones', () => {
+    expect(languages('about', { kind: 'languages' }, { locales: ['fr-FR', 'de-DE'] }).map(entry => entry.locale)).toEqual(['fr-FR', 'de-DE', 'en-US']);
+  });
+
+  test('a page without translations lists only itself; a translation whose original is not stored lists only itself', () => {
+    expect(languages('contact')).toEqual([{ title: 'Contact', path: '/contact', locale: 'de-DE', current: true }]);
+    expect(languages('orphan-en')).toEqual([{ title: 'Orphan-en', path: '/orphan', locale: 'en-US', current: true }]);
+  });
+
+  test('fields are renamed, further values added, and the entries can be wrapped', () => {
+    const menu = languages('about', { kind: 'languages', entries: 'languages', fields: { path: 'link', locale: 'hreflang' }, entryData: { flag: 'data.flag' } });
+
+    expect(menu.languages[1]).toEqual({ title: 'About us', link: '/en/about', hreflang: 'en-US', flag: 'gb' });
+  });
+
+  test('an item rendered by id has no languages menu entries', () => {
+    expect(languages(null)).toEqual([]);
+    expect(languages(null, { kind: 'languages', entries: 'languages' })).toBeNull();
+  });
+
+  test('a translation that is not reachable is left out', () => {
+    const tree = new MenuTree([...languagePages, { id: 'loose-en', parent: 'en', name: 'Loose', translationOf: 'about' }]);
+
+    expect(buildMenus({ m: { kind: 'languages' } }, tree, 'about', { locales }).m.map(entry => entry.path)).toEqual(['/about', '/en/about', '/fr/a-propos']);
+  });
+
+  test('a translation of a translation is not followed', () => {
+    const tree = new MenuTree([...languagePages, page('about-at', 'root', 'about-at', { locale: 'de-AT', translationOf: 'about-en' })]);
+
+    expect(buildMenus({ m: { kind: 'languages' } }, tree, 'about', { locales }).m.map(entry => entry.path)).toEqual(['/about', '/en/about', '/fr/a-propos']);
+    expect(buildMenus({ m: { kind: 'languages' } }, tree, 'about-at', { locales }).m.map(entry => entry.path)).toEqual(['/en/about', '/about-at']);
   });
 });

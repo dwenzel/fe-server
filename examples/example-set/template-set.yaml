@@ -36,6 +36,11 @@ menus:
     entries: pages
     fields:
       path: link
+  languageSwitch:
+    kind: languages
+    fields:
+      path: link
+      locale: hreflang
 errors:
   default:
     template: "@error-page"

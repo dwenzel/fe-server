@@ -109,6 +109,23 @@ function checkNavigation(page) {
   });
 }
 
+/**
+ * Checks the optional `translationOf` of a page: the id of the page it translates, not its own.
+ * The named page need not be stored: a translation may be published before its original.
+ */
+function checkTranslation(page) {
+  if (page.translationOf === undefined) {
+    return [];
+  }
+  if (typeof page.translationOf !== 'string' || !isValidUUID(page.translationOf)) {
+    return [{ location: '/translationOf', message: 'translationOf must be the id of a page' }];
+  }
+  if (page.translationOf === page.id) {
+    return [{ location: '/translationOf', message: 'a page cannot be a translation of itself' }];
+  }
+  return [];
+}
+
 /** Kinds of page assets and the property that names where each is loaded from. */
 export const ASSET_KINDS = ['style', 'script'];
 
@@ -235,7 +252,7 @@ class PagesMiddleware {
     }
 
     // Validate parent, type, data, locale, assets and slots; every violation is reported
-    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...this.checkAssets(page), ...checkNavigation(page)];
+    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...checkTranslation(page), ...this.checkAssets(page), ...checkNavigation(page)];
     if (this.contentStore) {
       const type = page.type === undefined ? 'default' : page.type;
       const typeViolations = this.checkType(type, page.data);

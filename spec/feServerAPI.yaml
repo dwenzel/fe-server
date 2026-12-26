@@ -1363,6 +1363,13 @@ components:
             canonical spelling (de-de becomes de-DE). When the site is configured with locales, only
             those are accepted. A page without a locale is delivered with the locale of its nearest
             ancestor that has one.
+        translationOf:
+          type: string
+          format: uuid
+          description: >-
+            The id of the page this page is a translation of, such as the German page an English
+            page translates. Pages that name the same page form one translation group with it, which
+            language menus list. Must not be the page's own id. The named page need not be stored.
         navigation:
           $ref: '#/components/schemas/PageNavigation'
         assets:

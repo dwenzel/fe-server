@@ -105,6 +105,17 @@ describe('Recording menu tree reads', () => {
     expect(tags).toEqual(expect.arrayContaining([`navpage:${TEAM}`, `navpage:${NEWS}`]));
   });
 
+  test('a languages menu adds the group of the current page and its pages', async () => {
+    const translated = new MenuTree([...pages, { id: 'news-en', parent: ROOT, slug: 'news-en', name: 'News', translationOf: NEWS, locale: 'en-US' }]);
+    const declarations = { switch: { kind: 'languages' } };
+    const fromOriginal = await tagsOf(() => buildMenus(declarations, recordingTree(translated), NEWS));
+    const fromTranslation = await tagsOf(() => buildMenus(declarations, recordingTree(translated), 'news-en'));
+
+    expect(fromOriginal.result.switch.map(entry => entry.path)).toEqual(['/news', '/news-en']);
+    expect(fromOriginal.tags).toEqual(expect.arrayContaining([`group:${NEWS}`, `navpage:${NEWS}`, 'navpage:news-en', 'tree']));
+    expect(fromTranslation.tags).toEqual(expect.arrayContaining([`group:${NEWS}`]));
+  });
+
   test('a menu from a fixed path adds the tree', async () => {
     const declarations = { sub: { kind: 'tree', start: '/about' } };
     const { tags } = await tagsOf(() => buildMenus(declarations, recordingTree(tree), NEWS));

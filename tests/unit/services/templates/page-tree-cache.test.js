@@ -91,6 +91,31 @@ describe('MemoryPageTreeCache', () => {
     expect(tree.byId.get('c').navigation.title).toBe('Renamed');
   });
 
+  test('translation groups follow publication, a move to another group, and removal', async () => {
+    const german = { ...root, locale: 'de-DE' };
+    const english = { id: 'e', parent: 'r', slug: 'en', name: 'About us', locale: 'en-US', translationOf: 'c', data: { big: 'x' } };
+    const groupPaths = tree => tree.groupOf('c').map(page => tree.paths.get(page.id));
+    repository.pages = [german, child];
+    expect(groupPaths(await cache.tree([]))).toEqual(['/about']);
+
+    repository.pages = [german, child, english];
+    cache.invalidate();
+    const published = await cache.tree([]);
+    expect(groupPaths(published)).toEqual(['/about', '/en']);
+    expect(published.byId.get('e')).toEqual({ id: 'e', parent: 'r', slug: 'en', name: 'About us', locale: 'en-US', translationOf: 'c' });
+    expect(published.localeOf('c')).toBe('de-DE');
+
+    repository.pages = [german, child, { ...english, translationOf: 'r' }];
+    cache.invalidate();
+    const moved = await cache.tree([]);
+    expect(groupPaths(moved)).toEqual(['/about']);
+    expect(moved.groupOf('r').map(page => page.id)).toEqual(['r', 'e']);
+
+    repository.pages = [german, child];
+    cache.invalidate();
+    expect((await cache.tree([])).groupOf('r').map(page => page.id)).toEqual(['r']);
+  });
+
   test('other value paths rebuild the tree with their values', async () => {
     await cache.tree([]);
     const tree = await cache.tree(['data.pageTitle.subtitle']);
