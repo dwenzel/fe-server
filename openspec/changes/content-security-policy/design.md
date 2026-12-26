@@ -30,7 +30,7 @@ See proposal.md for the motivation. The security headers of 0.7.0 are set by one
 
 **Hashes also in `script-src-elem`.** Browsers use `script-src-elem` instead of `script-src` for script elements when it is declared, so a declared `script-src-elem` receives the hashes too.
 
-**Fixed policy for managed files.** `default-src 'none'; style-src 'unsafe-inline'; sandbox` lets images, PDFs and videos display while an SVG or HTML file opened directly cannot run script or reach anything. The mode setting applies, so it starts as report-only like the page policy.
+**Fixed policies for managed files.** SVG files keep the policy they have carried since 0.7.0, `default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox`, enforced in every mode: an SVG can hold scripts, and its protection must not become report-only by default (decided by the user). `img-src data:` keeps images embedded in SVGs. Other managed files get `default-src 'none'; style-src 'unsafe-inline'; sandbox` in the chosen mode, so a file of another type opened directly cannot run script or reach anything once the mode is `enforce`.
 
 ## Risks / Trade-offs
 

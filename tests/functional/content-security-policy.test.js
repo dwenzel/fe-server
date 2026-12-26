@@ -4,6 +4,7 @@
  * - the default mode report-only, the set's directives and the script's hash, on rendered pages,
  *   pages from the cache (also compressed) and error pages, and none on JSON;
  * - enforce with a report target;
+ * - uploaded files: SVG always with its enforced policy, other files in the chosen mode;
  * - an invalid mode stops the start.
  */
 import { describe, test, expect, afterEach } from '@jest/globals';
@@ -128,6 +129,41 @@ describe('Content Security Policy', () => {
     expect(response.headers.get('content-security-policy-report-only')).toBeNull();
     expect(response.headers.get('content-security-policy')).toBeNull();
   });
+
+  test('uploaded files: SVG with its enforced policy in every mode, other files with the file policy in the chosen mode', async () => {
+    const upload = async (content, type) => {
+      const digest = crypto.createHash('sha256').update(content).digest('hex');
+      const response = await fetch(`${BASE}/api/v1/backend/files/${digest}`, {
+        method: 'PUT', headers: { 'X-Api-Key': KEY, 'Content-Type': type }, body: content
+      });
+      expect([200, 201]).toContain(response.status);
+      return digest;
+    };
+    const svgPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+    const filePolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    const svgContent = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+    const pngContent = Buffer.from('89504e470d0a1a0a', 'hex');
+
+    for (const [mode, header] of [['report-only', 'content-security-policy-report-only'], ['enforce', 'content-security-policy'], ['off', null]]) {
+      await start({ CONTENT_SECURITY_POLICY: mode });
+      const svg = await fetch(`${BASE}/files/${await upload(svgContent, 'image/svg+xml')}/logo.svg`);
+      const png = await fetch(`${BASE}/files/${await upload(pngContent, 'image/png')}/dot.png`);
+      expect(svg.headers.get('content-security-policy')).toBe(svgPolicy);
+      expect(svg.headers.get('content-security-policy-report-only')).toBeNull();
+      if (header) {
+        expect(png.headers.get(header)).toBe(filePolicy);
+      } else {
+        expect(png.headers.get('content-security-policy')).toBeNull();
+        expect(png.headers.get('content-security-policy-report-only')).toBeNull();
+      }
+      const exited = new Promise(resolve => child.on('exit', resolve));
+      child.kill('SIGKILL');
+      await exited;
+      child = null;
+      fs.rmSync(directory, { recursive: true, force: true });
+      directory = null;
+    }
+  }, 60000);
 
   test('an invalid mode stops the start and names the setting', async () => {
     spawnServer({ CONTENT_SECURITY_POLICY: 'strict' });

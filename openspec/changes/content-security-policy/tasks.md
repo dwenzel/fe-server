@@ -12,7 +12,7 @@
 
 ## 3. Policy of managed files
 
-- [ ] 3.1 Send the fixed file policy with `/files/...` answers in the chosen mode; document it in the files section of the operator documentation. Verify with a functional test for an uploaded SVG in each mode.
+- [x] 3.1 Send the enforced SVG policy with managed SVG files in every mode, and the file policy with other `/files/...` answers in the chosen mode; document it in the files section of the operator documentation. Verify with a functional test for an uploaded SVG and PNG in each mode.
 
 ## 4. Example set and release notes
 

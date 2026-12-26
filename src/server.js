@@ -103,8 +103,9 @@ try {
 // Content Security Policy of HTML documents from the active set's manifest, with the hashes of
 // their inline scripts (CONTENT_SECURITY_POLICY, CSP_REPORT_URI; middleware/contentSecurityPolicy.js)
 let contentSecurityPolicy;
+let cspSettings;
 try {
-  const cspSettings = contentSecurityPolicyFrom(process.env);
+  cspSettings = contentSecurityPolicyFrom(process.env);
   contentSecurityPolicy = createContentSecurityPolicy(cspSettings, () => active?.manifest.contentSecurityPolicy);
   app.use(contentSecurityPolicy.middleware);
   logger.info(`Content Security Policy: ${cspSettings.mode}${cspSettings.reportUri ? `, reports to ${cspSettings.reportUri}` : ''}`);
@@ -415,7 +416,7 @@ app.use(`/api/${apiVersion}/backend/search`, createTargetGuard(config.server.tar
 app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(createFileRedirectsRouter(fileRedirects));
 app.use(createEndpointsRouter(endpointProxy));
-app.use(createFilesDeliveryRouter(fileStore));
+app.use(createFilesDeliveryRouter(fileStore, cspSettings));
 app.use(`/api/${apiVersion}/search`, createSearchRouter(search, logger));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
 app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings, contentSecurityPolicy), (req, res, next) => active.pagesRouter(req, res, next));

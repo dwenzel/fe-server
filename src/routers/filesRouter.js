@@ -6,9 +6,15 @@ import { Router } from 'express';
 import { validateApiKey } from '../middleware/auth.js';
 import { FileRejected, DIGEST } from '../services/files/file-store.js';
 import { FILES_PREFIX } from '../config/files.js';
+import { POLICY_HEADERS } from '../middleware/contentSecurityPolicy.js';
 
 /** Clients may keep a delivered file: its address changes with its content. */
 export const FILE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+// SVG files can hold scripts: they are always sent with this policy, enforced, whatever the mode
+export const SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+// Other managed files, in the mode of CONTENT_SECURITY_POLICY: they display, but cannot run script or reach anything
+export const FILE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 /**
  * A body parser that leaves uploads (PUT <mount>/<digest>) alone, so that the backend router reads
@@ -89,8 +95,11 @@ export function byteRange(header, size) {
  * byte range is answered with 206 (If-Range with the ETag respected); several ranges with the
  * whole file.
  * @param {import('../services/files/file-store.js').FileStore} store
+ * @param {{ mode: string, reportUri: string|null }} [contentSecurityPolicy] - from config/content-security-policy.js
  */
-export function createFilesDeliveryRouter(store) {
+export function createFilesDeliveryRouter(store, contentSecurityPolicy = { mode: 'off', reportUri: null }) {
+  const header = POLICY_HEADERS[contentSecurityPolicy.mode] || null;
+  const filePolicy = contentSecurityPolicy.reportUri ? `${FILE_POLICY}; report-uri ${contentSecurityPolicy.reportUri}` : FILE_POLICY;
   return (req, res, next) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || !req.path.startsWith(FILES_PREFIX)) {
       return next();
@@ -103,7 +112,9 @@ export function createFilesDeliveryRouter(store) {
     const etag = `"${file.digest}"`;
     res.set({ 'Cache-Control': FILE_CACHE_CONTROL, ETag: etag, 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' });
     if (file.type === 'image/svg+xml') {
-      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
+      res.set('Content-Security-Policy', SVG_POLICY);
+    } else if (header) {
+      res.set(header, filePolicy);
     }
     res.set('Accept-Ranges', 'bytes');
     if (req.headers['if-none-match'] === etag) {

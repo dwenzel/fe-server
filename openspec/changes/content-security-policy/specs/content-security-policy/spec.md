@@ -61,8 +61,16 @@ The setting `CONTENT_SECURITY_POLICY` SHALL take `off`, `report-only` or `enforc
 - **THEN** it does not start, names the setting and exits with status 1
 
 ### Requirement: Policy of managed files
-Unless the policy is turned off, the system SHALL deliver managed files with the fixed policy `default-src 'none'; style-src 'unsafe-inline'; sandbox`, in the mode the setting chooses, whatever the set declares.
+The system SHALL deliver managed SVG files with the enforced policy `default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox`, whatever the mode and the set. Unless the policy is turned off, it SHALL deliver other managed files with the policy `default-src 'none'; style-src 'unsafe-inline'; sandbox`, in the mode the setting chooses and with the report target.
 
 #### Scenario: Uploaded SVG
-- **WHEN** a client requests a managed SVG file with the setting `enforce`
-- **THEN** the answer carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`
+- **WHEN** a client requests a managed SVG file, with any value of `CONTENT_SECURITY_POLICY`
+- **THEN** the answer carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox`
+
+#### Scenario: Other uploaded file
+- **WHEN** a client requests a managed PNG file with the default setting
+- **THEN** the answer carries `Content-Security-Policy-Report-Only: default-src 'none'; style-src 'unsafe-inline'; sandbox`
+
+#### Scenario: Policy turned off
+- **WHEN** a client requests a managed PNG file with `CONTENT_SECURITY_POLICY=off`
+- **THEN** the answer carries no Content Security Policy header

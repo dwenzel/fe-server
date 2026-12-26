@@ -8,7 +8,7 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { createFilesBackendRouter, createFilesDeliveryRouter, exceptFileUploads, byteRange, UNSATISFIABLE, FILE_CACHE_CONTROL } from '../../../src/routers/filesRouter.js';
+import { createFilesBackendRouter, createFilesDeliveryRouter, exceptFileUploads, byteRange, UNSATISFIABLE, FILE_CACHE_CONTROL, SVG_POLICY, FILE_POLICY } from '../../../src/routers/filesRouter.js';
 import { FileStore } from '../../../src/services/files/file-store.js';
 import { SqliteRepository } from '../../../src/services/storage/sqlite-repository.js';
 import config from '../../../src/config.js';
@@ -19,12 +19,13 @@ describe('Files routers', () => {
   let directory;
   let repository;
   let app;
+  let store;
   const key = config.api.key;
 
   beforeEach(async () => {
     directory = await mkdtemp(path.join(os.tmpdir(), 'files-router-'));
     repository = new SqliteRepository();
-    const store = new FileStore({ db: repository.db, directory, maxSize: 64, types: new Set(['image/jpeg', 'image/svg+xml', 'application/json', 'video/mp4']), retention: 1000 });
+    store = new FileStore({ db: repository.db, directory, maxSize: 64, types: new Set(['image/jpeg', 'image/svg+xml', 'application/json', 'video/mp4']), retention: 1000 });
     app = express();
     app.use(exceptFileUploads(express.json(), '/api/v1/backend/files'));
     app.use('/api/v1/backend/files', createFilesBackendRouter(store));
@@ -83,13 +84,45 @@ describe('Files routers', () => {
     expect((await request(app).head(`/files/${digest}/x`)).status).toBe(200);
   });
 
-  test('SVG is delivered with a policy that blocks scripts', async () => {
-    await put('<svg/>', 'image/svg+xml');
+  describe('content security policy', () => {
+    /** Delivery alone, with the given settings, over the files put through the backend app. */
+    const deliveryWith = settings => express().use(createFilesDeliveryRouter(store, settings));
+    const svg = () => `/files/${digestOf('<svg/>')}/logo.svg`;
+    const jpeg = () => `/files/${digestOf('jpeg')}/photo.jpg`;
 
-    const response = await request(app).get(`/files/${digestOf('<svg/>')}/logo.svg`);
+    beforeEach(async () => {
+      await put('<svg/>', 'image/svg+xml');
+      await put('jpeg');
+    });
 
-    expect(response.headers['content-security-policy']).toContain('sandbox');
-    expect(response.headers['content-security-policy']).toContain("default-src 'none'");
+    test('SVG files carry the enforced SVG policy in every mode', async () => {
+      for (const mode of ['off', 'report-only', 'enforce']) {
+        const response = await request(deliveryWith({ mode, reportUri: null })).get(svg());
+        expect(response.headers['content-security-policy']).toBe(SVG_POLICY);
+        expect(response.headers['content-security-policy-report-only']).toBeUndefined();
+      }
+      expect(SVG_POLICY).toContain('sandbox');
+      expect(SVG_POLICY).toContain("default-src 'none'");
+    });
+
+    test('other files carry the file policy in the chosen mode, with the report target', async () => {
+      const reported = await request(deliveryWith({ mode: 'report-only', reportUri: null })).get(jpeg());
+      expect(reported.headers['content-security-policy-report-only']).toBe(FILE_POLICY);
+      expect(reported.headers['content-security-policy']).toBeUndefined();
+
+      const enforced = await request(deliveryWith({ mode: 'enforce', reportUri: 'https://reports.example.org/csp' })).get(jpeg());
+      expect(enforced.headers['content-security-policy']).toBe(`${FILE_POLICY}; report-uri https://reports.example.org/csp`);
+
+      const off = await request(deliveryWith({ mode: 'off', reportUri: null })).get(jpeg());
+      expect(off.headers['content-security-policy']).toBeUndefined();
+      expect(off.headers['content-security-policy-report-only']).toBeUndefined();
+    });
+
+    test('without settings, other files carry no policy', async () => {
+      const response = await request(app).get(jpeg());
+      expect(response.headers['content-security-policy']).toBeUndefined();
+      expect(response.headers['content-security-policy-report-only']).toBeUndefined();
+    });
   });
 
   test('unknown digests and malformed paths answer 404; other paths and methods pass on', async () => {
