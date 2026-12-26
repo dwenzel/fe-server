@@ -68,7 +68,7 @@ describe('Set files', () => {
     });
 
     test('a custom tag is refused', () => {
-      expect(() => parseSetFile('schema: !include other.yaml\n', 'item-a.yaml')).toThrow(/item-a\.yaml: .*unknown tag.*line 1/);
+      expect(() => parseSetFile('schema: !include other.yaml\n', 'item-a.yaml')).toThrow(/item-a\.yaml: .*unknown (scalar )?tag.*line 1/);
     });
 
     test('JSON errors name the file', () => {
