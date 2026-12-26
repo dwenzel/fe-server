@@ -43,12 +43,12 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "compression": "^1.8.2",
-    "cors": "^2.8.5",
-    "express": "^5.2.1",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
     "handlebars": "^4.7.10",
     "handlebars-layouts": "^3.1.4",
     "js-yaml": "^4.3.3",
-    "winston": "^3.11.0"
+    "winston": "^3.19.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.21",
@@ -62,14 +62,14 @@
     "jest-html-reporter": "^4.4.3",
     "jest-junit": "^17.0.0",
     "mustache": "^4.2.0",
-    "nodemon": "^3.1.0",
-    "pug": "^3.0.3",
-    "supertest": "^7.1.0",
+    "nodemon": "^3.1.14",
+    "pug": "^3.0.4",
+    "supertest": "^7.3.2",
     "uuid": "^14.0.3"
   },
   "peerDependencies": {
     "mustache": "^4.2.0",
-    "pug": "^3.0.3"
+    "pug": "^3.0.4"
   },
   "peerDependenciesMeta": {
     "mustache": {
