@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import YAML from 'js-yaml';
+import * as YAML from 'js-yaml';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import { describe, test, expect, beforeAll } from '@jest/globals';

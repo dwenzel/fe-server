@@ -6,7 +6,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import yaml from 'js-yaml';
+import { load as loadYaml, CORE_SCHEMA } from 'js-yaml';
 
 /** Extensions of set files, in the order names are listed. */
 export const SET_FILE_EXTENSIONS = ['.json', '.yaml', '.yml'];
@@ -44,7 +44,7 @@ export function parseSetFile(text, name) {
   }
   if (extension === '.yaml' || extension === '.yml') {
     try {
-      return yaml.load(text, { schema: yaml.CORE_SCHEMA, filename: name });
+      return loadYaml(text, { schema: CORE_SCHEMA, filename: name });
     } catch (error) {
       const position = error.mark ? ` (line ${error.mark.line + 1}, column ${error.mark.column + 1})` : '';
       throw new SetFileError(name, `${error.reason || error.message}${position}`);
