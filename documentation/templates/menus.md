@@ -35,6 +35,7 @@ A menu name must not also be a name of shared data.
 | `start` | tree, breadcrumb | `root` | `root`, `section`, or the path of a page such as `/about` |
 | `depth` | tree | `1` | number of levels |
 | `maxEntries` | tree, list | none | entries at most, on the first level |
+| `minEntries` | all | none | entries the first level needs at least; with fewer, the menu counts as having none, see [Menus without entries](#menus-without-entries) |
 | `fromLevel` | breadcrumb | `0` | level to begin at; the start page is level 0 |
 | `firstLevel` | tree, breadcrumb | `1` | the `level` number of the first entries |
 | `hidden` | breadcrumb | `show` | `show` lists pages marked hidden; `skip` leaves them out, see below |
@@ -42,6 +43,7 @@ A menu name must not also be a name of shared data.
 | `entries` | all | none | wraps the first level in an object under this key |
 | `fields` | all | none | renames fields of the entries on every level, e.g. `{ "path": "link" }` |
 | `entryData` | all | none | further fields, each with a path to a value of the page: `id`, `type`, or `data` or `metadata` followed by property names |
+| `values` | all, with `entries` | none | fixed values (texts, numbers, booleans) that the object wrapping the entries carries next to them, e.g. `{ "available": true }`; a name must differ from that in `entries` |
 
 `section` is the nearest page at or above the current one that the source has marked as the start of a section, for example a sub-site. Without one, it is the root.
 
@@ -57,6 +59,7 @@ A menu name must not also be a name of shared data.
 | `children` | tree only: the entries of the next level |
 | `external` | lists only: the entry is a link to an address outside the site |
 | `locale` | languages menus only: the page's locale, its own or that of the nearest page above it |
+| `language` | languages menus only: the language of `locale`, its primary subtag in lower case (`de` for `de-DE`, `pt` for `pt_BR`) |
 
 Flags that are false are left out.
 
@@ -70,11 +73,13 @@ A list menu shows the list of the nearest page at or above the current page. A l
 
 A menu with `entries` that has none is `null`, so `{{#if menu}}` draws nothing. A menu without `entries` is then an empty list.
 
+With `minEntries`, a menu that has fewer entries on its first level counts as a menu without entries. `minEntries: 2` leaves out a breadcrumb that would show the start page alone, or a language switch of a page that has no translation. Entries are counted after `maxEntries`. The fixed `values` of a wrapped menu are only there when the menu is.
+
 An item rendered by its own address has no current page: its trees carry no marks, its breadcrumbs are empty, and its lists are those of the root.
 
 ## Language menus
 
-A `languages` menu lists the translation group of the current page: the page in the default language and every page published as its translation (`translationOf`, see [Languages](/publishers/pages#languages)). It takes only `entries`, `fields` and `entryData`. Each entry has `title`, `path`, `locale` and, for the page being rendered, `current`.
+A `languages` menu lists the translation group of the current page: the page in the default language and every page published as its translation (`translationOf`, see [Languages](/publishers/pages#languages)). It takes only `entries`, `minEntries`, `values`, `fields` and `entryData`. Each entry has `title`, `path`, `locale`, `language` and, for the page being rendered, `current`.
 
 ```yaml
 menus:
@@ -95,5 +100,31 @@ menus:
 ```
 
 The test `languageSwitch.[1]` draws the switch only when there is a second language. The same entries serve `<link rel="alternate" hreflang="…">` elements in the document head.
+
+### A switch in another shape
+
+Templates taken unchanged from a frontend build often expect the switch in a shape of their own, for example a flag `available` that is true only with more than one language, and per entry `link`, `hreflang`, `active` and a two-letter `twoLetterIsoCode`. Wrap the entries, require two of them, add the flag as a fixed value and rename the fields:
+
+```yaml
+menus:
+  languageSwitch:
+    kind: languages
+    entries: languages
+    minEntries: 2
+    values: { available: true }
+    fields: { path: link, locale: hreflang, current: active, language: twoLetterIsoCode }
+```
+
+```handlebars
+{{#if languageSwitch.available}}
+  <ul class="language-switch">
+    {{#each languageSwitch.languages}}
+      <li><a href="{{link}}" hreflang="{{hreflang}}"{{#if active}} aria-current="true"{{/if}}>{{twoLetterIsoCode}}</a></li>
+    {{/each}}
+  </ul>
+{{/if}}
+```
+
+On a page without a translation the menu is `null`, so the switch is not drawn. Menus are shared values: a partial rendered with `render`, such as a header with data of its own, finds the menu under its name as long as its own data has no value of that name.
 
 The entries are ordered by the site's locales (`LOCALES`), else by locale name. A page whose translation is not published yet lists only itself; a translation appears in the menus of its group as soon as it is published, without republishing the other pages. Pages that cannot be reached by a path are left out. A translation of a translation is not followed: every translation should name the same original.

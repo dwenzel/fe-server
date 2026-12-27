@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Language switches whose templates expect another shape, as patterns from a frontend build often do, can now be drawn from a `languages` menu without changing the templates.
+
+### Breaking changes
+
+- Entries of `languages` menus have the new field `language`. A set whose language menu already uses `language` as an `entryData` key, or renames another field to `language`, is not activated; the problem names the menu. Choose another name in the manifest.
+
+### Added
+
+- Entries of `languages` menus carry `language`: the primary language subtag of the locale, in lower case (`de` for `de-DE`, `pt` for `pt_BR`). Like the other fields, it can be renamed, for example to `twoLetterIsoCode`.
+- Menus of every kind take the option `minEntries`: a menu with fewer entries on its first level counts as a menu without entries (`null` when it wraps its entries, else an empty list). `minEntries: 2` leaves out the language switch of an untranslated page, or a breadcrumb that would show the start page alone.
+- Menus that wrap their entries (`entries`) take the option `values`: fixed values (texts, numbers, booleans) that the wrapping object carries next to the entries, such as `{ available: true }`. A menu without entries stays `null` and carries none.
+
 ## 0.8.0 – 2026-12-26
 
 Template sets can be written in YAML, can draw language switches and breadcrumbs without hidden pages, and can declare a Content Security Policy, which the server completes per page with the hashes of its inline scripts. The server now calls itself Fortlet everywhere. Installations that compare the `server` value of `GET /api/v1/version`, or address the Compose containers by name, must act, see the breaking changes below. Pages now carry a Content Security Policy in report-only mode by default, which blocks nothing.

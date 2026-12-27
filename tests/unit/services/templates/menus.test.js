@@ -335,14 +335,17 @@ describe('Languages menus', () => {
     expect(checkMenus({ m: { kind: 'languages', maxEntries: 2 } })).toEqual(['menu "m": option maxEntries applies only to a tree or list menu']);
     expect(checkMenus({ m: { kind: 'languages', list: 'x' } })).toEqual(['menu "m": option list applies only to a list menu']);
     expect(checkMenus({ m: { kind: 'languages', fields: { level: 'lvl' } } })).toEqual(['menu "m": fields: entries have no field level']);
-    expect(checkMenus({ m: { kind: 'languages', entryData: { locale: 'data.x' } } })).toEqual(['menu "m": entryData key "locale" must be non-empty and not one of: title, path, locale, current']);
+    expect(checkMenus({ m: { kind: 'languages', entryData: { locale: 'data.x' } } })).toEqual(['menu "m": entryData key "locale" must be non-empty and not one of: title, path, locale, language, current']);
+    expect(checkMenus({ m: { kind: 'languages', entryData: { language: 'data.x' } } })).toEqual(['menu "m": entryData key "language" must be non-empty and not one of: title, path, locale, language, current']);
+    expect(checkMenus({ m: { kind: 'languages', fields: { title: 'language' } } })).toEqual(['menu "m": fields: two fields would be named language']);
+    expect(checkMenus({ m: { kind: 'languages', fields: { language: 'twoLetterIsoCode' } } })).toEqual([]);
   });
 
   test('the original lists itself as current and its translations, in the order of the locales', () => {
     expect(languages('about')).toEqual([
-      { title: 'Über uns', path: '/about', locale: 'de-DE', current: true },
-      { title: 'About us', path: '/en/about', locale: 'en-US' },
-      { title: 'À propos', path: '/fr/a-propos', locale: 'fr-FR' }
+      { title: 'Über uns', path: '/about', locale: 'de-DE', language: 'de', current: true },
+      { title: 'About us', path: '/en/about', locale: 'en-US', language: 'en' },
+      { title: 'À propos', path: '/fr/a-propos', locale: 'fr-FR', language: 'fr' }
     ]);
   });
 
@@ -360,14 +363,70 @@ describe('Languages menus', () => {
   });
 
   test('a page without translations lists only itself; a translation whose original is not stored lists only itself', () => {
-    expect(languages('contact')).toEqual([{ title: 'Contact', path: '/contact', locale: 'de-DE', current: true }]);
-    expect(languages('orphan-en')).toEqual([{ title: 'Orphan-en', path: '/orphan', locale: 'en-US', current: true }]);
+    expect(languages('contact')).toEqual([{ title: 'Contact', path: '/contact', locale: 'de-DE', language: 'de', current: true }]);
+    expect(languages('orphan-en')).toEqual([{ title: 'Orphan-en', path: '/orphan', locale: 'en-US', language: 'en', current: true }]);
   });
 
   test('fields are renamed, further values added, and the entries can be wrapped', () => {
     const menu = languages('about', { kind: 'languages', entries: 'languages', fields: { path: 'link', locale: 'hreflang' }, entryData: { flag: 'data.flag' } });
 
-    expect(menu.languages[1]).toEqual({ title: 'About us', link: '/en/about', hreflang: 'en-US', flag: 'gb' });
+    expect(menu.languages[1]).toEqual({ title: 'About us', link: '/en/about', hreflang: 'en-US', language: 'en', flag: 'gb' });
+  });
+
+  test('the language is the primary subtag of the locale, in lower case', () => {
+    const tree = new MenuTree([
+      { id: 'root', isRoot: true, slug: '', name: 'Start', locale: 'DE' },
+      page('pt', 'root', 'pt', { locale: 'pt_BR', translationOf: 'root' }),
+      page('zh', 'root', 'zh', { locale: 'zh-Hant-TW', translationOf: 'root' })
+    ]);
+
+    expect(buildMenus({ m: { kind: 'languages' } }, tree, 'root').m.map(entry => [entry.locale, entry.language]))
+      .toEqual([['DE', 'de'], ['pt_BR', 'pt'], ['zh-Hant-TW', 'zh']]);
+  });
+
+  test('an entry without a locale has no language', () => {
+    const tree = new MenuTree([{ id: 'root', isRoot: true, slug: '', name: 'Start' }]);
+
+    expect(buildMenus({ m: { kind: 'languages' } }, tree, 'root').m).toEqual([{ title: 'Start', path: '/', current: true }]);
+  });
+
+  test('a switch in another shape: renamed fields, at least two entries and a fixed flag', () => {
+    const declaration = {
+      kind: 'languages', entries: 'languages', minEntries: 2, values: { available: true },
+      fields: { path: 'link', locale: 'hreflang', current: 'active', language: 'twoLetterIsoCode' }
+    };
+
+    expect(checkMenus({ languageSwitch: declaration })).toEqual([]);
+    expect(languages('about', declaration)).toEqual({
+      available: true,
+      languages: [
+        { title: 'Über uns', link: '/about', hreflang: 'de-DE', twoLetterIsoCode: 'de', active: true },
+        { title: 'About us', link: '/en/about', hreflang: 'en-US', twoLetterIsoCode: 'en' },
+        { title: 'À propos', link: '/fr/a-propos', hreflang: 'fr-FR', twoLetterIsoCode: 'fr' }
+      ]
+    });
+    expect(languages('contact', declaration)).toBeNull();
+  });
+
+  test('a header pattern rendered with render finds a switch in its own shape', () => {
+    const templates = new HandlebarsSetRenderer(new Map(Object.entries({
+      '@page': '<div>{{render \'@header\' header merge=true}}</div>',
+      '@header': '<header>{{#if languageSwitch.available}}<ul>{{#each languageSwitch.languages}}<li><a href="{{link}}" hreflang="{{hreflang}}"{{#if active}} aria-current="true"{{/if}}>{{twoLetterIsoCode}}</a></li>{{/each}}</ul>{{/if}}<p>{{label}}</p></header>'
+    })));
+    const declarations = {
+      languageSwitch: {
+        kind: 'languages', entries: 'languages', minEntries: 2, values: { available: true },
+        fields: { path: 'link', locale: 'hreflang', current: 'active', language: 'twoLetterIsoCode' }
+      }
+    };
+    const render = current => templates.render('@page', {}, { shared: { header: { label: 'Site' }, ...buildMenus(declarations, languageTree, current, { locales }) } });
+
+    expect(render('about-en')).toBe('<div><header><ul>'
+      + '<li><a href="/about" hreflang="de-DE">de</a></li>'
+      + '<li><a href="/en/about" hreflang="en-US" aria-current="true">en</a></li>'
+      + '<li><a href="/fr/a-propos" hreflang="fr-FR">fr</a></li>'
+      + '</ul><p>Site</p></header></div>');
+    expect(render('contact')).toBe('<div><header><p>Site</p></header></div>');
   });
 
   test('an item rendered by id has no languages menu entries', () => {
@@ -386,5 +445,46 @@ describe('Languages menus', () => {
 
     expect(buildMenus({ m: { kind: 'languages' } }, tree, 'about', { locales }).m.map(entry => entry.path)).toEqual(['/about', '/en/about', '/fr/a-propos']);
     expect(buildMenus({ m: { kind: 'languages' } }, tree, 'about-at', { locales }).m.map(entry => entry.path)).toEqual(['/en/about', '/about-at']);
+  });
+});
+
+describe('Least number of entries and fixed values', () => {
+  test('a breadcrumb with fewer entries than it needs counts as a menu without entries', () => {
+    expect(menu({ kind: 'breadcrumb', minEntries: 2 }, 'root')).toEqual([]);
+    expect(menu({ kind: 'breadcrumb', entries: 'pages', minEntries: 2 }, 'root')).toBeNull();
+    expect(titles(menu({ kind: 'breadcrumb', minEntries: 2 }, 'team'))).toEqual(['Home', 'About', 'Team']);
+  });
+
+  test('an unwrapped tree with too few entries is an empty list; entries are counted after maxEntries', () => {
+    expect(menu({ kind: 'tree', minEntries: 3 }, 'news').length).toBeGreaterThanOrEqual(3);
+    expect(menu({ kind: 'tree', maxEntries: 2, minEntries: 3 }, 'news')).toEqual([]);
+  });
+
+  test('a wrapped menu carries its fixed values next to the entries', () => {
+    const wrapped = menu({ kind: 'breadcrumb', entries: 'pages', values: { variant: 'compact', count: 3, shown: true } }, 'team');
+
+    expect(Object.keys(wrapped)).toEqual(['variant', 'count', 'shown', 'pages']);
+    expect(wrapped).toMatchObject({ variant: 'compact', count: 3, shown: true });
+    expect(titles(wrapped.pages)).toEqual(['Home', 'About', 'Team']);
+    expect(menu({ kind: 'breadcrumb', entries: 'pages', minEntries: 2, values: { shown: true } }, 'root')).toBeNull();
+  });
+
+  test('the least number of entries must be an integer of at least 1', () => {
+    expect(checkMenus({ m: { kind: 'tree', minEntries: 1 } })).toEqual([]);
+    for (const value of [0, -1, 1.5, '2']) {
+      expect(checkMenus({ m: { kind: 'list', minEntries: value } })).toEqual(['menu "m": minEntries must be an integer of at least 1']);
+    }
+  });
+
+  test('fixed values need wrapped entries, plain values and a name other than the entries', () => {
+    expect(checkMenus({ m: { kind: 'list', entries: 'pages', values: { variant: 'compact', count: 0, shown: false } } })).toEqual([]);
+    expect(checkMenus({ m: { kind: 'tree', values: { shown: true } } }))
+      .toEqual(['menu "m": option values applies only to a menu that wraps its entries (entries)']);
+    expect(checkMenus({ m: { kind: 'languages', entries: 'languages', values: { languages: true } } }))
+      .toEqual(['menu "m": values: the value languages would replace the entries']);
+    expect(checkMenus({ m: { kind: 'tree', entries: 'pages', values: ['shown'] } }))
+      .toEqual(['menu "m": values must be an object of names and values']);
+    expect(checkMenus({ m: { kind: 'tree', entries: 'pages', values: { a: { b: 1 }, c: [1], d: null, e: true } } }))
+      .toEqual(['menu "m": values a, c, d: a value must be a text, a number or a boolean']);
   });
 });
