@@ -12,8 +12,12 @@
  * without entries is null. Flags that are false are left out.
  *
  * A `languages` menu lists the translation group of the current page: the page a translation
- * names in `translationOf` and every page that names it. Its entries carry title, path, locale and
- * current, ordered by the site's locales.
+ * names in `translationOf` and every page that names it. Its entries carry title, path, locale, the
+ * language of the locale (`de` for `de-DE`) and current, ordered by the site's locales.
+ *
+ * Every menu may state a least number of first-level entries (`minEntries`); with fewer it counts
+ * as a menu without entries. A wrapped menu may state fixed values (`values`) that its wrapping
+ * object carries next to the entries.
  */
 import { valueAt, VALUE_PATH } from './value-paths.js';
 
@@ -24,7 +28,7 @@ export const ENTRY_FIELDS = ['title', 'path', 'level', 'active', 'current', 'chi
 export const LIST_ENTRY_FIELDS = ['title', 'path', 'active', 'current', 'external'];
 
 /** The fields of an entry of a languages menu as the server names them. */
-export const LANGUAGE_ENTRY_FIELDS = ['title', 'path', 'locale', 'current'];
+export const LANGUAGE_ENTRY_FIELDS = ['title', 'path', 'locale', 'language', 'current'];
 
 const KINDS = ['tree', 'breadcrumb', 'list', 'languages'];
 
@@ -37,14 +41,27 @@ const OPTIONS = {
   start: { only: ['tree', 'breadcrumb'], check: value => value === 'root' || value === 'section' || isPagePath(value) || 'must be root, section or the path of a page, such as /about' },
   depth: { only: ['tree'], check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
   maxEntries: { only: ['tree', 'list'], check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
+  minEntries: { check: value => (Number.isInteger(value) && value >= 1) || 'must be an integer of at least 1' },
   fromLevel: { only: ['breadcrumb'], check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
   firstLevel: { only: ['tree', 'breadcrumb'], check: value => (Number.isInteger(value) && value >= 0) || 'must be an integer of at least 0' },
   hidden: { only: ['breadcrumb'], check: value => value === 'show' || value === 'skip' || 'must be show or skip' },
   list: { only: ['list'], check: value => (typeof value === 'string' && value !== '') || 'must be the name of a menu list' },
   entries: { check: value => (typeof value === 'string' && value !== '') || 'must be a non-empty string' },
   fields: { check: value => isPlainObject(value) || 'must be an object of field names and new names' },
-  entryData: { check: value => isPlainObject(value) || 'must be an object of entry keys and paths' }
+  entryData: { check: value => isPlainObject(value) || 'must be an object of entry keys and paths' },
+  values: { check: checkValues }
 };
+
+/** Fixed values of a wrapped menu: an object of names and texts, numbers or booleans. */
+function checkValues(value) {
+  if (!isPlainObject(value)) {
+    return 'must be an object of names and values';
+  }
+  const notPlain = Object.entries(value)
+    .filter(([, item]) => !['string', 'number', 'boolean'].includes(typeof item) || (typeof item === 'number' && !Number.isFinite(item)))
+    .map(([name]) => name);
+  return notPlain.length === 0 || `${notPlain.join(', ')}: a value must be a text, a number or a boolean`;
+}
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -93,8 +110,23 @@ export function checkMenus(menus) {
       }
     }
     problems.push(...checkShape(declaration).map(message => `menu "${name}": ${message}`));
+    problems.push(...checkWrapper(declaration).map(message => `menu "${name}": ${message}`));
   }
   return problems;
+}
+
+/** Checks fixed values against the wrapping: they need `entries` and must not take its name. */
+function checkWrapper(declaration) {
+  if (declaration.values === undefined) {
+    return [];
+  }
+  if (typeof declaration.entries !== 'string' || declaration.entries === '') {
+    return ['option values applies only to a menu that wraps its entries (entries)'];
+  }
+  if (isPlainObject(declaration.values) && Object.hasOwn(declaration.values, declaration.entries)) {
+    return [`values: the value ${declaration.entries} would replace the entries`];
+  }
+  return [];
 }
 
 /** Checks entryData and fields against each other: keys, paths and the resulting names. */
@@ -255,9 +287,13 @@ export function buildMenus(declarations, tree, currentId, { locales = [] } = {})
         ? treeEntries(declaration, tree, start, line)
         : breadcrumbEntries(declaration, tree, start, line);
     }
+    // Fewer entries than the menu needs count as none
+    if (declaration.minEntries && entries.length < declaration.minEntries) {
+      entries = [];
+    }
     // A wrapped menu without entries is null, so that a template can test it as false
     if (declaration.entries) {
-      menus[name] = entries.length ? { [declaration.entries]: entries } : null;
+      menus[name] = entries.length ? { ...declaration.values, [declaration.entries]: entries } : null;
     } else {
       menus[name] = entries;
     }
@@ -324,9 +360,15 @@ function languageEntries(declaration, tree, currentId, locales) {
       const ordered = { title: entry.title, path: entry.path };
       if (locale !== undefined) {
         ordered.locale = locale;
+        ordered.language = languageOf(locale);
       }
       return renamed(declaration, { ...ordered, ...entry });
     });
+}
+
+/** The primary language subtag of a locale, in lower case: `de` for `de-DE`, `pt` for `pt_BR`. */
+function languageOf(locale) {
+  return String(locale).split(/[-_]/)[0].toLowerCase();
 }
 
 function startOf(start = 'root', tree, line) {
