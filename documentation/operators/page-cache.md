@@ -39,6 +39,24 @@ With [compression](/operators/compression) on, a page is also kept in compressed
 
 Page responses carry the header `X-Cache` with `HIT` or `MISS`. `PAGE_CACHE=off` switches the cache off; every page response then carries `MISS`.
 
+## Reading the figures
+
+`GET /api/v1/backend/cache/status`, with the API key, tells how much the caches hold:
+
+```json
+{
+  "page": { "backend": "memory", "entries": 1730, "tags": 5210, "bytes": 116080000, "maxBytes": 268435456, "lifetime": 86400, "writes": 42, "lastWrite": { "cause": "write", "all": false, "tags": 2, "removed": 3 } },
+  "endpoints": { "backend": "memory", "entries": 4, "tags": 0, "bytes": 81200, "maxBytes": 268435456, "lifetime": 300 },
+  "memory": { "rss": 402653184, "heapTotal": 310378496, "heapUsed": 287309824, "external": 3145728 }
+}
+```
+
+- `page` is the page cache, `endpoints` the [kept answers of endpoints](/operators/endpoints#kept-answers); a cache that is off is `null`.
+- `bytes` is what counts against the limit `maxBytes`: the pages, their compressed copies and what they read. `lifetime` is in seconds. `writes` counts the content writes since the start, and `lastWrite` tells what the last one removed.
+- `memory` is the memory of the whole server process, in bytes. The counted bytes are not heap bytes: text with characters outside Latin-1 can take up to twice its counted size on the heap, and the process holds more than the caches (the content database, the search, the templates). Compare `heapUsed` with `bytes` to see how much the caches take in practice.
+
+When sizing the memory of a container, note that the endpoint cache has its own limit of the same size: with endpoints configured, both caches together may hold up to twice `PAGE_CACHE_MAX_SIZE`.
+
 ## Several server processes
 
 The cache belongs to one process and is cleared only by writes to that process. If several processes behind one address serve the same content, set `PAGE_CACHE=off`; otherwise the other processes keep serving outdated pages.

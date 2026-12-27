@@ -68,6 +68,16 @@ export class EndpointProxy {
   }
 
   /**
+   * The figures of the kept answers, for the backend's cache status.
+   * @returns {Promise<{ entries: number, tags: number, size: number, maxSize: number, lifetime: number }>}
+   *   the backend's figures and the lifetime in seconds
+   */
+  async status() {
+    const backend = typeof this.backend.status === 'function' ? await this.backend.status() : {};
+    return { ...backend, lifetime: Math.round(this.settings.lifetime / 1000) };
+  }
+
+  /**
    * The answer for a request of a configured endpoint.
    * @param {string} name
    * @param {string} rawQuery - without "?"

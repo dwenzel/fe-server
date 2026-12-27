@@ -975,6 +975,25 @@ paths:
                 $ref: '#/components/schemas/SearchStatus'
         '401':
           description: Unauthorized
+  /api/v1/backend/cache/status:
+    get:
+      summary: Figures of the page cache and the endpoint cache
+      description: >-
+        For each cache the number of entries, the bytes counted against its limit (bodies,
+        compressed copies and tags), the limit and the lifetime; null for a cache that is off. The
+        page cache also gives the number of content writes and what the last one removed. The
+        process memory is given next to them, as the counted bytes are not heap bytes.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The figures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CacheStatus'
+        '401':
+          description: Unauthorized
   /api/v1/backend/search/rebuild:
     post:
       summary: Rebuild the search index
@@ -1748,6 +1767,70 @@ components:
       properties:
         error:
           type: string
+    CacheFigures:
+      type: object
+      required: [backend, entries, bytes, maxBytes, lifetime]
+      properties:
+        backend:
+          type: string
+          example: memory
+        entries:
+          type: integer
+          description: Entries kept
+        tags:
+          type: integer
+          description: Distinct tags of the entries
+        bytes:
+          type: integer
+          description: Bytes counted against the limit
+        maxBytes:
+          type: integer
+          description: The limit in bytes
+        lifetime:
+          type: integer
+          description: Seconds an entry is used at most
+        writes:
+          type: integer
+          description: Content writes since the start (page cache only)
+        lastWrite:
+          type: object
+          nullable: true
+          description: What the last write removed, null before the first (page cache only)
+          properties:
+            cause:
+              type: string
+              example: write
+            all:
+              type: boolean
+            tags:
+              type: integer
+            removed:
+              type: integer
+    CacheStatus:
+      type: object
+      required: [page, endpoints, memory]
+      properties:
+        page:
+          allOf:
+            - $ref: '#/components/schemas/CacheFigures'
+          nullable: true
+        endpoints:
+          allOf:
+            - $ref: '#/components/schemas/CacheFigures'
+          nullable: true
+        memory:
+          type: object
+          description: Memory of the server process in bytes
+          required: [rss, heapTotal, heapUsed, external]
+          properties:
+            rss:
+              type: integer
+            heapTotal:
+              type: integer
+            heapUsed:
+              type: integer
+            external:
+              type: integer
     SearchStatus:
       type: object
       required: [engine, active, pending]

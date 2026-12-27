@@ -25,7 +25,7 @@ Not part of this change: a setting of its own for the endpoint cache's size, met
 
 ## Impact
 
-- Code: a new router `src/routers/cacheStatusRouter.js`, mounted in `src/routers/apiRouter.js` under `/backend/cache`; `src/server.js` passes the page cache, the endpoint proxy and their settings; `EndpointProxy` gains a `status()` that returns its backend's figures.
+- Code: a new router `src/routers/cacheStatusRouter.js`, mounted in `src/server.js` under `/backend/cache` next to the search backend routes, which passes the page cache, the endpoint proxy and their settings; `EndpointProxy` gains a `status()` that returns its backend's figures.
 - API: one new read-only backend route; no change to existing routes or answers.
 - Docs: `documentation/reference/api.md`, the OpenAPI document `spec/feServerAPI.yaml` (checked by `tests/functional/openapi-spec.test.js`), `documentation/operators/page-cache.md` and `endpoints.md`; CHANGELOG.
 - No new dependencies, no new settings.

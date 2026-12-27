@@ -48,6 +48,7 @@ These need the header `X-Api-Key`. Writes accept the header [`X-Target`](/publis
 | `POST /api/v1/backend/template-set/activate` | [activate the template set](/operators/template-sets#activating-a-new-version) |
 | `GET /api/v1/backend/search/status` | [state of the search](/operators/search#status-and-rebuild): engine, backlog, last error |
 | `POST /api/v1/backend/search/rebuild` | [rebuild the search index](/operators/search#status-and-rebuild) |
+| `GET /api/v1/backend/cache/status` | [figures of the caches](/operators/page-cache#reading-the-figures): entries, bytes, limit, lifetime, and the process memory |
 
 ## Query
 
