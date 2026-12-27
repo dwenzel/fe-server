@@ -28,7 +28,7 @@ If the source fails and no usable answer is kept, the server answers 502, or 504
 
 Other answers, such as a 404 with JSON, are returned but not kept.
 
-Kept answers live in memory. Their size is limited by `PAGE_CACHE_MAX_SIZE`, counted separately from the page cache. Publishing content does not clear them.
+Kept answers live in memory. Their size is limited by `PAGE_CACHE_MAX_SIZE`, counted separately from the page cache, so both together may hold up to twice that value. Publishing content does not clear them. [`GET /api/v1/backend/cache/status`](/operators/page-cache#reading-the-figures) gives their number and size under `endpoints`.
 
 ## File paths in answers
 

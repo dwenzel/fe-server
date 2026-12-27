@@ -62,6 +62,7 @@ import { createFilesBackendRouter, createFilesDeliveryRouter, exceptFileUploads 
 import { searchFrom, describeSearch } from './config/search.js';
 import { SearchService } from './services/search/search-service.js';
 import { createSearchBackendRouter } from './routers/searchBackendRouter.js';
+import { createCacheStatusRouter, cacheFigures } from './routers/cacheStatusRouter.js';
 import { createSearchRouter } from './routers/searchRouter.js';
 import { resultsDataFor } from './services/search/results-page.js';
 import { createShutdown } from './services/shutdown.js';
@@ -413,6 +414,10 @@ logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
 app.use(`/api/${apiVersion}/backend/files`, createTargetGuard(config.server.target), createFilesBackendRouter(fileStore));
 app.use(`/api/${apiVersion}/backend/search`, createTargetGuard(config.server.target), createSearchBackendRouter(search));
+app.use(`/api/${apiVersion}/backend/cache`, createTargetGuard(config.server.target), createCacheStatusRouter({
+  pageCache: async () => (pageCache ? cacheFigures(pageCacheSettings.backend, await pageCache.status(), pageCacheSettings.lifetime) : null),
+  endpointCache: async () => (endpointProxy ? cacheFigures('memory', await endpointProxy.status()) : null)
+}));
 app.use((req, res, next) => active.staticRouter(req, res, next));
 app.use(createFileRedirectsRouter(fileRedirects));
 app.use(createEndpointsRouter(endpointProxy));

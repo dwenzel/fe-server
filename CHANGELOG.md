@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `GET /api/v1/backend/cache/status`, with the API key, gives the figures of the page cache and the endpoint cache (entries, bytes counted against the limit, the limit and the lifetime; `null` for a cache that is off) and the memory of the server process. The page cache also gives the number of content writes and what the last one removed.
+
+### Security
+
+- nodemon, used in development only, gets minimatch 11.0.8 or later; the version it asked for had two moderate advisories.
+
 ## 0.9.0 – 2026-12-27
 
 Language switches whose templates expect another shape, as patterns from a frontend build often do, can now be drawn from a `languages` menu without changing the templates.

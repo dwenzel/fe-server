@@ -41,6 +41,21 @@ describe('Endpoint proxy', () => {
     create();
   });
 
+  describe('status', () => {
+    test('gives the backend figures and the lifetime in seconds', async () => {
+      expect(await proxy.status()).toEqual({ entries: 0, tags: 0, size: 0, maxSize: 1024 * 1024, lifetime: 300 });
+      await proxy.answer('jobs', '', {});
+      const status = await proxy.status();
+      expect(status.entries).toBe(1);
+      expect(status.size).toBeGreaterThan(0);
+    });
+
+    test('without backend figures, only the lifetime', async () => {
+      proxy = new EndpointProxy(settings(), { backend: { get: async () => null, set: async () => {} } });
+      expect(await proxy.status()).toEqual({ lifetime: 300 });
+    });
+  });
+
   describe('the source address', () => {
     test('appends the request query to the address and its own query', () => {
       expect(sourceAddress('https://cms.example.org/?type=100', 'category=7&q=a%20b')).toBe('https://cms.example.org/?type=100&category=7&q=a+b');
