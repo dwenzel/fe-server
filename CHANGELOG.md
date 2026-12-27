@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 – 2026-12-27
 
 Language switches whose templates expect another shape, as patterns from a frontend build often do, can now be drawn from a `languages` menu without changing the templates.
 
