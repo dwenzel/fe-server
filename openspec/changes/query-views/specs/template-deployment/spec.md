@@ -14,7 +14,7 @@ The system SHALL check the views a manifest declares when the set is validated, 
 - **THEN** activation is refused, and the problem names the view and the key `data`
 
 #### Scenario: Limit above the maximum
-- **GIVEN** a view with `limit: 5000` and a server maximum of 2000
+- **GIVEN** a view with `limit: 5000` and `VIEW_MAX_ITEMS` of 2000
 - **WHEN** the set is validated
 - **THEN** activation is refused, and the problem names the view and `limit`
 

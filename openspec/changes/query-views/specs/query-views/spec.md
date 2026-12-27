@@ -17,7 +17,7 @@ The system SHALL serve each view that the active template set declares under `vi
 - **THEN** the response has status 405 and no content changes
 
 ### Requirement: Entries come from a selection
-A view with a `selection` SHALL pick its entries as a selection in content with the same pick, types, filters, order, branch and relative dates picks them, from published content only. A view's `limit` MAY exceed the maximum of the public query, up to the server's maximum for views; entries beyond that maximum SHALL be left out.
+A view with a `selection` SHALL pick its entries as a selection in content with the same pick, types, filters, order, branch and relative dates picks them, from published content only. A view's `limit` MAY exceed the maximum of the public query, up to the setting `VIEW_MAX_ITEMS` (default 2000); a view without a limit SHALL answer at most that many entries.
 
 #### Scenario: Pages of several types, newest first
 - **GIVEN** a view picks pages of the types `article` and `press-release`, ordered by `sortDate` descending, with limit 1000, and 355 such pages are published

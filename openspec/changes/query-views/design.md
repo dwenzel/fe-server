@@ -31,7 +31,7 @@ Today such calls go through the endpoint proxy to the CMS. The server already ha
 - Declarations are checked when the set is activated.
 
 **Non-Goals:**
-- Arbitrary computation per entry (conditions, arithmetic, formatting). Values in the application's form are published with the content.
+- Arbitrary computation per entry (conditions, arithmetic, formatting) and constants per type. Values in the application's form, including values that are the same for every entry of a type, are published with the content.
 - Full text search through views.
 - Server plugins with code (a separate topic).
 
@@ -105,7 +105,7 @@ Pages are picked in one locale: the `locale` parameter if the view binds one, ot
 
 ### 5. Limits
 
-A view's `limit` may exceed the public query's maximum of 100, up to a hard maximum of the server (`VIEW_MAX_ENTRIES`, default 2000). An answer larger than that is cut at the maximum. `total` still counts all matches. Entries are shaped from the stored data without the pages' slots, so even 1,000 entries stay in the size of the answers the endpoint proxy keeps today (a few hundred kilobytes).
+A view's `limit` may exceed the public query's maximum of 100, up to the server's maximum number of items per view answer, the setting `VIEW_MAX_ITEMS` (default 2000). A set whose view states a higher `limit` is not activated; a view without `limit` answers at most that many items. Like the other settings it is an environment variable, so an installation can lower or raise it without changing the set. `total` still counts all matches. Entries are shaped from the stored data without the pages' slots, so even 1,000 entries stay in the size of the answers the endpoint proxy keeps today (a few hundred kilobytes).
 
 ### 6. Caching
 
@@ -123,7 +123,7 @@ Activation fails, naming the view and option, when:
 ## Risks / Trade-offs
 
 - [Applications whose answers need values that shaping cannot express] → Mitigation: the source publishes those values in the application's form, as it does for templates; the design note in the docs says so. If many sets need more, a later change can add specific operations.
-- [Large answers] → Mitigation: per-view limits, the hard maximum, the page cache and compression.
+- [Large answers] → Mitigation: per-view limits, the setting `VIEW_MAX_ITEMS`, the page cache and compression.
 - [The set now defines part of the public HTTP surface] → Mitigation: views are read-only, declared, checked at activation and serve only published data; they cannot reach unpublished content, the backend API or other hosts.
 - [Cache entries per parameter combination] → Mitigation: only declared parameters are accepted, so the number of keys is bounded by the declarations and their value maps.
 
@@ -131,7 +131,7 @@ Activation fails, naming the view and option, when:
 
 Optional for sets. A set switches an application by changing the address in its template from `/endpoints/<name>` to `/views/<name>`, once the source publishes the needed values. The endpoint and, where no application reads CMS files any more, `FILE_REDIRECTS` can then be removed from the installation's settings. Rollback: change the address back.
 
-## Open Questions
+## Decisions taken in review
 
-- Should `entries` also allow fixed values per type (a constant map, e.g. `type.id` from the type name), or should the source always publish them? The proposal assumes the source publishes them.
-- The name of the hard maximum and whether it should be a setting at all.
+- Values that are constant per type, such as a type number of the source, are published by the source with the content. The entry shape has no per-type constants.
+- The maximum number of items of a view answer is a setting, `VIEW_MAX_ITEMS`, default 2000.

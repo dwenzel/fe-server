@@ -13,14 +13,14 @@ The server already holds the published pages behind most of these answers, with 
   - an **entry shape**, with `entryBase` and `entryData` as for selections in templates;
   - a **wrapper**: the key of the entry list, an optional key for the total, fixed values, and parts of a shared document (for example filter definitions or fallback images the source publishes once).
 - The locale of a view's pages comes from a `locale` parameter or the view's default.
-- A view may allow more entries than the public query (a limit set per view, up to a hard maximum of the server), because such applications often load a whole list once and filter it in the browser.
+- A view may allow more entries than the public query (a limit set per view, up to the server's setting `VIEW_MAX_ITEMS`, default 2000), because such applications often load a whole list once and filter it in the browser.
 - View answers go through the page cache with the tags of what they read, so content writes clear them as they clear pages.
 - The server checks view declarations when a set is activated, like menus and selection bindings, and names the view and the option in each problem.
 - Documentation: a page for set authors, the manifest reference, the API reference and the operator notes on caching.
 
 Out of scope:
 - Writing, searching or full text matching through views; search has its own interface.
-- Values computed per request beyond what parameters, value maps and shaping can express. Values such as formatted dates or numeric ids of the source are published with the content, as for templates.
+- Values computed per request beyond what parameters, value maps and shaping can express, and constants per type. Values such as formatted dates, numeric ids or type numbers of the source are published with the content, as for templates.
 - Changes to the publisher or a mapping. A source that wants to serve an application this way publishes the entries' values in the application's form, and its filters as a shared document. That is the source's own change.
 - Removing `FILE_REDIRECTS`. Installations can drop it once no application reads files from the CMS.
 

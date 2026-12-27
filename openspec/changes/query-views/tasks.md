@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Manifest schema: `views` with `selection`, `locale`, `parameters`, `entries`, `answer`; JSON and YAML; unit tests
 - [ ] 1.2 Checks at activation (names, selection checks reused, parameter bindings and value maps against the defined types, entry options with the rules of selection bindings, answer key collisions, shared paths, limit against the maximum); each problem names view and option; unit tests
-- [ ] 1.3 Setting for the maximum number of entries of a view (default 2000); settings documentation
+- [ ] 1.3 Setting `VIEW_MAX_ITEMS`: the maximum number of items of a view answer (default 2000), checked against each view's `limit` at activation; settings documentation
 
 ## 2. Answers
 
