@@ -4,12 +4,12 @@ The server keeps the pages it renders in memory and answers later requests for t
 
 ## What is kept
 
-- **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200, as HTML and JSON separately.
-- **Not kept:** requests with a query string, such as searches on [results pages](/templates/search#results-pages), other methods, error pages, the API and static files.
+- **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200, as HTML and JSON separately; answers of [views](/templates/views) with status 200, per view and query string, with the parameters in any order.
+- **Not kept:** other requests with a query string, such as searches on [results pages](/templates/search#results-pages), other methods, error pages, the API and static files.
 
 ## What a write removes
 
-While a page is rendered, the server notes what it reads: the page and its items, the items and pages it shows by id, the entries a selection lists by id, the types a selection without listed ids can pick, the menus it shows and the shared documents it uses. A write removes only the kept pages that read something the write changed, before it is answered; the others stay.
+While a page or a view answer is rendered, the server notes what it reads: the page and its items, the items and pages it shows by id, the entries a selection lists by id, the types a selection without listed ids can pick, the menus it shows and the shared documents it uses. A write removes only the kept pages that read something the write changed, before it is answered; the others stay.
 
 | Write | Removed |
 |---|---|

@@ -98,7 +98,7 @@ export class TreeRenderer {
  * @param {string} [entryBase] - e.g. data.teaser
  * @param {Object} [entryData] - entry key -> path, e.g. { url: 'path', 'kicker.docType': 'data.teaser.docType' }
  */
-function shapedEntry(source, entryBase, entryData) {
+export function shapedEntry(source, entryBase, entryData) {
   const base = entryBase === undefined ? undefined : valueAt(source, entryBase);
   const entry = isPlainObject(base) ? structuredClone(base) : {};
   for (const [key, path] of Object.entries(entryData || {})) {

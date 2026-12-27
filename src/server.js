@@ -55,6 +55,10 @@ import { createPageCacheMiddleware } from './middleware/pageCache.js';
 import { endpointsFrom, ENDPOINT_PREFIX } from './config/endpoints.js';
 import { EndpointProxy } from './services/endpoints/endpoint-proxy.js';
 import { createEndpointsRouter } from './routers/endpointsRouter.js';
+import { createViewsRouter } from './routers/viewsRouter.js';
+import { Views } from './services/views/views.js';
+import { viewsFrom, ViewsConfigurationError } from './config/views.js';
+import { viewKeyOf } from './middleware/pageCache.js';
 import { filesFrom } from './config/files.js';
 import { createTargetGuard } from './middleware/target.js';
 import { FileStore } from './services/files/file-store.js';
@@ -190,6 +194,16 @@ app.use(exceptFileUploads(express.json({ limit: config.server.bodyLimit }), `/ap
 
 // Get API version from config
 const apiVersion = config.api.version;
+
+// The most entries a view answers (VIEW_MAX_ITEMS); read before the set, whose views it limits
+let viewSettings;
+try {
+  viewSettings = viewsFrom(process.env);
+  logger.info(`Views answer at most ${viewSettings.maxItems} entries`);
+} catch (error) {
+  logger.error(error instanceof ViewsConfigurationError ? error.message : `VIEW_MAX_ITEMS: ${error}`);
+  process.exit(1);
+}
 
 // Choose the template set: the configured one, or the default set if that is not valid
 let startSet;
@@ -354,6 +368,7 @@ function buildActive(prepared) {
       new BatchMiddleware(logger, pagesMiddleware, itemsMiddleware)),
     pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData, pageTreeCache,
       (page, query) => resultsDataFor({ search, section: set.manifest.search, page, query, logger })),
+    viewsRouter: createViewsRouter(new Views(set.manifest.views, { resolver: selectionResolver, types, repository, maxItems: viewSettings.maxItems, localePolicy }), logger),
     pagesMiddleware
   };
 }
@@ -424,6 +439,8 @@ app.use(createEndpointsRouter(endpointProxy));
 app.use(createFilesDeliveryRouter(fileStore, cspSettings));
 app.use(`/api/${apiVersion}/search`, createSearchRouter(search, logger));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
+// Views of the set: JSON answers kept per normalised query string, outside /api
+app.use('/views', createPageCacheMiddleware(pageCache, logger, compressionSettings, null, { keyOf: viewKeyOf }), (req, res, next) => active.viewsRouter(req, res, next));
 app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings, contentSecurityPolicy), (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)

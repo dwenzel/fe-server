@@ -36,6 +36,7 @@ The server is configured with environment variables, read once at start.
 |---|---|---|
 | `TEMPLATE_SET` | the server's `templates/` | Directory of the [template set](/operators/template-sets) |
 | `TEMPLATE_BUNDLE` | none | Directory of a frontend build whose `templates/` and `static/` are added to those of `TEMPLATE_SET` |
+| `VIEW_MAX_ITEMS` | `2000` | Most entries a [view](/templates/views) answers. A set whose view has a higher `limit` is not activated; a view without a limit answers at most this many. A value that is not a positive whole number prevents the start |
 
 ## Page cache
 

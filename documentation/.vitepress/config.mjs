@@ -56,6 +56,7 @@ export default defineConfig({
         ['Menus', '/templates/menus'],
         ['Selections', '/templates/selections'],
         ['Shared data', '/templates/shared-data'],
+        ['Views', '/templates/views'],
         ['Email protection', '/templates/email-protection'],
         ['Search', '/templates/search'],
         ['Error pages', '/templates/error-pages'],

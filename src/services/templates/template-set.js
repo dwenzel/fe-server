@@ -18,6 +18,8 @@ import { checkMenus } from './menus.js';
 import { MANIFEST_FILES, findManifest, readSetFile } from './set-files.js';
 import { checkSearchSection, checkSearchTypes } from '../search/search-section.js';
 import { checkContentSecurityPolicy } from '../content-security-policy.js';
+import { checkViews, checkViewTypes } from '../views/views.js';
+import { viewsFrom, VIEW_DEFAULTS } from '../../config/views.js';
 
 // Accepted names of the manifest; `template-set.json` is the name sets have used so far
 export { MANIFEST_FILES };
@@ -37,6 +39,15 @@ const MANIFEST_ENTRIES = {
   shell: value => (isText(value) && value.startsWith('@')) || 'must be the handle of a template, such as @shell',
   shared: value => isTextList(value) || 'must be a list of names'
 };
+
+/** The most entries a view may answer (VIEW_MAX_ITEMS); the server refuses to start with an invalid value. */
+function maxViewItems() {
+  try {
+    return viewsFrom(process.env).maxItems;
+  } catch {
+    return VIEW_DEFAULTS.maxItems;
+  }
+}
 
 function isText(value) {
   return typeof value === 'string' && value.trim() !== '';
@@ -83,6 +94,9 @@ export function checkManifest(manifest) {
   }
   if (manifest.contentSecurityPolicy !== undefined) {
     problems.push(...checkContentSecurityPolicy(manifest.contentSecurityPolicy));
+  }
+  if (manifest.views !== undefined) {
+    problems.push(...checkViews(manifest.views, { maxItems: maxViewItems(), shared: isTextList(manifest.shared) ? manifest.shared : [] }));
   }
   for (const [entry, check] of Object.entries(MANIFEST_ENTRIES)) {
     if (manifest[entry] === undefined) {
@@ -341,6 +355,10 @@ export function validateTemplateSet(set, engines = installedEngines) {
 
   if (types && set.manifest.search !== undefined) {
     problems.push(...checkSearchTypes(set.manifest.search, types));
+  }
+
+  if (types && set.manifest.views !== undefined) {
+    problems.push(...checkViewTypes(set.manifest.views, types));
   }
 
   if (types) {

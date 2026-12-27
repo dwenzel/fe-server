@@ -69,6 +69,6 @@ describe('Shared data', () => {
     const response = await backend('put', '/shared/navigation').send({});
 
     expect(response.status).toBe(400);
-    expect(response.body.error).toBe('navigation is not shared data of the active template set; its shared names: labels');
+    expect(response.body.error).toBe('navigation is not shared data of the active template set; its shared names: labels, library');
   });
 });

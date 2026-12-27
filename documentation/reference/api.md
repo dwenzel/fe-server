@@ -21,6 +21,7 @@ These need no key.
 | `GET /api/v1/health` | `{"status":"healthy"}` |
 | `GET /files/{digest}/{name}` | an [uploaded file](/operators/files#uploaded-files) |
 | `GET /endpoints/{name}` | JSON of a configured [endpoint of another system](/operators/endpoints) |
+| `GET /views/{name}` | JSON answer of a [view](/templates/views) the active set declares, with the query parameters the view accepts |
 
 [HTML or JSON](/content-model#html-or-json) explains how the format is chosen.
 

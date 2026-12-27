@@ -63,7 +63,7 @@ These entries are required:
 | `shell` | Handle of the template that forms the HTML document around a page |
 | `shared` | Names of [shared data](/templates/shared-data); may be an empty list |
 
-Five entries are optional: [`menus`](/templates/menus), [`emailProtection`](/templates/email-protection), [`search`](/templates/search), [`errors`](/templates/error-pages) and [`contentSecurityPolicy`](/templates/content-security-policy).
+Six entries are optional: [`menus`](/templates/menus), [`emailProtection`](/templates/email-protection), [`search`](/templates/search), [`errors`](/templates/error-pages), [`contentSecurityPolicy`](/templates/content-security-policy) and [`views`](/templates/views).
 
 ## Template languages
 
@@ -104,4 +104,5 @@ The server activates a set only if all of this holds, and otherwise reports ever
 - the type definitions form a valid set;
 - every type rendered by a template names one that exists;
 - every handle is unique;
-- every template compiles.
+- every template compiles;
+- every [view](/templates/views#validation) is valid.

@@ -128,7 +128,7 @@ Only properties at the top level of the data can be selections.
 
 ## Shaping selections
 
-By default a template receives a selection as a list of entries with `id`, `type`, `data`, and for pages `metadata` and `path` (see [Rendering the entries](/templates/selections#rendering-the-entries)). A pattern written for another source often expects other keys, for example a teaser list that reads `records` with `headline`, `url` and `kicker.docType` at the top of each entry. `selections` shapes the entries for such a pattern, so the set can use it without copying its markup:
+By default a template receives a selection as a list of entries with `id`, `type`, `data`, and for pages `metadata` and `path` (see [Rendering the entries](/templates/selections#rendering-the-entries)). A pattern written for another source often expects other keys, for example a teaser list that reads `records` with `headline`, `url` and `kicker.docType` at the top of each entry. `selections` shapes the entries for such a pattern, so the set can use it without copying its markup. [Views](/templates/views) shape the entries of a JSON answer for browser applications by the same rules:
 
 ```json
 {

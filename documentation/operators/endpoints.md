@@ -8,6 +8,8 @@ ENDPOINTS=jobs=https://cms.example.org/?type=100,job-filters=https://cms.example
 
 `/endpoints/jobs?category=7` then asks `https://cms.example.org/?type=100&category=7` and returns its JSON with its status. Content uses the local address; each deployment sets where it points.
 
+A [view](/templates/views) answers such an application from the server's own content instead: the source publishes the data with the pages or items, and the set declares the answer the application expects. Then the page works while the other system is slow or down, and the endpoint can go.
+
 ## Names and addresses
 
 - A name consists of lowercase letters, digits and single hyphens between them.
