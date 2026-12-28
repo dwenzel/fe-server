@@ -1,0 +1,83 @@
+## ADDED Requirements
+
+### Requirement: Caching headers of pages and views
+The server SHALL send `Cache-Control: no-cache` with every page and view answer of status 200, unless `CLIENT_CACHE_PAGE_MAX_AGE` is greater than 0, in which case it SHALL send `max-age=<n>` instead. When `CLIENT_CACHE_SHARED_MAX_AGE` is set, the server SHALL add `s-maxage=<n>`. Every such answer SHALL carry an entity tag, and a request whose `If-None-Match` matches it SHALL be answered with 304 and no body, whether the answer was rendered or came from the page cache, and in every encoding.
+
+#### Scenario: Default page answer
+- **WHEN** a browser requests a published page and no caching setting is configured
+- **THEN** the answer has status 200, `Cache-Control: no-cache` and an `ETag`
+
+#### Scenario: Revalidation of an unchanged page
+- **WHEN** the browser requests the page again with `If-None-Match` set to the entity tag it received, and the page has not changed
+- **THEN** the server answers 304 without a body
+
+#### Scenario: Revalidation after a publication
+- **WHEN** the page was published again with other content, and the browser sends the old entity tag
+- **THEN** the server answers 200 with the new content and a new entity tag
+
+#### Scenario: View answer from the page cache, compressed
+- **WHEN** a view answer is served from the page cache as a gzip copy
+- **THEN** it has `Cache-Control: no-cache` and the entity tag of that copy, and a matching `If-None-Match` gives 304
+
+#### Scenario: Lifetimes chosen by the operator
+- **WHEN** `CLIENT_CACHE_PAGE_MAX_AGE=60` and `CLIENT_CACHE_SHARED_MAX_AGE=300` are set
+- **THEN** page and view answers have `Cache-Control: max-age=60, s-maxage=300`
+
+### Requirement: Versioned addresses of the set's static files
+The server SHALL give the static files of the active template set addresses that change with their content: `<publicPath>/<file>?v=<hash>`, where the hash is the first 10 hexadecimal characters of the SHA-256 of the file's content, computed once per activated set. The shell's stylesheets and scripts named in the manifest SHALL get these addresses.
+
+#### Scenario: Shell assets
+- **WHEN** the manifest names `css/site.css` as a style and the public path is `/assets`
+- **THEN** the rendered shell refers to `/assets/css/site.css?v=` followed by 10 hexadecimal characters of the file's hash
+
+#### Scenario: Another set activated
+- **WHEN** a set in which `css/site.css` has other content is activated
+- **THEN** pages rendered afterwards refer to the file with the new hash
+
+### Requirement: Helper for addresses of the set's files
+Handlebars templates SHALL have a helper `asset` that gives the versioned address of a file of the set. For a file that does not exist it SHALL give the address without `v`, and the server SHALL log a warning once per file and set.
+
+#### Scenario: Helper in a template
+- **WHEN** a Handlebars template contains `{{asset "img/logo.svg"}}` and the file exists in the set
+- **THEN** the output is `/assets/img/logo.svg?v=<hash>`
+
+#### Scenario: Unknown file in the helper
+- **WHEN** a template contains `{{asset "img/missing.svg"}}`
+- **THEN** the output is `/assets/img/missing.svg` and the log has one warning naming the file and the set
+
+### Requirement: Caching headers of the set's static files
+A request for a static file of the set whose `v` equals the file's current hash SHALL be answered with `Cache-Control: public, max-age=<CLIENT_CACHE_ASSET_MAX_AGE>, immutable` (default 31536000). A request without `v`, or with another value, SHALL be answered with `Cache-Control: no-cache`, with entity tag and modification date as before.
+
+#### Scenario: Current version
+- **WHEN** a browser requests `/assets/css/site.css?v=<current hash>`
+- **THEN** the answer has `Cache-Control: public, max-age=31536000, immutable`
+
+#### Scenario: Outdated or missing version
+- **WHEN** a browser requests `/assets/css/site.css?v=0000000000` or `/assets/css/site.css`
+- **THEN** the answer has the file's current content and `Cache-Control: no-cache`
+
+### Requirement: Caching headers of error answers and the backend API
+Answers of page and view delivery with status 404 or another client error SHALL carry `Cache-Control: no-cache`. Answers with a server error (5xx) SHALL carry `Cache-Control: no-store`. Every answer below `/api/<version>/backend/` SHALL carry `Cache-Control: no-store`. Uploaded files, search answers and endpoint answers SHALL keep the headers they have.
+
+#### Scenario: Page not found
+- **WHEN** a browser requests a path that is no page
+- **THEN** the 404 answer has `Cache-Control: no-cache`
+
+#### Scenario: Server error
+- **WHEN** rendering a page fails with status 500
+- **THEN** the answer has `Cache-Control: no-store`
+
+#### Scenario: Backend API
+- **WHEN** a source system reads `/api/v1/backend/cache/status`
+- **THEN** the answer has `Cache-Control: no-store`
+
+#### Scenario: Uploaded file unchanged
+- **WHEN** a browser requests a file under `/files/`
+- **THEN** it still has `Cache-Control: public, max-age=31536000, immutable`
+
+### Requirement: Client caching settings are checked at start
+The settings `CLIENT_CACHE_PAGE_MAX_AGE`, `CLIENT_CACHE_SHARED_MAX_AGE` and `CLIENT_CACHE_ASSET_MAX_AGE` SHALL accept whole numbers of seconds, 0 or more. The server SHALL NOT start with another value, and SHALL name the setting in its log.
+
+#### Scenario: Invalid value
+- **WHEN** the server starts with `CLIENT_CACHE_PAGE_MAX_AGE=soon`
+- **THEN** it does not start and logs a message naming `CLIENT_CACHE_PAGE_MAX_AGE`
