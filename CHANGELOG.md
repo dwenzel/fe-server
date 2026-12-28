@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Views: a filter parameter maps values to conditions (`equals`, `in`, a range with `from`/`to`, bounds relative to the day of delivery such as `{ today: -1 }`), and `absent` gives the condition used when the request lacks the parameter, for example current and archived entries by an archive date.
+- Views: a shared part of the answer can be `{ path, fallback }`, with placeholders `{<parameter>}` in `path` that take the request's value, such as settings per site; the fallback applies when the parameter is absent or the path is missing. Parameters with `to: path` only fill placeholders.
+
 ## 0.10.0 – 2026-12-28
 
 Browser applications that loaded their data from the CMS through an endpoint can now be served from the server's own published content, through views the template set declares. Operators can read the figures of the page cache and the endpoint cache through the backend API.

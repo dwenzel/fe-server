@@ -157,13 +157,40 @@ views:
       entryData:
         href: path
         description: data.description
-  # Definitions only: filters the source publishes in the shared document library
+  # Current news by default, past news with archive=1: conditions relative to the day of delivery
+  news-archive:
+    selection:
+      pick: items
+      type: news
+      order:
+        - property: date
+          direction: desc
+    parameters:
+      archive:
+        to: filter
+        property: date
+        values:
+          "1": { to: { today: -1 } }
+        absent: { from: { today: 0 } }
+      category:
+        to: filter
+        property: category
+    entries:
+      entryData:
+        id: id
+        date: data.date
+  # Definitions only: filters the source publishes in the shared document library, per site if
+  # the application names one and the document has filters for it, else the general ones
   news-filters:
     parameters:
       locale:
         to: locale
+      siteId:
+        to: path
     answer:
       values:
         version: 1
       shared:
-        filters: library.filters
+        filters:
+          path: library.sites.{siteId}.filters
+          fallback: library.filters

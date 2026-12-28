@@ -82,15 +82,34 @@ A view accepts exactly the query parameters it declares. Each one sets one part 
 | `to` | Sets | Options |
 |---|---|---|
 | `type` | the types to pick, replacing those of the selection | `list`, `values` |
-| `filter` | a filter on `property`, added to those of the selection: `equals`, or `in` with `list` | `property` (required), `list`, `values` |
+| `filter` | a filter on `property`, added to those of the selection: `equals`, `in` with `list`, or a condition from `values` | `property` (required), `list`, `values`, `absent` |
 | `limit` | the number of entries, a whole number up to `VIEW_MAX_ITEMS` | |
 | `offset` | the number of entries skipped | |
 | `locale` | the locale of the pages and shared documents | `values` |
+| `path` | nothing in the selection; fills placeholders of [shared parts](#shared-parts-chosen-by-a-parameter) | |
 
 - `list: true` takes several values separated by commas, such as `kind=1,2`.
 - `values` maps the values the application sends to values of the server: numbers of a CMS to type names, `"1"` to `true`, a language code to a locale. A value outside the map is refused.
 - Without `values`, a filter value is compared as text with text and as a number with numbers, as in the [public query](/reference/api).
 - `ignore: true` accepts a parameter and does nothing with it, for parameters the application always sends, such as a site id.
+
+### Conditions
+
+For a filter, `values` may map a value to a condition instead of a plain value: an object with exactly one of `equals` or `in`, or a range with `from` and/or `to`, as in the filters of [selections](/templates/types). A bound may be relative to the day of delivery: `{ today: 0 }` is today, `{ today: -1 }` yesterday. `absent` is the plain value or condition used when the request does not give the parameter; a given parameter replaces it.
+
+```yaml
+parameters:
+  archive:
+    to: filter
+    property: archiveDate
+    values:
+      "1": { to: { today: -1 } }       # archive=1: archive date before today
+    absent: { from: { today: 0 } }     # otherwise: archive date today or later
+```
+
+An entry without the property matches no condition. If entries without a date should count as current, the source publishes a date far in the future for them. A parameter with `list` cannot map to conditions.
+
+Days are taken in the time zone of the server (`TZ`). Answers expire in the page cache at midnight at the latest, so a condition relative to the day is evaluated again on the new day.
 
 A parameter the view does not declare, a value outside a map, a parameter given twice, or a malformed number or locale answers 400 with the parameter named:
 
@@ -136,6 +155,27 @@ views:
         filters: library.filters
 ```
 
+### Shared parts chosen by a parameter
+
+A shared part may be given as `path` and `fallback`. Placeholders `{<parameter>}` in `path` stand for whole property names and take the value the request gives, before any value map:
+
+```yaml
+views:
+  news-filters:
+    parameters:
+      siteId:
+        to: path
+    answer:
+      shared:
+        filters:
+          path: library.sites.{siteId}.filters
+          fallback: library.filters
+```
+
+`/views/news-filters?siteId=5` reads `sites.5.filters` of the shared document `library`. If the request gives no `siteId`, or the document has no such path, the part is read from `fallback`; if that is missing too, the key is left out. A value other than letters, digits, `-` and `_` answers 400 naming the parameter.
+
+A placeholder may use any declared parameter that is not ignored: `to: path` for one that only chooses a shared part, or one that also sets a filter. The document is named without a placeholder, and the fallback has none.
+
 ## Locale
 
 A view picks pages and reads shared documents in one locale: the value of a parameter bound to the locale, else the view's `locale`, else the first locale in `LOCALES`. Without `LOCALES` and without a locale of the view, pages of every locale are picked and the shared documents without locale are read.
@@ -170,7 +210,9 @@ A set with views is activated only if every view is valid; each problem names th
 - the selection is valid and its types are defined; so is every type a value map names;
 - `limit` is not above `VIEW_MAX_ITEMS`;
 - the entry options follow the rules of selection bindings;
-- the answer keys are unique, and the shared documents are listed under `shared`.
+- the answer keys are unique, and the shared documents are listed under `shared`;
+- conditions and `absent` belong to filters, conditions are valid filters of the selection and not combined with `list`;
+- placeholders name declared parameters that are not ignored, and fallbacks have no placeholders.
 
 ## From an endpoint to a view
 

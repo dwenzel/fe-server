@@ -7,7 +7,7 @@ import { LocalePolicy } from '../../../../src/services/content/locales.js';
 import { checkViews, checkViewTypes, requestOf, Views, ViewRequestError } from '../../../../src/services/views/views.js';
 
 const registry = new TypeRegistry([
-  { name: 'article', kind: 'page', schema: { type: 'object', properties: { sortDate: { type: 'integer' }, archived: { type: 'boolean' } } }, slots: { main: {} } },
+  { name: 'article', kind: 'page', schema: { type: 'object', properties: { sortDate: { type: 'integer' }, archived: { type: 'boolean' }, archiveDate: { type: 'string' } } }, slots: { main: {} } },
   { name: 'press', kind: 'page', base: 'article' },
   { name: 'news', kind: 'item', schema: { type: 'object', properties: { date: { type: 'string' } } } }
 ]);
@@ -89,7 +89,7 @@ describe('checkViews', () => {
     expect(problems('empty')[0]).toMatch(/parameter empty: values must map/);
     expect(problems('limitValues')[0]).toMatch(/parameter limitValues: values do not apply to the limit/);
     expect(problems('typeValue')[0]).toMatch(/parameter typeValue: the value "a" must map to a type name/);
-    expect(problems('filterValue')[0]).toMatch(/parameter filterValue: the value "a" must map to text, a number or a boolean/);
+    expect(problems('filterValue')[0]).toMatch(/parameter filterValue: the value "a" must map to text, a number, a boolean or a condition with equals, in, from or to/);
     expect(problems('localeValue')[0]).toMatch(/parameter localeValue: the value "en" maps to "not a locale", which is not a locale/);
     expect(problems('ignored')[0]).toMatch(/parameter ignored: an ignored parameter has no other options/);
     expect(problems('ignoreFalse')[0]).toMatch(/parameter ignoreFalse: ignore must be true/);
@@ -132,8 +132,57 @@ describe('checkViews', () => {
     expect(checkViews({ media: { ...MEDIA, answer: { shared: { s: 'other.settings', t: 'mediaLibrary..x', u: 3 } } } }, OPTIONS)).toEqual([
       'view media: answer: shared s reads "other", which is not shared data of the set',
       'view media: answer: shared t must be a shared document, optionally followed by property names',
-      'view media: answer: shared u must be a shared document, optionally followed by property names'
+      'view media: answer: shared u must be a shared document, optionally followed by property names, or { path, fallback }'
     ]);
+  });
+
+  const ARCHIVE = { to: 'filter', property: 'data.archiveDate', values: { 1: { to: { today: -1 } } }, absent: { from: { today: 0 } } };
+  const SITE_SETTINGS = { path: 'mediaLibrary.sites.{siteId}.settings', fallback: 'mediaLibrary.sites.default.settings' };
+
+  test('accepts conditions, absent, path parameters and shared parts with placeholders', () => {
+    expect(checkViews({
+      media: {
+        ...MEDIA,
+        parameters: { ...MEDIA.parameters, archive: ARCHIVE, siteId: { to: 'filter', property: 'data.sites' }, tab: { to: 'path' } },
+        answer: { shared: { settings: SITE_SETTINGS, labels: { path: 'mediaLibrary.{tab}' }, plain: { path: 'mediaLibrary.filters' } } }
+      },
+      filters: { parameters: { siteId: { to: 'path' } }, answer: { shared: { settings: SITE_SETTINGS } } }
+    }, OPTIONS)).toEqual([]);
+  });
+
+  test('refuses conditions and absent outside filters and conditions in lists', () => {
+    const problems = parameters => checkViews({ media: { ...MEDIA, parameters } }, OPTIONS);
+    expect(problems({ t: { to: 'type', values: { 1: { from: { today: 0 } } } } }))
+      .toEqual(['view media: parameter t: the value "1" must map to a type name']);
+    expect(problems({ a: { to: 'filter', property: 'data.a', list: true, values: { 1: { from: 1 } } } }))
+      .toEqual(['view media: parameter a: the value "1" maps to a condition, which a list cannot combine']);
+    expect(problems({ a: { to: 'filter', property: 'data.a', values: { 1: { above: 1 } } } }))
+      .toEqual(['view media: parameter a: the value "1" must map to text, a number, a boolean or a condition with equals, in, from or to']);
+    expect(problems({ a: { to: 'type', absent: 'article' } })).toEqual(['view media: parameter a: absent applies only to a filter']);
+    expect(problems({ a: { to: 'filter', property: 'data.a', absent: [1] } }))
+      .toEqual(['view media: parameter a: absent must be text, a number, a boolean or a condition with equals, in, from or to']);
+    expect(problems({ p: { to: 'path', property: 'x', list: true } })).toEqual([
+      'view media: parameter p: a parameter that fills placeholders has no property',
+      'view media: parameter p: a parameter that fills placeholders has no list'
+    ]);
+  });
+
+  test('refuses placeholders of undeclared or ignored parameters and fallbacks with placeholders', () => {
+    const problems = (shared, parameters = MEDIA.parameters) => checkViews({ media: { ...MEDIA, parameters, answer: { shared } } }, OPTIONS);
+    expect(problems({ s: { path: 'mediaLibrary.sites.{site}.settings' } }))
+      .toEqual(['view media: answer: shared s has the placeholder {site}, but the view declares no parameter site']);
+    expect(problems({ s: { path: 'mediaLibrary.{siteId}' } }))
+      .toEqual(['view media: answer: shared s has the placeholder {siteId}, but the parameter siteId is ignored']);
+    expect(problems({ s: { path: 'mediaLibrary.x', fallback: 'mediaLibrary.{page}' } }))
+      .toEqual(['view media: answer: shared s fallback must not have placeholders']);
+    expect(problems({ s: { path: '{page}.x' } }))
+      .toEqual(['view media: answer: shared s path must name its shared document without a placeholder']);
+    expect(problems({ s: { path: 'mediaLibrary.x', fallback: 'other.x', extra: 1 } })).toEqual([
+      'view media: answer: shared s has the unknown key "extra"; known are path, fallback',
+      'view media: answer: shared s reads "other", which is not shared data of the set'
+    ]);
+    expect(problems({ s: { fallback: 'mediaLibrary.x' } }))
+      .toEqual(['view media: answer: shared s path must be a shared document, optionally followed by property names or placeholders {<parameter>}']);
   });
 });
 
@@ -147,6 +196,15 @@ describe('checkViewTypes', () => {
     expect(checkViewTypes({ b: { selection: { pick: 'pages', type: 'nothing' } } }, registry)).toEqual(['view b: selection/type undefined page type "nothing"']);
     expect(checkViewTypes({ c: { ...MEDIA, parameters: { selection: { to: 'type', values: { 1: 'news' } } } } }, registry))
       .toEqual(['view c: parameter selection maps "1" to the page type "news", which the set does not define']);
+  });
+
+  test('checks conditions as filters of the selection', () => {
+    const view = parameter => ({ media: { ...MEDIA, parameters: { archive: parameter } } });
+    expect(checkViewTypes(view({ to: 'filter', property: 'data.archiveDate', values: { 1: { to: { today: -1 } } }, absent: { from: { today: 0 } } }), registry)).toEqual([]);
+    expect(checkViewTypes(view({ to: 'filter', property: 'data.archiveDate', values: { 1: { equals: 1, from: 2 } } }), registry)[0])
+      .toMatch(/^view media: parameter archive: the value "1": a filter compares in exactly one way/);
+    expect(checkViewTypes(view({ to: 'filter', property: 'data.archiveDate', absent: { from: { days: 1 } } }), registry)[0])
+      .toMatch(/^view media: parameter archive: absent is not a filter condition/);
   });
 });
 
@@ -205,6 +263,26 @@ describe('requestOf', () => {
     expect(refused('archive=1&archive=0')).toEqual([{ location: 'archive', message: 'archive may be given once' }]);
     expect(refused('locale=fr-FR')[0].message).toMatch(/^locale: locale "fr-FR" is not one of the locales of this site/);
     expect(refused('locale=%%')[0].location).toBe('locale');
+  });
+
+  const ARCHIVED = {
+    selection: { pick: 'pages' },
+    parameters: { archive: { to: 'filter', property: 'data.archiveDate', values: { 1: { to: { today: -1 } }, all: 'x' }, absent: { from: { today: 0 } } }, tab: { to: 'path' } }
+  };
+
+  test('a value mapped to a condition becomes a filter; a plain value compares for equality', () => {
+    expect(requestOf(ARCHIVED, params('archive=1'), 10).selection.filter).toEqual([{ property: 'data.archiveDate', to: { today: -1 } }]);
+    expect(requestOf(ARCHIVED, params('archive=all'), 10).selection.filter).toEqual([{ property: 'data.archiveDate', equals: 'x' }]);
+  });
+
+  test('absent applies only without the parameter', () => {
+    expect(requestOf(ARCHIVED, params(''), 10).selection.filter).toEqual([{ property: 'data.archiveDate', from: { today: 0 } }]);
+  });
+
+  test('a path parameter changes nothing in the selection; raw values of given parameters are kept', () => {
+    const { selection, given } = requestOf({ ...ARCHIVED, parameters: { ...ARCHIVED.parameters, siteId: { ignore: true } } }, params('tab=x&archive=1&siteId=3'), 10);
+    expect(selection.filter).toEqual([{ property: 'data.archiveDate', to: { today: -1 } }]);
+    expect(Object.fromEntries(given)).toEqual({ tab: 'x', archive: '1' });
   });
 });
 
@@ -271,6 +349,49 @@ describe('Views', () => {
     const { views } = make({ media: { selection: { pick: 'pages' }, parameters: { t: { to: 'type' } } } });
     await expect(views.answer('media', new URLSearchParams('t=nothing'))).rejects.toMatchObject({
       violations: [{ location: 'type', message: 'undefined page type "nothing"' }]
+    });
+  });
+
+  describe('shared parts chosen by a parameter', () => {
+    const sites = {
+      'library:': { sites: { 1: { settings: 'one' }, default: { settings: 'general' } } },
+      'other:': { general: 'other' }
+    };
+    const make2 = () => {
+      const repository = { getShared: jest.fn(async (name, locale) => sites[`${name}:${locale ?? ''}`] ?? null) };
+      const views = new Views({
+        filters: {
+          parameters: { siteId: { to: 'path' } },
+          answer: {
+            shared: {
+              settings: { path: 'library.sites.{siteId}.settings', fallback: 'library.sites.default.settings' },
+              elsewhere: { path: 'library.sites.{siteId}.missing', fallback: 'other.general' },
+              nothing: { path: 'library.sites.{siteId}.missing' }
+            }
+          }
+        }
+      }, { resolver: {}, types: registry, repository, maxItems: 10 });
+      return { views, repository };
+    };
+
+    test('reads the path with the value, else the fallback', async () => {
+      const { views } = make2();
+      expect(await views.answer('filters', new URLSearchParams('siteId=1'))).toEqual({ settings: 'one', elsewhere: 'other' });
+      expect(await views.answer('filters', new URLSearchParams('siteId=7'))).toEqual({ settings: 'general', elsewhere: 'other' });
+      expect(await views.answer('filters', new URLSearchParams(''))).toEqual({ settings: 'general', elsewhere: 'other' });
+    });
+
+    test('refuses a value that is not a plain name, before reading anything', async () => {
+      const { views, repository } = make2();
+      await expect(views.answer('filters', new URLSearchParams('siteId=__proto__.x'))).rejects.toMatchObject({
+        violations: [{ location: 'siteId', message: 'siteId must be letters, digits, - or _' }]
+      });
+      expect(repository.getShared).not.toHaveBeenCalled();
+    });
+
+    test('a value naming an inherited property finds nothing', async () => {
+      const { views } = make2();
+      expect((await views.answer('filters', new URLSearchParams('siteId=constructor'))).settings).toBe('general');
     });
   });
 });

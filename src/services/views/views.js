@@ -25,11 +25,13 @@ import { isSafePath, valueAt } from '../templates/value-paths.js';
 /** Names of views, as of endpoints. */
 export const VIEW_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** Parts of the selection a parameter can set. */
-const TARGETS = ['type', 'filter', 'limit', 'offset', 'locale'];
+/** Parts of the selection a parameter can set; `path` only fills placeholders of shared parts. */
+const TARGETS = ['type', 'filter', 'limit', 'offset', 'locale', 'path'];
 
 const VIEW_KEYS = ['selection', 'locale', 'parameters', 'entries', 'answer'];
-const PARAMETER_KEYS = ['to', 'property', 'list', 'values', 'ignore'];
+const PARAMETER_KEYS = ['to', 'property', 'list', 'values', 'absent', 'ignore'];
+const SHARED_KEYS = ['path', 'fallback'];
+const CONDITION_KEYS = ['equals', 'in', 'from', 'to'];
 const ENTRY_KEYS = ['entryBase', 'entryData'];
 const ANSWER_KEYS = ['entries', 'total', 'values', 'shared'];
 
@@ -42,6 +44,30 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const isText = value => typeof value === 'string' && value.trim() !== '';
 const isScalar = value => ['string', 'number', 'boolean'].includes(typeof value);
 const isAnswerKey = value => isText(value) && !value.includes('.');
+/** A condition in the form of a selection filter without its property. */
+const isCondition = value => isObject(value) && Object.keys(value).length > 0 && Object.keys(value).every(key => CONDITION_KEYS.includes(key));
+/** A value a filter parameter can map to: a plain value (equals) or a condition. */
+const isFilterValue = value => isScalar(value) || isCondition(value);
+
+/** A placeholder in a shared path: a whole property name in braces. */
+const PLACEHOLDER = /^\{([^{}]+)\}$/;
+/** A value a placeholder may take: a plain name. */
+const PLACEHOLDER_VALUE = /^[A-Za-z0-9_-]+$/;
+
+/** The parameter names of the placeholders in a shared path. */
+function placeholdersOf(path) {
+  return path.split('.').map(segment => PLACEHOLDER.exec(segment)).filter(Boolean).map(match => match[1]);
+}
+
+/** A shared part as { path, fallback }, whether given as a path or as an object. */
+function sharedPartOf(location) {
+  return typeof location === 'string' ? { path: location } : location;
+}
+
+/** The condition a filter parameter adds for a value: a plain value compares for equality. */
+function conditionOf(property, value) {
+  return isCondition(value) ? { property, ...value } : { property, equals: value };
+}
 
 function unknownKeys(object, known, prefix) {
   return Object.keys(object).filter(key => !known.includes(key))
@@ -70,6 +96,14 @@ function checkParameter(prefix, spec, hasSelection) {
     problems.push(`${prefix}: to must be one of: ${TARGETS.join(', ')}`);
     return problems;
   }
+  if (spec.to === 'path') {
+    for (const option of ['property', 'list', 'values', 'absent']) {
+      if (spec[option] !== undefined) {
+        problems.push(`${prefix}: a parameter that fills placeholders has no ${option}`);
+      }
+    }
+    return problems;
+  }
   if (!hasSelection && spec.to !== 'locale') {
     problems.push(`${prefix}: sets the ${spec.to}, but the view has no selection`);
   }
@@ -93,19 +127,70 @@ function checkParameter(prefix, spec, hasSelection) {
       problems.push(`${prefix}: values do not apply to the ${spec.to}`);
     } else {
       for (const [from, to] of Object.entries(spec.values)) {
-        const fits = spec.to === 'filter' ? isScalar(to) : isText(to);
+        const fits = spec.to === 'filter' ? isFilterValue(to) : isText(to);
         if (!fits) {
-          problems.push(`${prefix}: the value "${from}" must map to ${spec.to === 'filter' ? 'text, a number or a boolean' : `a ${spec.to === 'type' ? 'type name' : 'locale'}`}`);
+          problems.push(`${prefix}: the value "${from}" must map to ${spec.to === 'filter' ? 'text, a number, a boolean or a condition with equals, in, from or to' : `a ${spec.to === 'type' ? 'type name' : 'locale'}`}`);
+        } else if (spec.list === true && isCondition(to)) {
+          problems.push(`${prefix}: the value "${from}" maps to a condition, which a list cannot combine`);
         } else if (spec.to === 'locale' && canonicalLocale(to) === null) {
           problems.push(`${prefix}: the value "${from}" maps to "${to}", which is not a locale`);
         }
       }
     }
   }
+  if (spec.absent !== undefined) {
+    if (spec.to !== 'filter') {
+      problems.push(`${prefix}: absent applies only to a filter`);
+    } else if (!isFilterValue(spec.absent)) {
+      problems.push(`${prefix}: absent must be text, a number, a boolean or a condition with equals, in, from or to`);
+    }
+  }
   return problems;
 }
 
-function checkAnswer(prefix, answer, shared, hasSelection) {
+/** Checks one shared part of an answer: a path, or { path, fallback } with placeholders in path. */
+function checkSharedPart(prefix, key, location, shared, parameters) {
+  const problems = [];
+  const part = sharedPartOf(location);
+  if (!isObject(part)) {
+    return [`${prefix}: shared ${key} must be a shared document, optionally followed by property names, or { path, fallback }`];
+  }
+  problems.push(...unknownKeys(part, SHARED_KEYS, `${prefix}: shared ${key}`));
+  const readsDocument = (option, path, placeholders) => {
+    if (typeof path !== 'string' || !isSafePath(path.split('.').map(segment => (placeholders && PLACEHOLDER.test(segment) ? 'x' : segment)).join('.'))) {
+      problems.push(`${prefix}: shared ${key}${option} must be a shared document, optionally followed by property names${placeholders ? ' or placeholders {<parameter>}' : ''}`);
+      return;
+    }
+    const document = path.split('.')[0];
+    if (PLACEHOLDER.test(document)) {
+      problems.push(`${prefix}: shared ${key}${option} must name its shared document without a placeholder`);
+    } else if (!shared.includes(document)) {
+      problems.push(`${prefix}: shared ${key} reads "${document}", which is not shared data of the set`);
+    }
+  };
+  const objectForm = typeof location !== 'string';
+  readsDocument(objectForm ? ' path' : '', part.path, objectForm);
+  if (objectForm && typeof part.path === 'string') {
+    for (const name of placeholdersOf(part.path)) {
+      const spec = parameters[name];
+      if (spec === undefined) {
+        problems.push(`${prefix}: shared ${key} has the placeholder {${name}}, but the view declares no parameter ${name}`);
+      } else if (isObject(spec) && spec.ignore === true) {
+        problems.push(`${prefix}: shared ${key} has the placeholder {${name}}, but the parameter ${name} is ignored`);
+      }
+    }
+  }
+  if (part.fallback !== undefined) {
+    if (typeof part.fallback === 'string' && part.fallback.includes('{')) {
+      problems.push(`${prefix}: shared ${key} fallback must not have placeholders`);
+    } else {
+      readsDocument(' fallback', part.fallback, false);
+    }
+  }
+  return problems;
+}
+
+function checkAnswer(prefix, answer, shared, hasSelection, parameters) {
   if (!isObject(answer)) {
     return [`${prefix} must be an object`];
   }
@@ -139,12 +224,7 @@ function checkAnswer(prefix, answer, shared, hasSelection) {
     } else {
       for (const [key, location] of Object.entries(answer.shared)) {
         keys.push(key);
-        const document = typeof location === 'string' ? location.split('.')[0] : undefined;
-        if (typeof location !== 'string' || !isSafePath(location)) {
-          problems.push(`${prefix}: shared ${key} must be a shared document, optionally followed by property names`);
-        } else if (!shared.includes(document)) {
-          problems.push(`${prefix}: shared ${key} reads "${document}", which is not shared data of the set`);
-        }
+        problems.push(...checkSharedPart(prefix, key, location, shared, parameters));
       }
     }
   }
@@ -182,7 +262,7 @@ function checkView(name, view, { maxItems, shared }) {
       for (const [parameter, spec] of Object.entries(view.parameters)) {
         const found = checkParameter(`${prefix}: parameter ${parameter}`, spec, hasSelection);
         problems.push(...found);
-        if (!found.length && spec.ignore !== true) {
+        if (!found.length && spec.ignore !== true && spec.to !== 'path') {
           const part = partOf(spec);
           if (parts.has(part)) {
             problems.push(`${prefix}: the parameters ${parts.get(part)} and ${parameter} both set the ${part}`);
@@ -204,7 +284,7 @@ function checkView(name, view, { maxItems, shared }) {
     }
   }
   if (view.answer !== undefined) {
-    problems.push(...checkAnswer(`${prefix}: answer`, view.answer, shared, hasSelection));
+    problems.push(...checkAnswer(`${prefix}: answer`, view.answer, shared, hasSelection, isObject(view.parameters) ? view.parameters : {}));
   }
   return problems;
 }
@@ -253,6 +333,19 @@ export function checkViewTypes(views, types) {
     problems.push(...checkSelection(view.selection, types, '').map(v => `${prefix}: selection${v.location} ${v.message}`));
     const kind = KIND_OF_PICK[view.selection.pick];
     for (const [parameter, spec] of Object.entries(isObject(view.parameters) ? view.parameters : {})) {
+      if (spec.to === 'filter') {
+        const given = [...Object.entries(isObject(spec.values) ? spec.values : {}), ...(spec.absent === undefined ? [] : [['absent', spec.absent]])];
+        for (const [from, value] of given.filter(([, value]) => isCondition(value))) {
+          const probe = { ...view.selection, filter: [conditionOf(spec.property, value)] };
+          const label = from === 'absent' ? 'absent' : `the value "${from}"`;
+          if (!types.ajv.validate(SELECTION_SCHEMA_ID, probe)) {
+            problems.push(...toViolations(types.ajv.errors).map(v => `${prefix}: parameter ${parameter}: ${label} is not a filter condition: ${v.message}`));
+          } else {
+            problems.push(...checkSelection(probe, types, '').map(v => `${prefix}: parameter ${parameter}: ${label}: ${v.message}`));
+          }
+        }
+        continue;
+      }
       if (spec.to !== 'type' || !isObject(spec.values)) {
         continue;
       }
@@ -287,7 +380,8 @@ export class ViewRequestError extends Error {
  * @param {Object} [options]
  * @param {string|null} [options.defaultLocale] - the first locale of the site, if it has any
  * @param {{ check: Function }} [options.localePolicy] - the locales a parameter may name
- * @returns {{ selection: Object|null, locale: string|null }}
+ * @returns {{ selection: Object|null, locale: string|null, given: Map<string, string> }} given holds
+ *   the raw value of each parameter of the request that is not ignored, for placeholders
  * @throws {ViewRequestError}
  */
 export function requestOf(view, params, maxItems, { defaultLocale = null, localePolicy = null } = {}) {
@@ -295,6 +389,7 @@ export function requestOf(view, params, maxItems, { defaultLocale = null, locale
   const violations = [];
   const selection = view.selection ? structuredClone(view.selection) : null;
   let locale = view.locale === undefined ? defaultLocale : canonicalLocale(view.locale);
+  const given = new Map();
   if (selection && (selection.limit === undefined || selection.limit > maxItems)) {
     selection.limit = maxItems;
   }
@@ -308,12 +403,16 @@ export function requestOf(view, params, maxItems, { defaultLocale = null, locale
     if (spec.ignore === true) {
       continue;
     }
-    const given = params.getAll(name);
-    if (given.length > 1) {
+    const all = params.getAll(name);
+    if (all.length > 1) {
       violations.push({ location: name, message: `${name} may be given once` });
       continue;
     }
-    const raw = spec.list ? given[0].split(',').map(value => value.trim()).filter(Boolean) : [given[0]];
+    given.set(name, all[0]);
+    if (spec.to === 'path') {
+      continue;
+    }
+    const raw = spec.list ? all[0].split(',').map(value => value.trim()).filter(Boolean) : [all[0]];
     if (!raw.length) {
       violations.push({ location: name, message: `${name} must not be empty` });
       continue;
@@ -332,7 +431,7 @@ export function requestOf(view, params, maxItems, { defaultLocale = null, locale
         selection.type = values.length > 1 ? [...new Set(values)] : values[0];
         break;
       case 'filter':
-        selection.filter = [...(selection.filter || []), spec.list ? { property: spec.property, in: values } : { property: spec.property, equals: values[0] }];
+        selection.filter = [...(selection.filter || []), spec.list ? { property: spec.property, in: values } : conditionOf(spec.property, values[0])];
         break;
       case 'limit':
       case 'offset': {
@@ -358,10 +457,42 @@ export function requestOf(view, params, maxItems, { defaultLocale = null, locale
         break;
     }
   }
+  for (const [name, spec] of Object.entries(declared)) {
+    if (spec.to === 'filter' && spec.absent !== undefined && !params.has(name)) {
+      selection.filter = [...(selection.filter || []), conditionOf(spec.property, spec.absent)];
+    }
+  }
   if (violations.length) {
     throw new ViewRequestError(violations);
   }
-  return { selection, locale };
+  return { selection, locale, given };
+}
+
+/**
+ * The paths to read a shared part from, in order: its path with the placeholders filled, if every
+ * placeholder's parameter is given, then its fallback.
+ * @param {{ path: string, fallback?: string }} part
+ * @param {Map<string, string>} given - the raw values of the request's parameters
+ * @returns {Array<string>}
+ * @throws {ViewRequestError} for a placeholder value that is not a plain name
+ */
+function sharedPathsOf(part, given) {
+  const paths = [];
+  const names = placeholdersOf(part.path);
+  const bad = names.filter(name => given.has(name) && !PLACEHOLDER_VALUE.test(given.get(name)));
+  if (bad.length) {
+    throw new ViewRequestError([...new Set(bad)].map(name => ({ location: name, message: `${name} must be letters, digits, - or _` })));
+  }
+  if (names.every(name => given.has(name))) {
+    paths.push(part.path.split('.').map(segment => {
+      const match = PLACEHOLDER.exec(segment);
+      return match ? given.get(match[1]) : segment;
+    }).join('.'));
+  }
+  if (part.fallback !== undefined) {
+    paths.push(part.fallback);
+  }
+  return paths;
 }
 
 /**
@@ -406,9 +537,11 @@ export class Views {
    */
   async answer(name, params) {
     const view = this.declarations[name];
-    const { selection, locale } = requestOf(view, params, this.maxItems, { defaultLocale: this.defaultLocale, localePolicy: this.localePolicy });
+    const { selection, locale, given } = requestOf(view, params, this.maxItems, { defaultLocale: this.defaultLocale, localePolicy: this.localePolicy });
     const answer = {};
     const options = isObject(view.answer) ? view.answer : {};
+    const sharedParts = Object.entries(isObject(options.shared) ? options.shared : {})
+      .map(([key, location]) => [key, sharedPathsOf(sharedPartOf(location), given)]);
 
     if (selection) {
       const violations = [];
@@ -433,14 +566,25 @@ export class Views {
     for (const [key, value] of Object.entries(isObject(options.values) ? options.values : {})) {
       answer[key] = structuredClone(value);
     }
-    for (const [key, location] of Object.entries(isObject(options.shared) ? options.shared : {})) {
-      const [document, ...rest] = location.split('.');
-      const content = await this.sharedDocument(document, locale);
-      const value = content === null || content === undefined ? undefined : (rest.length ? valueAt(content, rest.join('.')) : content);
-      if (value !== undefined) {
-        answer[key] = value;
+    for (const [key, paths] of sharedParts) {
+      for (const path of paths) {
+        const value = await this.sharedValue(path, locale);
+        if (value !== undefined) {
+          answer[key] = value;
+          break;
+        }
       }
     }
     return answer;
+  }
+
+  /** The value at <document>.<path> of a shared document in a locale, undefined if there is none. */
+  async sharedValue(location, locale) {
+    const [document, ...rest] = location.split('.');
+    const content = await this.sharedDocument(document, locale);
+    if (content === null || content === undefined) {
+      return undefined;
+    }
+    return rest.length ? valueAt(content, rest.join('.')) : content;
   }
 }
