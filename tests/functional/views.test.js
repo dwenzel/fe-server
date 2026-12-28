@@ -111,6 +111,40 @@ describe('Views', () => {
     expect((await view('news-filters?locale=fi-FI')).body.filters).toEqual([{ id: 1, label: 'All' }]);
   });
 
+  test('a condition relative to the day: current entries by default, past ones with the parameter', async () => {
+    const past = news('2000-01-01');
+    const coming = news('2999-01-01');
+    for (const item of [past, coming]) {
+      expect((await backend('post', '/items').send(item)).status).toBe(201);
+    }
+    try {
+      const current = await view(`news-archive?category=${category}`);
+      expect(current.status).toBe(200);
+      expect(current.body.entries).toEqual([{ id: coming.id, date: '2999-01-01' }]);
+      const archived = await view(`news-archive?category=${category}&archive=1`);
+      // news-press derives from news, so the picked type includes it
+      expect(archived.body.entries.map(entry => entry.date)).toEqual(['2026-03-01', '2026-02-01', '2026-01-01', '2000-01-01']);
+    } finally {
+      for (const item of [past, coming]) {
+        await backend('delete', `/items/${item.id}`);
+      }
+    }
+  });
+
+  test('a shared part chosen by a parameter, with its fallback', async () => {
+    expect((await backend('put', '/shared/library?locale=fi-FI').send({ filters: [{ id: 1, label: 'Kaikki' }], sites: { 5: { filters: [{ id: 5, label: 'Site 5' }] } } })).status).toBe(201);
+    try {
+      expect((await view('news-filters?locale=fi-FI&siteId=5')).body.filters).toEqual([{ id: 5, label: 'Site 5' }]);
+      expect((await view('news-filters?locale=fi-FI&siteId=6')).body.filters).toEqual([{ id: 1, label: 'Kaikki' }]);
+      expect((await view('news-filters?locale=fi-FI')).body.filters).toEqual([{ id: 1, label: 'Kaikki' }]);
+      const bad = await view('news-filters?siteId=a.b');
+      expect(bad.status).toBe(400);
+      expect(bad.body.violations).toEqual([{ location: 'siteId', message: 'siteId must be letters, digits, - or _' }]);
+    } finally {
+      await backend('delete', '/shared/library?locale=fi-FI');
+    }
+  });
+
   describe('in the page cache', () => {
     test('the same parameters in another order are served from the cache', async () => {
       const first = await view(`news?rows=2&category=${category}`);
