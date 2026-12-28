@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Page selections with `below` are faster. The count now starts from the subtree only when it has fewer pages than the selected types; before, it started from any subtree below 2000 pages, even for a type with a handful of pages. The subtree of a page is kept until the next write, so several selections below the same page compute it once. A start page with three such selections renders in about 7.5 ms instead of 13 ms (page cache off, measured on a copy of a site with about 2,100 pages). Results are unchanged.
+
 ## 0.13.0 – 2026-12-28
 
 ### Added

@@ -283,38 +283,74 @@ describe('SqliteRepository', () => {
     repository.close();
   });
 
-  test('counts the pages below a small subtree starting from the subtree, and below a large one from the pages of the types', async () => {
+  test('counts the pages below a page starting from the subtree when it is smaller than the pages of the types, else from the pages of the types', async () => {
     const repository = new SqliteRepository();
-    const write = (id, parent) => repository.replacePage({ id, parent, slug: id, type: 'article', data: { categories: ['a'] } }, null);
-    await write('small', null);
-    await write('large', null);
+    const write = (id, parent, type) => repository.replacePage({ id, parent, slug: id, type, data: { categories: ['a'] } }, null);
+    await write('section', null, 'default');
     for (let i = 0; i < 3; i++) {
-      await write(`s${i}`, 'small');
+      await write(`a${i}`, 'section', 'article');
     }
-    for (let i = 0; i < 2000; i++) {
-      await write(`l${i}`, 'large');
+    for (let i = 0; i < 2; i++) {
+      await write(`e${i}`, 'section', 'event');
+    }
+    for (let i = 0; i < 40; i++) {
+      await write(`d${i}`, 'section', 'default');
+    }
+    for (let i = 0; i < 60; i++) {
+      await write(`x${i}`, null, 'article');
     }
     const prepare = repository.db.prepare.bind(repository.db);
-    const firstStep = async below => {
+    const counted = async (type) => {
       const counts = [];
       repository.db.prepare = sql => {
         const statement = prepare(sql);
-        return sql.startsWith('SELECT count(*)') ? { get: (...args) => { counts.push([sql, args]); return statement.get(...args); } } : statement;
+        return sql.startsWith('SELECT count(*) AS total') ? { get: (...args) => { counts.push([sql, args]); return statement.get(...args); } } : statement;
       };
-      const result = await repository.selectPages({ pick: 'pages', type: 'article', filter: [{ property: 'categories', equals: 'a' }], below }, ['article'], {}, { locale: undefined });
+      const result = await repository.selectPages({ pick: 'pages', type, filter: [{ property: 'categories', equals: 'a' }], below: 'section' }, [type], {}, { locale: undefined });
       repository.db.prepare = prepare;
       const [sql, args] = counts[0];
-      return { total: result.total, plan: prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(row => row.detail) };
+      return { total: result.total, sql, plan: prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(row => row.detail) };
     };
 
-    const small = await firstStep('small');
-    expect(small.total).toBe(3);
-    expect(small.plan.findIndex(detail => detail.includes('json_each'))).toBeLessThan(small.plan.findIndex(detail => /SEARCH pages|SCAN pages/.test(detail)));
+    // 45 pages below the section, 63 articles: the count starts from the subtree
+    const articles = await counted('article');
+    expect(articles.total).toBe(3);
+    expect(articles.sql).toContain('CROSS JOIN');
+    expect(articles.plan.findIndex(detail => detail.includes('json_each'))).toBeLessThan(articles.plan.findIndex(detail => /SEARCH pages|SCAN pages/.test(detail)));
 
-    const large = await firstStep('large');
-    expect(large.total).toBe(2000);
-    expect(large.plan.join(' ')).not.toContain('CROSS JOIN');
-    expect(large.plan.findIndex(detail => /SEARCH pages|SCAN pages/.test(detail))).toBeLessThan(large.plan.findIndex(detail => detail.includes('json_each')));
+    // 45 pages below the section, 2 events: the count starts from the events
+    const events = await counted('event');
+    expect(events.total).toBe(2);
+    expect(events.sql).not.toContain('CROSS JOIN');
+    expect(events.plan.findIndex(detail => /SEARCH pages|SCAN pages/.test(detail))).toBeLessThan(events.plan.findIndex(detail => detail.includes('json_each')));
+    repository.close();
+  });
+
+  test('keeps the subtree of a selection until the next write, which it then follows', async () => {
+    const repository = new SqliteRepository();
+    const write = (id, parent) => repository.replacePage({ id, parent, slug: id, type: 'article', data: {} }, null);
+    await write('section', null);
+    await write('a', 'section');
+    const below = async () => (await repository.selectPages({ pick: 'pages', type: 'article', below: 'section' }, ['article'])).entries.map(page => page.id).sort();
+    const walked = new Map();
+    const statement = repository.statement.bind(repository);
+    repository.statement = sql => {
+      const prepared = statement(sql);
+      if (!sql.includes('WITH RECURSIVE below')) {
+        return prepared;
+      }
+      return { get: (...args) => { walked.set(args[0], (walked.get(args[0]) || 0) + 1); return prepared.get(...args); } };
+    };
+
+    expect(await below()).toEqual(['a']);
+    expect(await below()).toEqual(['a']);
+    expect(walked.get('section')).toBe(1);
+
+    await write('b', 'section');
+    expect(await below()).toEqual(['a', 'b']);
+    await repository.removePage('a');
+    expect(await below()).toEqual(['b']);
+    expect(walked.get('section')).toBe(3);
     repository.close();
   });
 
