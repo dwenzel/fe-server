@@ -34,7 +34,7 @@ Kept answers live in memory. Their size is limited by `PAGE_CACHE_MAX_SIZE`, cou
 
 ## File paths in answers
 
-The server returns an answer as it receives it. Relative file paths in it, such as `/uploads/photo.jpg`, then point to the server instead of the source. Until the server handles them, they can be [redirected](/operators/files#redirecting-file-paths).
+The server returns an answer as it receives it. Relative file paths in it, such as `/uploads/photo.jpg`, then point to the server instead of the source, and the server does not deliver them. Let the source give absolute addresses, or serve the application from published content through a [view](/templates/views), whose files are uploaded and served under `/files/`.
 
 ## What the source receives
 

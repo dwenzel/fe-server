@@ -79,7 +79,6 @@ See [Images and other files](/operators/files).
 | `FILE_MAX_SIZE` | `100` | Megabytes an uploaded file may have |
 | `FILE_TYPES` | images, PDF, office documents, ZIP, audio, video | Comma-separated media types that may be uploaded, such as `image/jpeg,application/pdf`, see [Allowed types](/operators/files#allowed-types) |
 | `FILE_RETENTION` | `7` | Days a file is kept that no document refers to |
-| `FILE_REDIRECTS` | none | Provisional: comma-separated `prefix=base` pairs, see [Redirecting file paths](/operators/files#redirecting-file-paths) |
 
 ## Search
 

@@ -55,7 +55,6 @@ jobs:
           AUTH_FAILURE_LIMIT: '0'
           TEMPLATE_SET: examples/example-set
           SEARCH_ENGINE: sqlite
-          FILE_REDIRECTS: /test-files/=https://files.example.org
           ENDPOINTS: probe=http://localhost:8099/data?source=probe
           ENDPOINT_CACHE_LIFETIME: '1'
           TARGET_NAME: functional-tests

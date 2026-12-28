@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- The provisional setting `FILE_REDIRECTS` is removed: the server no longer redirects file paths such as `/fileadmin/...` to a file host. Requests under a former prefix are answered like any other path (a page or 404). A server that still has the setting logs a warning at start and ignores it. Serve applications whose data carries such paths through [views](documentation/templates/views.md), whose files are uploaded, or give files absolute addresses; remove the setting from the environment, and the file host from the Content Security Policy if it was only there for the redirects.
+
 ## 0.11.0 – 2026-12-28
 
 Views can choose entries by conditions relative to the day, such as current and archived entries, and can read parts of shared documents chosen by a request parameter, such as settings per site, with a fallback.
