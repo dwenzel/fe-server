@@ -166,6 +166,20 @@ describe('Template sets', () => {
     expect(loadTemplateSet({ location }).problems[0]).toMatch(/^the manifest template-set\.yaml cannot be read: .*\(line \d+, column \d+\)$/);
   });
 
+  test('reports problems of views with the manifest, with the limit of VIEW_MAX_ITEMS', () => {
+    const views = { news: { selection: { pick: 'items', type: 'text', limit: 2500 }, answer: { shared: { l: 'labels.x', m: 'missing' } } } };
+    expect(checkManifest({ ...manifest, views })).toEqual([
+      'view news: limit 2500 is above the maximum of 2000 entries (VIEW_MAX_ITEMS)',
+      'view news: answer: shared m reads "missing", which is not shared data of the set'
+    ]);
+    process.env.VIEW_MAX_ITEMS = '3000';
+    try {
+      expect(checkManifest({ ...manifest, views })).toHaveLength(1);
+    } finally {
+      delete process.env.VIEW_MAX_ITEMS;
+    }
+  });
+
   test('reports problems of the search section with the manifest', () => {
     expect(checkManifest({ ...manifest, search: { items: { text: { fields: { headline: 'heading' } } } } })).toEqual([
       'manifest entry "search": item type text: field headline fills the unknown index field "heading"; known are title, text, summary, date, image'
@@ -319,6 +333,13 @@ describe('Template sets', () => {
         'manifest entry "search": item type text defines no field headline',
         'manifest entry "search": item type quote is not in the set'
       ]);
+    });
+
+    test('checks the selections of views against the types of the set', () => {
+      const views = { news: { selection: { pick: 'items', type: 'text' } }, gone: { selection: { pick: 'items', type: 'quote' } } };
+      const { problems } = validate({ ...validSet, [MANIFEST_FILE]: { ...manifest, views } });
+
+      expect(problems).toEqual(['view gone: selection/type undefined item type "quote"']);
     });
 
     test('names the type and the missing template', () => {

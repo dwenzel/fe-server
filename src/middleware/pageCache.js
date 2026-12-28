@@ -46,14 +46,36 @@ export function markPageResponse(res) {
 
 const cacheable = req => (req.method === 'GET' || req.method === 'HEAD') && !req.originalUrl.includes('?');
 
+/** The key of a page: its format and path; none for a request with a query string. */
+const pageKeyOf = req => (cacheable(req) ? PageCache.key(determineResponseFormat(req), req.path) : null);
+
+/**
+ * The key of a view answer: its path and its query string with the parameters in name order, so
+ * the same request in another order finds the same answer.
+ */
+export function viewKeyOf(req) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return null;
+  }
+  const start = req.originalUrl.indexOf('?');
+  const params = new URLSearchParams(start === -1 ? '' : req.originalUrl.slice(start + 1));
+  params.sort();
+  const query = params.toString();
+  return PageCache.key('json', query ? `${req.baseUrl}${req.path}?${query}` : `${req.baseUrl}${req.path}`);
+}
+
 /**
  * @param {PageCache|null} pageCache - null when the cache is off
  * @param {Object} [logger]
  * @param {{ enabled: boolean, threshold: number }} [compression] - settings; default off
  * @param {{ policyFor: Function, apply: Function }|null} [contentSecurityPolicy] - see middleware/contentSecurityPolicy.js
+ * @param {Object} [options]
+ * @param {function(Object): string|null} [options.keyOf] - the key of a request, null for one that is not
+ *   looked up; default the format and path of a request without query string (viewKeyOf for views)
  * @returns {Function} express middleware
  */
-export function createPageCacheMiddleware(pageCache, logger = null, compression = { enabled: false, threshold: 0 }, contentSecurityPolicy = null) {
+export function createPageCacheMiddleware(pageCache, logger = null, compression = { enabled: false, threshold: 0 }, contentSecurityPolicy = null,
+  { keyOf = pageKeyOf } = {}) {
   /** The kept copy in an encoding, or a new one, which is added to the entry. */
   const copyOf = async (req, key, kept, encoding) => {
     if (kept.encoded[encoding]) {
@@ -67,10 +89,10 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
 
   return async (req, res, next) => {
     res.set('X-Cache', 'MISS');
-    if (!pageCache || !cacheable(req)) {
+    const key = pageCache ? keyOf(req) : null;
+    if (!key) {
       return next();
     }
-    const key = PageCache.key(determineResponseFormat(req), req.path);
     const started = pageCache.sequence;
     let kept;
     try {

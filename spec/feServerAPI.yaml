@@ -613,6 +613,48 @@ paths:
           description: The server does not hold the file
         '416':
           description: The range begins beyond the end of the file; Content-Range states its size
+  /views/{name}:
+    get:
+      summary: Answer a view of the active template set
+      description: >-
+        A JSON answer the active template set declares under views in its manifest. The view picks
+        published content with a selection, sets parts of it from the query parameters it declares,
+        shapes each entry and wraps the entries as the set states, so the keys of the answer depend
+        on the view. Answers are kept in the page cache per view and query string. HEAD is answered
+        the same way, without body. See documentation/templates/views.md.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      responses:
+        '200':
+          description: The answer of the view, as the set declares it
+          headers:
+            X-Cache:
+              description: HIT when the answer came from the page cache, else MISS
+              schema:
+                type: string
+                enum: [HIT, MISS]
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: >-
+            A query parameter the view does not declare, a value outside a value map, a parameter
+            given twice, or a malformed number or locale; each violation names the parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '404':
+          description: The active set declares no view of this name
+        '405':
+          description: Views are read-only; Allow names GET and HEAD
   /api/v1/pages:
     get:
       summary: Get all pages (public)

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Views: a template set declares JSON answers for browser applications under `views` in its manifest, served at `GET /views/<name>`. A view picks its entries with a selection, accepts the application's own query parameters (mapped to types, filters, limit, offset and locale, or ignored), shapes each entry like a selection binding and wraps the entries with a total, fixed values and parts of shared documents. Answers are kept in the page cache per query string and removed by writes of the picked types and the shared documents read. Applications that loaded data from the CMS through an endpoint can be served from the server's own content. See documentation/templates/views.md.
+- The setting `VIEW_MAX_ITEMS` (default 2000): the most entries a view answers.
 - `GET /api/v1/backend/cache/status`, with the API key, gives the figures of the page cache and the endpoint cache (entries, bytes counted against the limit, the limit and the lifetime; `null` for a cache that is off) and the memory of the server process. The page cache also gives the number of content writes and what the last one removed.
 
 ### Security

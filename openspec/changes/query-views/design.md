@@ -101,7 +101,7 @@ An application's second address often returns definitions, for example filter gr
 
 ### 4. Locale
 
-Pages are picked in one locale: the `locale` parameter if the view binds one, otherwise the view's `locale`, otherwise the default locale of the server. Shared documents are read in the same locale. A template gives each language its own address, for example `/views/media?locale=en-US`. Many applications add their parameters to an address that already has a query string, but not all do; for those, the set declares one view per language (`media`, `media-en`) with a fixed `locale`.
+Pages are picked in one locale: the `locale` parameter if the view binds one, otherwise the view's `locale`, otherwise the first locale of the setting `LOCALES`; without `LOCALES`, pages of every locale and the shared documents without locale. Shared documents are read in the same locale. A template gives each language its own address, for example `/views/media?locale=en-US`. Many applications add their parameters to an address that already has a query string, but not all do; for those, the set declares one view per language (`media`, `media-en`) with a fixed `locale`.
 
 ### 5. Limits
 

@@ -140,7 +140,7 @@ const SELECTION_ENTRY_PATH = /^(id|type|path|(data|metadata)(\.[^.]+)*)$/;
  * Checks the binding of a selection property on its own:
  * { key, as: "list" | "one", entryBase, entryData } (all optional).
  */
-function checkSelectionBinding(name, options) {
+export function checkSelectionBinding(name, options) {
   const messages = [];
   if (options.key !== undefined && (typeof options.key !== 'string' || !options.key)) {
     messages.push(`selection ${name}: key must be a non-empty string`);

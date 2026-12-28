@@ -9,6 +9,7 @@ scripts:
 shell: "@document"
 shared:
   - labels
+  - library
 # Sent with every page; the hashes of inline scripts are added to script-src (made from default-src)
 contentSecurityPolicy:
   default-src: ["'self'"]
@@ -106,3 +107,63 @@ search:
     teaser-list:
       fields:
         headline: text
+# JSON answers for browser applications, served at /views/<name> (documentation/templates/views.md)
+views:
+  # News items in the answer a news application expects: its own parameter names and numbers
+  news:
+    selection:
+      pick: items
+      type: [news, news-press]
+      order:
+        - property: date
+          direction: desc
+      limit: 500
+    parameters:
+      kind:
+        to: type
+        list: true
+        values:
+          "1": news
+          "2": news-press
+      category:
+        to: filter
+        property: category
+        list: true
+      start:
+        to: offset
+      rows:
+        to: limit
+      siteId:
+        ignore: true
+    entries:
+      entryBase: data
+      entryData:
+        id: id
+        kind: type
+    answer:
+      entries: data
+      total: numFound
+      shared:
+        settings: library.settings
+  # Pages in one language, by parameter, else the first locale of the site
+  pages:
+    selection:
+      pick: pages
+      type: default
+    parameters:
+      locale:
+        to: locale
+    entries:
+      entryData:
+        href: path
+        description: data.description
+  # Definitions only: filters the source publishes in the shared document library
+  news-filters:
+    parameters:
+      locale:
+        to: locale
+    answer:
+      values:
+        version: 1
+      shared:
+        filters: library.filters

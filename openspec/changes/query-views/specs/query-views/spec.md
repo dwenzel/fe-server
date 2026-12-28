@@ -72,7 +72,7 @@ The system SHALL build the answer as an object with the entries under the key th
 - **THEN** the answer is `{ "filters": … }` with the filters of the shared document
 
 ### Requirement: Locale of a view
-The system SHALL pick pages and read shared documents in one locale: the value of the parameter bound to the locale, otherwise the view's own `locale`, otherwise the default locale of the server.
+The system SHALL pick pages and read shared documents in one locale: the value of the parameter bound to the locale, otherwise the view's own `locale`, otherwise the first locale of the setting `LOCALES`; without `LOCALES`, pages of every locale and the shared documents without locale.
 
 #### Scenario: Locale by parameter
 - **GIVEN** a view binds the parameter `locale` to the locale, and English and German pages are published
