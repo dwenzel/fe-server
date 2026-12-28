@@ -198,6 +198,17 @@ A view may pick more entries than the public query, up to the setting `VIEW_MAX_
 
 View answers are kept in the [page cache](/operators/page-cache), per view and query string; the order of the parameters does not matter. A write of content of a picked type, or of a shared document the view read, removes the answer. Refused requests are not kept.
 
+A view may say how long browsers may keep its answers, in seconds from `0` to `31536000`:
+
+```yaml
+views:
+  news-filters:
+    cache:
+      maxAge: 300
+```
+
+Its answers are then sent with `Cache-Control: public, max-age=300`. A browser that holds an answer uses it until the lifetime ends, also after new content was published. Without `cache`, the operator's default applies, which is `no-cache` unless configured; see [Caching in browsers](/operators/client-caching).
+
 ## Requests
 
 `GET /views/<name>` and `HEAD` are public and need no key. A name the set does not declare answers 404, other methods answer 405. All paths under `/views/` belong to views: pages below a top-level page with the slug `views` are not reachable. Views are served from the server itself, so the Content Security Policy needs no other host in `connect-src`.

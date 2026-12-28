@@ -172,6 +172,31 @@ describe('Page cache middleware', () => {
     expect((await request(app).get('/x')).headers['x-cache']).toBe('MISS');
   });
 
+  test('the lifetime of a page is kept with the entry and marked again on a hit', async () => {
+    const app = express();
+    const observed = [];
+    app.use((req, res, next) => {
+      const send = res.send.bind(res);
+      res.send = (body) => {
+        observed.push({ lifetime: res.locals.pageLifetime, cacheable: res.locals.pageCacheable });
+        return send(body);
+      };
+      next();
+    });
+    app.use('/', createPageCacheMiddleware(pageCache), (req, res) => {
+      record(`page:${req.path}`);
+      markPageResponse(res, 600);
+      res.status(200).type('html').send('<p>kept</p>');
+    });
+
+    await request(app).get('/about').set('Accept', 'text/html');
+    const hit = await request(app).get('/about').set('Accept', 'text/html');
+
+    expect((await pageCache.lookup(PageCache.key('html', '/about'))).lifetime).toBe(600);
+    expect(hit.headers['x-cache']).toBe('HIT');
+    expect(observed).toEqual([{ lifetime: 600, cacheable: true }, { lifetime: 600, cacheable: true }]);
+  });
+
   describe('compressed copies', () => {
     const long = `<p>${'Energy efficiency. '.repeat(200)}</p>`;
     const on = { enabled: true, threshold: 1024 };

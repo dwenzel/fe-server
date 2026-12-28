@@ -24,11 +24,16 @@ function isEmpty(value) {
 export class HandlebarsSetRenderer {
   /**
    * @param {Map<string, string>} templates - template source by handle
+   * @param {Object} [options]
+   * @param {import('./set-assets.js').SetAssets} [options.assets] - addresses of the set's static
+   *   files for the helper `asset`; without them the helper gives the file as it is named
    */
-  constructor(templates) {
+  constructor(templates, { assets = null } = {}) {
     this.hbs = Handlebars.create();
     layouts.register(this.hbs);
     this.hbs.registerHelper(HANDLEBARS_HELPERS);
+    // {{asset "img/logo.svg"}}: the versioned address of a file of the set
+    this.hbs.registerHelper('asset', file => (assets ? assets.helperAddressOf(file) : String(file)));
     this.templates = templates;
     this.entries = new Map();
     this.compiled = new Map();
@@ -106,12 +111,12 @@ export class HandlebarsSetRenderer {
    * Builds a renderer from a prepared set (see prepareTemplateSet).
    * @param {{ handles: Map<string, {file: string}>, sources: Map<string, string> }} prepared
    */
-  static fromPrepared(prepared) {
+  static fromPrepared(prepared, { assets = null } = {}) {
     const templates = new Map();
     for (const [handle, template] of prepared.handles) {
       templates.set(handle, prepared.sources.get(template.file));
     }
-    return new HandlebarsSetRenderer(templates);
+    return new HandlebarsSetRenderer(templates, { assets });
   }
 
   /**

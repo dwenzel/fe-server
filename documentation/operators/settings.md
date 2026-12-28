@@ -46,6 +46,14 @@ The server is configured with environment variables, read once at start.
 | `PAGE_CACHE_LIFETIME` | `86400` | Seconds a page is kept at most |
 | `PAGE_CACHE_MAX_SIZE` | `256` | Megabytes the cache holds at most |
 
+## Caching in browsers
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CLIENT_CACHE_PAGE_MAX_AGE` | `0` | Seconds browsers may keep pages and views without a lifetime of their own; `0` sends `no-cache`. See [Caching in browsers](/operators/client-caching) |
+| `CLIENT_CACHE_SHARED_MAX_AGE` | none | Seconds for shared caches (`s-maxage`) on pages and views |
+| `CLIENT_CACHE_ASSET_MAX_AGE` | `31536000` | Seconds for static files of the set addressed with the current set hash |
+
 ## Compression
 
 | Variable | Default | Purpose |
@@ -102,4 +110,4 @@ See [Full text search](/operators/search).
 
 ## Invalid values
 
-The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `COMPRESSION`, `ENDPOINT`, `FILE` and `SEARCH` settings has a value it cannot use. Numbers in these settings are positive whole numbers, except `COMPRESSION_THRESHOLD`, which may be 0, and `COMPRESSION_LEVEL`, which is 1 to 9.
+The server does not start, and names the setting in its log, if `LOCALES`, `TIME_ZONE` or one of the `PAGE_CACHE`, `CLIENT_CACHE`, `COMPRESSION`, `ENDPOINT`, `FILE` and `SEARCH` settings has a value it cannot use. Numbers in these settings are positive whole numbers, except `COMPRESSION_THRESHOLD` and the `CLIENT_CACHE` settings, which may be 0, and `COMPRESSION_LEVEL`, which is 1 to 9.

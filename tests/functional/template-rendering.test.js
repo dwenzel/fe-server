@@ -212,9 +212,11 @@ describe('Template Rendering', () => {
         expect(html).toContain('<html lang="en-US">');
         expect(html).toContain('<title>Document title</title>');
         expect(html).toContain('<meta name="description" content="About the document">');
-        expect(html).toContain('<link rel="stylesheet" href="/assets/css/example.css">');
-        expect(html.indexOf('<script src="/assets/js/example.js"></script>')).toBeGreaterThan(-1);
-        expect(html.indexOf('<script src="/extra/page.js"></script>')).toBeGreaterThan(html.indexOf('<script src="/assets/js/example.js"></script>'));
+        // The set's files with the set hash (services/templates/set-assets.js)
+        expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/[0-9a-f]{10}\/css\/example\.css">/);
+        const setScript = html.search(/<script src="\/assets\/[0-9a-f]{10}\/js\/example\.js"><\/script>/);
+        expect(setScript).toBeGreaterThan(-1);
+        expect(html.indexOf('<script src="/extra/page.js"></script>')).toBeGreaterThan(setScript);
       } finally {
         await backend('delete', `/pages/${shelled.id}`);
       }

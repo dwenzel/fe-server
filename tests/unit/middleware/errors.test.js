@@ -22,6 +22,7 @@ describe('Error handler', () => {
 
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ error: 'Internal server error' });
+    expect(response.headers['cache-control']).toBe('no-store');
     expect(logger.error).toHaveBeenCalled();
   });
 
@@ -30,6 +31,7 @@ describe('Error handler', () => {
 
     expect(response.status).toBe(413);
     expect(response.body.error).toMatch(/too large/);
+    expect(response.headers['cache-control']).toBe('no-cache');
   });
 
   test('a body that is not JSON is answered with 400', async () => {

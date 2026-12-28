@@ -59,7 +59,7 @@ These entries are required:
 | `name`, `version` | Identify the set; reported on `/api/v1/version` |
 | `language` | Template language of the whole set: `handlebars`, `pug` or `mustache` |
 | `publicPath` | URL path under which the files of `static/` are served. Below it no page is resolved |
-| `styles`, `scripts` | Files in `static/` every page loads; may be empty lists |
+| `styles`, `scripts` | Files in `static/` every page loads; may be empty lists. Handlebars sets receive them with the set hash in the address, see [Caching in browsers](/operators/client-caching) |
 | `shell` | Handle of the template that forms the HTML document around a page |
 | `shared` | Names of [shared data](/templates/shared-data); may be an empty list |
 

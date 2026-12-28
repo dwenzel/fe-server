@@ -30,6 +30,7 @@
 | `metadata` | `title`, `description`, `robots`, `keywords` (a list) |
 | `data` | content of the page, valid against the schema of its type |
 | `navigation` | how the page appears in menus, see below |
+| `cache` | how long browsers may keep the delivered page: `{ "maxAge": <seconds> }`, see below |
 | `assets` | styles and scripts this page loads in addition to those of the set: `kind` is `style` or `script`, `src` the address |
 | `slots` | child items, see [Items and slots](/publishers/items) |
 
@@ -82,6 +83,20 @@ The optional `navigation` object describes how a page appears in the [menus](/te
 | `menus` | lists for menus of chosen pages, see below |
 
 Other properties are rejected.
+
+## Lifetime in browsers
+
+The optional `cache` object says how long browsers and other caches may keep the delivered page, in seconds from `0` to `31536000`:
+
+```json
+"cache": { "maxAge": 86400 }
+```
+
+- The page is sent with `Cache-Control: public, max-age=86400`. Without `cache`, the operator's default applies, which is `no-cache` unless configured.
+- A visitor who holds the page sees that copy until the lifetime ends, **also after the page was published again**. The server cannot recall it. Give long lifetimes only to pages whose changes may wait that long.
+- `0` sends `no-cache`: browsers keep the page but ask the server before each use, and see a new publication at once.
+
+See [Caching in browsers](/operators/client-caching) for what the server sends.
 
 ## Menu lists
 

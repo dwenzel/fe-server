@@ -105,7 +105,7 @@ describe('Example set', () => {
   });
 
   test('the shell loads the styles and scripts of the set', () => {
-    expect(html).toContain('<link rel="stylesheet" href="/assets/css/example.css">');
-    expect(html).toContain('<script src="/assets/js/example.js"></script>');
+    expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/[0-9a-f]{10}\/css\/example\.css">/);
+    expect(html).toMatch(/<script src="\/assets\/[0-9a-f]{10}\/js\/example\.js"><\/script>/);
   });
 });

@@ -3,8 +3,8 @@
  *
  * The template of a page or item is the one its type definition names. The markup goes into the
  * shell template of the set, which receives it as `body` together with the title, the metadata,
- * the effective locale, and the styles and scripts: those of the set first, under its public path,
- * then those the page lists in its assets.
+ * the effective locale, and the styles and scripts: those of the set first, under its public path
+ * with the set hash, then those the page lists in its assets.
  *
  * When the manifest switches on `emailProtection`, the `mailto:` links of the finished document are
  * delivered encrypted (see email-protection.js).
@@ -12,14 +12,25 @@
 import { HandlebarsSetRenderer } from './handlebars-set-renderer.js';
 import { TreeRenderer } from './tree-renderer.js';
 import { protectEmailLinks } from './email-protection.js';
+import { SetAssets } from './set-assets.js';
 
 export class DocumentRenderer {
   /**
    * @param {Object} prepared - a prepared Handlebars set (see prepareTemplateSet)
+   * @param {Object} [options]
+   * @param {{ warn: Function }} [options.logger] - for the warnings of the helper `asset`
    */
-  constructor(prepared) {
+  constructor(prepared, { logger = null } = {}) {
     this.manifest = prepared.set.manifest;
-    this.templates = HandlebarsSetRenderer.fromPrepared(prepared);
+    // Addresses of the set's static files with the set hash (see set-assets.js)
+    this.assets = new SetAssets({
+      publicPath: this.manifest.publicPath,
+      hash: prepared.set.hash,
+      files: prepared.set.staticFiles || new Map(),
+      setName: this.manifest.name,
+      logger
+    });
+    this.templates = HandlebarsSetRenderer.fromPrepared(prepared, { assets: this.assets });
     this.tree = new TreeRenderer(this.templates, prepared.types);
   }
 
@@ -89,8 +100,7 @@ export class DocumentRenderer {
   }
 
   shell(body, { title, metadata, locale, assets }, shared) {
-    const publicPath = this.manifest.publicPath.replace(/\/+$/, '');
-    const fromSet = file => `${publicPath}/${file.replace(/^\/+/, '')}`;
+    const fromSet = file => this.assets.addressOf(file);
     const context = {
       body: this.templates.safe(body),
       title,

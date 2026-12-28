@@ -300,7 +300,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         }
         const html = documents ? documents.page(page, { shared }) : await renderWithEngine(page, req);
 
-        markPageResponse(res);
+        markPageResponse(res, page.cache?.maxAge);
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
@@ -308,7 +308,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     } else {
       // Default to JSON response
-      markPageResponse(res);
+      markPageResponse(res, page.cache?.maxAge);
       res.status(200).json(page);
     }
   };

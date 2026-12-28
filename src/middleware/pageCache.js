@@ -39,9 +39,16 @@ function weakTagOf(req, body) {
   return tag && !tag.startsWith('W/') ? `W/${tag}` : tag;
 }
 
-/** Marks the response of a request as a delivered page that may be kept. */
-export function markPageResponse(res) {
+/**
+ * Marks the response of a request as a delivered page that may be kept.
+ * @param {Object} res
+ * @param {number} [lifetime] - seconds browsers and other caches may keep it (middleware/clientCache.js)
+ */
+export function markPageResponse(res, lifetime) {
   res.locals.pageCacheable = true;
+  if (Number.isInteger(lifetime)) {
+    res.locals.pageLifetime = lifetime;
+  }
 }
 
 const cacheable = req => (req.method === 'GET' || req.method === 'HEAD') && !req.originalUrl.includes('?');
@@ -104,6 +111,7 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
     }
     if (kept) {
       res.set('X-Cache', 'HIT');
+      markPageResponse(res, kept.lifetime);
       if (contentSecurityPolicy) {
         contentSecurityPolicy.apply(res, kept.policy === undefined ? contentSecurityPolicy.policyFor(kept.body) : kept.policy);
       }
@@ -133,7 +141,7 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
         // Computed once here, and used for this answer too (middleware/contentSecurityPolicy.js)
         const policy = contentSecurityPolicy ? contentSecurityPolicy.policyFor(body) : null;
         res.locals.pagePolicy = policy;
-        pageCache.store(key, { body, contentType: res.get('Content-Type'), policy }, started, read)
+        pageCache.store(key, { body, contentType: res.get('Content-Type'), policy, lifetime: res.locals.pageLifetime }, started, read)
           .catch(error => logger && logger.error(`Page cache store failed: ${error.message}`));
       }
       return send(body);

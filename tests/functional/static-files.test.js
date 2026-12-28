@@ -58,4 +58,39 @@ describe('Static files of the template set', () => {
     expect(atPublicPath.status).toBe(404);
     expect(atPublicPath.text).toBe('Not found');
   });
+
+  describe('versioned addresses', () => {
+    let hash;
+
+    beforeAll(async () => {
+      const page = await request(API_URL).get('/').set('Accept', 'text/html');
+      const match = /href="\/assets\/([0-9a-f]{10})\/css\/example\.css"/.exec(page.text);
+      expect(match).not.toBeNull();
+      hash = match[1];
+    });
+
+    test('pages refer to the shell assets and the helper files with the set hash', async () => {
+      const page = await request(API_URL).get('/').set('Accept', 'text/html');
+
+      expect(page.text).toContain(`<script src="/assets/${hash}/js/example.js"></script>`);
+      expect(page.text).toContain(`<link rel="icon" href="/assets/${hash}/img/icon.svg"`);
+    });
+
+    test('a file with the current set hash is kept for a year, without it revalidated', async () => {
+      const versioned = await request(API_URL).get(`/assets/${hash}/css/example.css`);
+      const plain = await request(API_URL).get('/assets/css/example.css');
+
+      expect(versioned.status).toBe(200);
+      expect(versioned.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+      expect(plain.headers['cache-control']).toBe('no-cache');
+      expect(versioned.text).toBe(plain.text);
+    });
+
+    test('an outdated set hash gets the current file with no-cache', async () => {
+      const response = await request(API_URL).get(`/assets/${hash === '0000000000' ? '1111111111' : '0000000000'}/img/icon.svg`);
+
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-cache');
+    });
+  });
 });

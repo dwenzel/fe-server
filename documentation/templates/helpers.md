@@ -13,6 +13,7 @@ Handlebars templates can use the helpers below besides the built-in ones (`if`, 
 | `sameDate` | `{{#if (sameDate from to "month")}}` | whether two dates share the year, month or day |
 | `daysBetween` | `{{daysBetween start end}}` | number of calendar days |
 | `formatFileSize` | `{{formatFileSize size}}` | a number of bytes with a unit |
+| `asset` | `{{asset "img/logo.svg"}}` | the versioned address of a file of the set |
 | `object` | `(object headline=title)` | a new object |
 | `pick`, `omit` | `(omit this "picture")` | an object with only, or without, the named properties |
 | `json` | `{{json data}}` | the value as JSON, for debugging |
@@ -68,6 +69,14 @@ Text in single quotes is literal, and `''` is a quote. Other letters are shown a
 | `locale` | the page's | locale of number and unit |
 
 A value that is not a number of zero or more renders as nothing.
+
+## Files of the set
+
+`asset` gives the address of a file in `static/` of the set, with the set hash: `{{asset "img/logo.svg"}}` gives `/assets/1a2b3c4d5e/img/logo.svg`. Browsers may keep files with this address for a year, because the address changes with any change to the set's static files (see [Caching in browsers](/operators/client-caching)).
+
+The stylesheets and scripts the manifest names get these addresses by themselves, and so do files they refer to with relative addresses, such as fonts in a stylesheet. Use `asset` for other files, such as a logo or an icon in a template.
+
+For a file the set does not contain, `asset` gives the address without the hash, and the server logs a warning once per file.
 
 ## Building contexts
 

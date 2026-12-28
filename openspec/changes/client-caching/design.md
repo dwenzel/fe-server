@@ -55,7 +55,7 @@ A page may carry `cache: { maxAge: <seconds> }`, from 0 to 31536000. The server 
 - **Shell assets:** the shell's `styles` and `scripts` get it automatically.
 - **References inside files:** relative references in stylesheets and scripts resolve below the same versioned folder. Fonts, background images and imported modules are versioned without any change to the set.
 - **Helper for Handlebars:** `{{asset "img/logo.svg"}}` gives `/assets/1a2b3c4d5e/img/logo.svg`. A file that does not exist gives the address without the set hash, and the server logs a warning once per file and set.
-- **Pug and Mustache:** their templates get the versioned shell assets, but no helper. Their other files keep revalidating. A Pug helper can follow if a set needs it.
+- **Pug and Mustache:** these sets do not receive the manifest's styles and scripts from the server; they write their addresses themselves, and there is no helper. Their files keep revalidating. A Pug helper can follow if a set needs it. (Found during the implementation; the first version of this design assumed they received the shell assets.)
 
 Answers of the static router:
 - **First segment equals the current set hash:** the router removes it, serves the file, and sends `Cache-Control: public, max-age=<CLIENT_CACHE_ASSET_MAX_AGE>, immutable`. The default is 31536000 (one year).
