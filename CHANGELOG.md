@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 – 2026-12-28
+
+The provisional file redirects are removed. Installations that still set `FILE_REDIRECTS` get a warning at start and should remove it, see the breaking change below.
 
 ### Breaking changes
 
