@@ -61,6 +61,14 @@ describe('checkViews', () => {
     expect(checkViews({ media: MEDIA }, { ...OPTIONS, maxItems: 500 })).toEqual(['view media: limit 1000 is above the maximum of 500 entries (VIEW_MAX_ITEMS)']);
   });
 
+  test('accepts a lifetime and refuses one that is not whole seconds in range', () => {
+    expect(checkViews({ media: { ...MEDIA, cache: { maxAge: 3600 } } }, OPTIONS)).toEqual([]);
+    expect(checkViews({ media: { ...MEDIA, cache: { maxAge: '1h' } } }, OPTIONS))
+      .toEqual(['view media: cache.maxAge must be a whole number of seconds from 0 to 31536000']);
+    expect(checkViews({ media: { ...MEDIA, cache: 60 } }, OPTIONS)).toEqual(['view media: cache must be an object with maxAge']);
+    expect(checkViews({ media: { ...MEDIA, cache: { maxAge: 60, shared: 1 } } }, OPTIONS)[0]).toMatch(/^view media: cache has the unknown key "shared"/);
+  });
+
   test('refuses a malformed locale', () => {
     expect(checkViews({ media: { ...MEDIA, locale: 'not a locale' } }, OPTIONS)[0]).toMatch(/^view media: locale must be/);
   });
@@ -308,6 +316,13 @@ describe('Views', () => {
     expect(views.has('other')).toBe(false);
     expect(views.has('constructor')).toBe(false);
     expect(new Views(undefined, {}).has('media')).toBe(false);
+  });
+
+  test('gives the lifetime a view declares', () => {
+    const { views } = make({ media: { ...MEDIA, cache: { maxAge: 3600 } }, plain: MEDIA });
+    expect(views.lifetimeOf('media')).toBe(3600);
+    expect(views.lifetimeOf('plain')).toBeUndefined();
+    expect(views.lifetimeOf('other')).toBeUndefined();
   });
 
   test('shapes entries and builds the wrapper', async () => {

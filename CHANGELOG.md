@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- Caching headers for browsers (see the operators documentation, "Caching in browsers"):
+  - Pages and views are sent with `Cache-Control: public, max-age=<n>`, where `<n>` is the lifetime of the page (new page property `cache: { maxAge }`) or view (new manifest option `cache: { maxAge }`). Without one they are sent with `CLIENT_CACHE_PAGE_MAX_AGE` (default 0, which sends `no-cache`). `CLIENT_CACHE_SHARED_MAX_AGE` adds `s-maxage`. Pages from the page cache carry the same header.
+  - The static files of the template set get one hash over all of them, computed at activation, in their address: `/assets/<set hash>/css/site.css`. The shell's styles and scripts get it by themselves; the new Handlebars helper `asset` gives it for other files. With the current hash, files are sent with `public, max-age=31536000, immutable` (`CLIENT_CACHE_ASSET_MAX_AGE`).
+  - Client errors of page and view delivery are sent with `no-cache`, server errors with `no-store`, every answer of the backend API with `no-store`.
+
+### Changed
+
+- Static files of the template set addressed without the set hash are sent with `Cache-Control: no-cache` instead of Express' `public, max-age=0`. Both revalidate.
+- The shell of Handlebars sets receives the manifest's styles and scripts with the set hash in the address. A test or tool that compares these addresses literally needs to allow for it.
+
 ### Fixed
 
 - Compiling a type that uses selections no longer logs Ajv's strict-mode warning "use allowUnionTypes to allow union type keyword". The selection schema writes its value unions with `anyOf`; what it accepts is unchanged.

@@ -94,6 +94,49 @@ describe('Pages Middleware', () => {
     });
   });
 
+  describe('cache', () => {
+    const validate = async page => {
+      const res = mockResponse();
+      await pagesMiddleware.validatePage(mockRequest(page), res, mockNext);
+      return res;
+    };
+
+    test('accepts a lifetime in seconds, 0 and a year included', async () => {
+      for (const maxAge of [0, 86400, 31536000]) {
+        mockNext.mockClear();
+        await validate({ id: uuidv4(), name: 'Home', cache: { maxAge } });
+
+        expect(mockNext).toHaveBeenCalled();
+      }
+    });
+
+    test('rejects a lifetime that is not a whole number of seconds in range and names cache.maxAge', async () => {
+      for (const maxAge of [-1, 1.5, '60', 31536001, undefined]) {
+        mockNext.mockClear();
+        const res = await validate({ id: uuidv4(), name: 'Home', cache: { maxAge } });
+
+        expect(mockNext).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json.mock.calls[0][0].violations).toEqual([
+          expect.objectContaining({ location: '/cache/maxAge' })
+        ]);
+      }
+    });
+
+    test('rejects other properties and other values', async () => {
+      let res = await validate({ id: uuidv4(), name: 'Home', cache: { lifetime: 60 } });
+      expect(res.json.mock.calls[0][0].violations).toEqual([
+        expect.objectContaining({ location: '/cache/lifetime', message: 'unknown property lifetime; allowed: maxAge' })
+      ]);
+
+      res = await validate({ id: uuidv4(), name: 'Home', cache: 60 });
+      expect(res.json.mock.calls[0][0].violations).toEqual([
+        expect.objectContaining({ location: '/cache', message: 'cache must be an object with maxAge' })
+      ]);
+      expect(mockNext).not.toHaveBeenCalled();
+    });
+  });
+
   test('validatePage should pass valid root page with empty slug', async () => {
     const validRootPage = {
       id: uuidv4(),

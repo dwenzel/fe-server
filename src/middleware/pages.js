@@ -2,6 +2,7 @@
  * Pages API Middleware
  */
 import { Router } from 'express';
+import { MAX_LIFETIME } from '../config/client-cache.js';
 import { isValidUUID } from './utils.js';
 import { validateApiKey } from './auth.js';
 import { validateIdMatch } from './validation.js';
@@ -107,6 +108,28 @@ function checkNavigation(page) {
     const result = NAVIGATION_PROPERTIES[name](value);
     return result === true ? [] : [{ location: `/navigation/${name}`, message: result }];
   });
+}
+
+/**
+ * Checks the optional cache object of a page: { maxAge }, the seconds browsers and other caches may
+ * keep the delivered page.
+ */
+function checkCache(page) {
+  const { cache } = page;
+  if (cache === undefined) {
+    return [];
+  }
+  if (!cache || typeof cache !== 'object' || Array.isArray(cache)) {
+    return [{ location: '/cache', message: 'cache must be an object with maxAge' }];
+  }
+  const unknown = Object.keys(cache).filter(name => name !== 'maxAge');
+  if (unknown.length > 0) {
+    return unknown.map(name => ({ location: `/cache/${name}`, message: `unknown property ${name}; allowed: maxAge` }));
+  }
+  if (!Number.isInteger(cache.maxAge) || cache.maxAge < 0 || cache.maxAge > MAX_LIFETIME) {
+    return [{ location: '/cache/maxAge', message: `maxAge must be a whole number of seconds from 0 to ${MAX_LIFETIME}` }];
+  }
+  return [];
 }
 
 /**
@@ -252,7 +275,7 @@ class PagesMiddleware {
     }
 
     // Validate parent, type, data, locale, assets and slots; every violation is reported
-    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...checkTranslation(page), ...this.checkAssets(page), ...checkNavigation(page)];
+    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...checkTranslation(page), ...this.checkAssets(page), ...checkNavigation(page), ...checkCache(page)];
     if (this.contentStore) {
       const type = page.type === undefined ? 'default' : page.type;
       const typeViolations = this.checkType(type, page.data);

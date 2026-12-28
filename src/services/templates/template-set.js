@@ -11,6 +11,7 @@
  * them, such as fixture scripts of a pattern library, are neither loaded nor run.
  */
 import fs from 'fs';
+import { staticFilesOf, setHashOf } from './set-assets.js';
 import path from 'path';
 import { engines as installedEngines, EngineUnavailableError, LANGUAGES } from './engines.js';
 import { TypeRegistry, TypeDefinitionError } from '../types/type-registry.js';
@@ -412,6 +413,9 @@ export function prepareTemplateSet(options) {
   if (validation.problems.length) {
     return { set: null, types: null, handles: new Map(), sources: new Map(), problems: validation.problems };
   }
+  // The static files it serves and their set hash (see set-assets.js), computed once per preparation
+  loaded.set.staticFiles = staticFilesOf(loaded.set.staticDirectories);
+  loaded.set.hash = setHashOf(loaded.set.staticFiles);
   return { set: loaded.set, ...validation };
 }
 

@@ -14,11 +14,12 @@ import { record } from '../../../src/services/cache/dependencies.js';
 jest.mock('../../../src/services/logger.js', () => ({ __esModule: true, default: { info() {}, warn() {}, error() {}, debug() {} } }));
 
 /** A stand-in for the views of a set: knows "media", records its calls, reads the tag types:article. */
-function stubViews(answer = async () => ({ entries: [] })) {
+function stubViews(answer = async () => ({ entries: [] }), lifetime = undefined) {
   const calls = [];
   return {
     calls,
     has: name => name === 'media',
+    lifetimeOf: () => lifetime,
     answer: async (name, params) => {
       calls.push({ name, query: params.toString() });
       record('pages:article');
@@ -41,6 +42,22 @@ describe('Views router', () => {
     expect(response.headers['content-type']).toMatch(/^application\/json/);
     expect(response.body).toEqual({ data: [1], numFound: 1 });
     expect(views.calls).toEqual([{ name: 'media', query: 'selection=301&siteId=1' }]);
+  });
+
+  test('marks the answer with the lifetime the view declares', async () => {
+    const app = express();
+    let marked;
+    app.use('/views', createViewsRouter(stubViews(undefined, 3600)));
+    const probe = express();
+    probe.use((req, res, next) => {
+      const send = res.send.bind(res);
+      res.send = (body) => { marked = res.locals.pageLifetime; return send(body); };
+      next();
+    });
+    probe.use(app);
+
+    await request(probe).get('/views/media');
+    expect(marked).toBe(3600);
   });
 
   test('answers HEAD without body', async () => {

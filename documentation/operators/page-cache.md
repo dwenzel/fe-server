@@ -61,4 +61,4 @@ When sizing the memory of a container, note that the endpoint cache has its own 
 
 The cache belongs to one process and is cleared only by writes to that process. If several processes behind one address serve the same content, set `PAGE_CACHE=off`; otherwise the other processes keep serving outdated pages.
 
-The server sends no `Cache-Control` header for pages. A proxy or content delivery network in front of it that keeps pages by a rule of its own is not told about new content.
+What browsers and proxies may keep is set separately, with the `Cache-Control` header, see [Caching in browsers](/operators/client-caching). The page cache keeps the lifetime of a page with it, so a page from the cache carries the same header.

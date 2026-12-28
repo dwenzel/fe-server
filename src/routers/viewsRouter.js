@@ -28,7 +28,7 @@ export function createViewsRouter(views, logger = null) {
     const params = new URLSearchParams(query === -1 ? '' : req.originalUrl.slice(query + 1));
     try {
       const answer = await views.answer(req.params.name, params);
-      markPageResponse(res);
+      markPageResponse(res, views.lifetimeOf(req.params.name));
       return res.status(200).json(answer);
     } catch (error) {
       if (error instanceof ViewRequestError) {

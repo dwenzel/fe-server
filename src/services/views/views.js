@@ -17,6 +17,7 @@
  * A view without a selection answers with fixed values and parts of shared documents only.
  */
 import { canonicalLocale } from '../content/locales.js';
+import { MAX_LIFETIME } from '../../config/client-cache.js';
 import { checkSelection, SELECTION_SCHEMA_ID } from '../content/selections.js';
 import { checkSelectionBinding, toViolations } from '../types/type-registry.js';
 import { shapedEntry } from '../templates/tree-renderer.js';
@@ -28,7 +29,7 @@ export const VIEW_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Parts of the selection a parameter can set; `path` only fills placeholders of shared parts. */
 const TARGETS = ['type', 'filter', 'limit', 'offset', 'locale', 'path'];
 
-const VIEW_KEYS = ['selection', 'locale', 'parameters', 'entries', 'answer'];
+const VIEW_KEYS = ['selection', 'locale', 'parameters', 'entries', 'answer', 'cache'];
 const PARAMETER_KEYS = ['to', 'property', 'list', 'values', 'absent', 'ignore'];
 const SHARED_KEYS = ['path', 'fallback'];
 const CONDITION_KEYS = ['equals', 'in', 'from', 'to'];
@@ -286,6 +287,17 @@ function checkView(name, view, { maxItems, shared }) {
   if (view.answer !== undefined) {
     problems.push(...checkAnswer(`${prefix}: answer`, view.answer, shared, hasSelection, isObject(view.parameters) ? view.parameters : {}));
   }
+  if (view.cache !== undefined) {
+    if (!isObject(view.cache)) {
+      problems.push(`${prefix}: cache must be an object with maxAge`);
+    } else {
+      problems.push(...unknownKeys(view.cache, ['maxAge'], `${prefix}: cache`));
+      const { maxAge } = view.cache;
+      if (!Number.isInteger(maxAge) || maxAge < 0 || maxAge > MAX_LIFETIME) {
+        problems.push(`${prefix}: cache.maxAge must be a whole number of seconds from 0 to ${MAX_LIFETIME}`);
+      }
+    }
+  }
   return problems;
 }
 
@@ -521,6 +533,12 @@ export class Views {
 
   has(name) {
     return Object.hasOwn(this.declarations, name);
+  }
+
+  /** The lifetime in seconds a view declares for browsers and other caches, if any. */
+  lifetimeOf(name) {
+    const view = this.has(name) ? this.declarations[name] : null;
+    return view && isObject(view.cache) ? view.cache.maxAge : undefined;
   }
 
   /** A shared document in a locale, else the one without locale. */

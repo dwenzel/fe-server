@@ -25,6 +25,7 @@ import { removedSettingWarnings } from './config/removed-settings.js';
 import { templateConfigFor, setLocation, bundleLocation, DEFAULT_SET_LOCATION } from './config/templates.js';
 import storageConfig from './config/storage.js';
 import { prepareTemplateSet, selectStartSet } from './services/templates/template-set.js';
+import { createStaticRouter } from './routers/staticRouter.js';
 import { WriteLock } from './services/storage/write-lock.js';
 import { MemoryPageTreeCache, menuValuePaths } from './services/templates/page-tree-cache.js';
 import { ContentStore } from './services/content/content-store.js';
@@ -44,6 +45,8 @@ import { createApiRouter, createPagesRouter } from './routers/index.js';
 import { createTemplateSetRouter } from './routers/templateSetRouter.js';
 import { pageCacheFrom } from './config/page-cache.js';
 import { compressionFrom } from './config/compression.js';
+import { clientCacheFrom } from './config/client-cache.js';
+import { createClientCacheMiddleware, noStore } from './middleware/clientCache.js';
 import { createCompression } from './middleware/compression.js';
 import { PageCache } from './services/cache/page-cache.js';
 import { MemoryCacheBackend } from './services/cache/memory-backend.js';
@@ -231,6 +234,16 @@ try {
   process.exit(1);
 }
 
+// Caching headers for browsers and other caches (CLIENT_CACHE_PAGE_MAX_AGE, CLIENT_CACHE_SHARED_MAX_AGE,
+// CLIENT_CACHE_ASSET_MAX_AGE, in seconds)
+let clientCacheSettings;
+try {
+  clientCacheSettings = clientCacheFrom(process.env);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
 // The page cache (PAGE_CACHE=memory|off, PAGE_CACHE_LIFETIME seconds, PAGE_CACHE_MAX_SIZE megabytes)
 let pageCacheSettings;
 try {
@@ -342,7 +355,7 @@ function buildActive(prepared) {
     .find(directory => fs.existsSync(path.join(directory, 'templates', set.manifest.language))) || set.location;
   const templateRenderer = new TemplateRenderer(templateConfigFor(engineRoot, set.manifest.language), logger);
   // Pages and items rendered by type; Handlebars sets only, others render as before
-  const documents = set.manifest.language === 'handlebars' ? new DocumentRenderer(prepared) : null;
+  const documents = set.manifest.language === 'handlebars' ? new DocumentRenderer(prepared, { logger }) : null;
   const selectionResolver = new SelectionResolver(types, contentStore, pagesMiddleware);
   const delivery = new ContentDelivery(types, contentStore, selectionResolver);
   logger.info(`Template set ${set.manifest.name} ${set.manifest.version} from ${set.location}: ${types.list().length} type definitions`);
@@ -351,7 +364,7 @@ function buildActive(prepared) {
     manifest: set.manifest,
     // What menus show of a page besides its navigation; a change of these counts as navigation
     menuValuePaths: documents ? menuValuePaths(documents.menuDeclarations) : [],
-    staticRouter: createStaticRouter(set),
+    staticRouter: createStaticRouter(set, clientCacheSettings),
     contentStore,
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData),
       new BatchMiddleware(logger, pagesMiddleware, itemsMiddleware)),
@@ -367,19 +380,6 @@ function makeActive(candidate) {
   active = candidate;
   activeMenuValuePaths = candidate.menuValuePaths;
   search.activate(candidate.manifest.search, candidate.pagesMiddleware);
-}
-
-/**
- * Serves the static files of a set under its public path. Below that path no page is resolved:
- * a file the set does not contain answers with 404.
- */
-function createStaticRouter(set) {
-  const router = express.Router();
-  const publicPath = set.manifest.publicPath.replace(/\/+$/, '');
-  router.use(publicPath,
-    ...set.staticDirectories.map(directory => express.static(directory, { index: false, redirect: false, dotfiles: 'ignore', fallthrough: true })),
-    (req, res) => res.status(404).type('text').send('Not found'));
-  return router;
 }
 
 // The active set. A request is handed to the routers of the set active when it arrives, and
@@ -415,6 +415,8 @@ async function activateConfiguredSet() {
 }
 
 logger.info(`Mounting API router at /api/${apiVersion} and pages router at /`);
+// Answers of the backend API are never kept by browsers or proxies
+app.use(`/api/${apiVersion}/backend`, noStore);
 app.use(`/api/${apiVersion}/backend/template-set`, createTemplateSetRouter(activateConfiguredSet));
 app.use(`/api/${apiVersion}/backend/files`, createTargetGuard(config.server.target), createFilesBackendRouter(fileStore));
 app.use(`/api/${apiVersion}/backend/search`, createTargetGuard(config.server.target), createSearchBackendRouter(search));
@@ -427,9 +429,11 @@ app.use(createEndpointsRouter(endpointProxy));
 app.use(createFilesDeliveryRouter(fileStore, cspSettings));
 app.use(`/api/${apiVersion}/search`, createSearchRouter(search, logger));
 app.use(`/api/${apiVersion}`, (req, res, next) => active.apiRouter(req, res, next));
+// Caching headers of page and view answers and of their errors (config/client-cache.js)
+const clientCache = createClientCacheMiddleware(clientCacheSettings);
 // Views of the set: JSON answers kept per normalised query string, outside /api
-app.use('/views', createPageCacheMiddleware(pageCache, logger, compressionSettings, null, { keyOf: viewKeyOf }), (req, res, next) => active.viewsRouter(req, res, next));
-app.use('/', createPageCacheMiddleware(pageCache, logger, compressionSettings, contentSecurityPolicy), (req, res, next) => active.pagesRouter(req, res, next));
+app.use('/views', clientCache, createPageCacheMiddleware(pageCache, logger, compressionSettings, null, { keyOf: viewKeyOf }), (req, res, next) => active.viewsRouter(req, res, next));
+app.use('/', clientCache, createPageCacheMiddleware(pageCache, logger, compressionSettings, contentSecurityPolicy), (req, res, next) => active.pagesRouter(req, res, next));
 
 // Watch for reset marker file changes; only for the functional tests (TEST_RESET=true)
 let resetWatcher = null;

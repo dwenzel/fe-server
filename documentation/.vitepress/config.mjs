@@ -43,6 +43,7 @@ export default defineConfig({
         ['Deploying a template set', '/operators/template-sets'],
         ['Page cache', '/operators/page-cache'],
         ['Compression', '/operators/compression'],
+        ['Caching in browsers', '/operators/client-caching'],
         ['Endpoints of other systems', '/operators/endpoints'],
         ['Images and other files', '/operators/files'],
         ['Full text search', '/operators/search'],

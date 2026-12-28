@@ -180,8 +180,11 @@ views:
         id: id
         date: data.date
   # Definitions only: filters the source publishes in the shared document library, per site if
-  # the application names one and the document has filters for it, else the general ones
+  # the application names one and the document has filters for it, else the general ones.
+  # Filters change rarely: browsers may keep the answer for five minutes
   news-filters:
+    cache:
+      maxAge: 300
     parameters:
       locale:
         to: locale
