@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 – 2026-12-28
+
+Views can choose entries by conditions relative to the day, such as current and archived entries, and can read parts of shared documents chosen by a request parameter, such as settings per site, with a fallback.
 
 ### Added
 
