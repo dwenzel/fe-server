@@ -4,10 +4,11 @@
 
 ## 2. Pages and views
 
-- [ ] 2.1 Set the page `Cache-Control` on page and view answers of status 200: rendered answers, page cache hits (plain and compressed copies), HEAD. Check that every path carries an ETag and answers 304 on a matching `If-None-Match`; add the missing ones.
-- [ ] 2.2 Error answers of page and view delivery: `no-cache` for 4xx, `no-store` for 5xx (the error page renderer and the error middleware).
-- [ ] 2.3 `Cache-Control: no-store` for every answer below `/api/<version>/backend/`.
-- [ ] 2.4 Functional tests: default page answer, 304 on revalidation, 200 with a new ETag after a publication, view from the page cache compressed, operator lifetimes, 404, 500, backend API, `/files/` unchanged.
+- [ ] 2.1 Page validation: the optional `cache: { maxAge }` (0 to 31536000, no other properties), stored and delivered with the page; OpenAPI document and page schema. Manifest validation: `cache: { maxAge }` on views. Unit tests.
+- [ ] 2.2 Set `Cache-Control` on page and view answers of status 200 from the page's or view's lifetime, else the operator default: rendered answers, page cache hits (keep the value with the entry; plain and compressed copies), HEAD. Check that every path carries an ETag and answers 304 on a matching `If-None-Match`; add the missing ones.
+- [ ] 2.3 Error answers of page and view delivery: `no-cache` for 4xx, `no-store` for 5xx (the error page renderer and the error middleware).
+- [ ] 2.4 `Cache-Control: no-store` for every answer below `/api/<version>/backend/`.
+- [ ] 2.5 Functional tests: page with and without `cache`, view with a lifetime, invalid `cache` rejected, 304 on revalidation, 200 with a new ETag after a publication, view from the page cache compressed, operator lifetimes, 404, 500, backend API, `/files/` unchanged.
 
 ## 3. Static files of the set
 
@@ -21,9 +22,10 @@
 
 - [ ] 4.1 New `documentation/operators/client-caching.md`: what the server sends and why, the three settings, proxies and `s-maxage` without purging. Link it in the operators navigation.
 - [ ] 4.2 `documentation/operators/settings.md`: three rows; `page-cache.md`: replace the note on the missing header with a link.
-- [ ] 4.3 `documentation/templates/helpers.md`: helper `asset`; note in the template set docs that shell assets are versioned automatically.
-- [ ] 4.4 Example set: use `asset` once (e.g. the logo), so the functional tests and the docs share an example.
-- [ ] 4.5 CHANGELOG: Unreleased, Added.
+- [ ] 4.3 Contract docs for sources: the page property `cache` and what it means for visitors after a publication; views docs: `cache` in the manifest.
+- [ ] 4.4 `documentation/templates/helpers.md`: helper `asset`; note in the template set docs that shell assets are versioned automatically.
+- [ ] 4.5 Example set: use `asset` once (e.g. the logo), so the functional tests and the docs share an example.
+- [ ] 4.6 CHANGELOG: Unreleased, Added.
 
 ## 5. Checks
 

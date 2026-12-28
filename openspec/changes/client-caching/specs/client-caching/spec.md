@@ -1,27 +1,38 @@
 ## ADDED Requirements
 
 ### Requirement: Caching headers of pages and views
-The server SHALL send `Cache-Control: no-cache` with every page and view answer of status 200, unless `CLIENT_CACHE_PAGE_MAX_AGE` is greater than 0, in which case it SHALL send `max-age=<n>` instead. When `CLIENT_CACHE_SHARED_MAX_AGE` is set, the server SHALL add `s-maxage=<n>`. Every such answer SHALL carry an entity tag, and a request whose `If-None-Match` matches it SHALL be answered with 304 and no body, whether the answer was rendered or came from the page cache, and in every encoding.
+The server SHALL send `Cache-Control: public, max-age=<n>` with every page and view answer of status 200, where `<n>` is the lifetime of the page or view; without one it SHALL use `CLIENT_CACHE_PAGE_MAX_AGE`, and when that is 0 (the default) it SHALL send `no-cache` instead. When `CLIENT_CACHE_SHARED_MAX_AGE` is set, the server SHALL add `s-maxage=<n>`.
 
-#### Scenario: Default page answer
-- **WHEN** a browser requests a published page and no caching setting is configured
-- **THEN** the answer has status 200, `Cache-Control: no-cache` and an `ETag`
+#### Scenario: Page with a lifetime
+- **WHEN** a browser requests a page stored with `cache: { maxAge: 86400 }`
+- **THEN** the answer has `Cache-Control: public, max-age=86400`
 
-#### Scenario: Revalidation of an unchanged page
+#### Scenario: Page without a lifetime
+- **WHEN** a browser requests a page stored without `cache` and no caching setting is configured
+- **THEN** the answer has `Cache-Control: no-cache`
+
+#### Scenario: Operator default and shared lifetime
+- **WHEN** `CLIENT_CACHE_PAGE_MAX_AGE=60` and `CLIENT_CACHE_SHARED_MAX_AGE=300` are set and a page has no lifetime
+- **THEN** its answers have `Cache-Control: public, max-age=60, s-maxage=300`
+
+#### Scenario: Answer from the page cache
+- **WHEN** a page with a lifetime is served from the page cache, plain or compressed
+- **THEN** it has the same `Cache-Control` as when it was rendered
+
+### Requirement: Revalidation of pages and views
+Every page and view answer of status 200 SHALL carry an entity tag, and a request whose `If-None-Match` matches it SHALL be answered with 304 and no body, whether the answer was rendered or came from the page cache, and in every encoding.
+
+#### Scenario: Unchanged page
 - **WHEN** the browser requests the page again with `If-None-Match` set to the entity tag it received, and the page has not changed
 - **THEN** the server answers 304 without a body
 
-#### Scenario: Revalidation after a publication
+#### Scenario: Page published again
 - **WHEN** the page was published again with other content, and the browser sends the old entity tag
 - **THEN** the server answers 200 with the new content and a new entity tag
 
 #### Scenario: View answer from the page cache, compressed
 - **WHEN** a view answer is served from the page cache as a gzip copy
-- **THEN** it has `Cache-Control: no-cache` and the entity tag of that copy, and a matching `If-None-Match` gives 304
-
-#### Scenario: Lifetimes chosen by the operator
-- **WHEN** `CLIENT_CACHE_PAGE_MAX_AGE=60` and `CLIENT_CACHE_SHARED_MAX_AGE=300` are set
-- **THEN** page and view answers have `Cache-Control: max-age=60, s-maxage=300`
+- **THEN** it has the entity tag of that copy, and a matching `If-None-Match` gives 304
 
 ### Requirement: Versioned addresses of the set's static files
 The server SHALL give the static files of the active template set addresses that change with their content: `<publicPath>/<file>?v=<hash>`, where the hash is the first 10 hexadecimal characters of the SHA-256 of the file's content, computed once per activated set. The shell's stylesheets and scripts named in the manifest SHALL get these addresses.

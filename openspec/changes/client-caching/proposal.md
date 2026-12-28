@@ -10,7 +10,12 @@ Only uploaded files (`/files/...`, kept for a year because their address changes
 
 ## What Changes
 
-- **Pages and views** are sent with `Cache-Control: no-cache` and an entity tag. Browsers ask again each time and get `304 Not Modified` while nothing changed, so a publication shows up at once. An operator may choose a short `max-age` instead, and a separate lifetime for shared caches (`s-maxage`).
+- **Pages and views** get a lifetime, and are sent with `Cache-Control: public, max-age=<n>`:
+  - A page may carry its lifetime in the content contract: a new optional property `cache: { maxAge }`. A publisher fills it, for TYPO3 from the site's default (24 hours) or the page's own cache setting.
+  - A view may declare its lifetime in the set's manifest.
+  - Without a lifetime, the operator's default applies (`CLIENT_CACHE_PAGE_MAX_AGE`). Its default 0 sends `no-cache`.
+  - Every answer carries an entity tag, so a browser revalidates with `304 Not Modified` once the lifetime is over.
+  - An operator may add a separate lifetime for shared caches (`s-maxage`).
 - **Static files of the set** get addresses that change with their content: the server adds a short content hash as a query parameter (`?v=…`).
   - The stylesheets and scripts that the manifest names for the shell get it automatically.
   - Handlebars templates get a new helper `asset` for other files.
@@ -34,11 +39,13 @@ Out of scope:
 
 ### Modified Capabilities
 
-None. The page cache, compression and the set's static files keep their behaviour; the new headers are added to their answers.
+- `content-pages`: a page may carry `cache: { maxAge }`.
+- `query-views`: a view in the manifest may declare `cache: { maxAge }`.
 
 ## Impact
 
 - Code:
+  - Page validation and storage: the optional `cache` property; manifest validation of views.
   - `src/middleware/pageCache.js` and the page and view delivery: set the page `Cache-Control`.
   - `src/server.js`: static files of the set, error answers, backend API.
   - `src/services/templates/document-renderer.js`: versioned styles and scripts in the shell.
@@ -49,4 +56,5 @@ None. The page cache, compression and the set's static files keep their behaviou
   - `settings.md` (three rows), `page-cache.md` (replace the note on the missing header).
   - `templates/helpers.md` (helper `asset`).
 - CHANGELOG: Unreleased, Added.
-- No breaking change. A set needs no change: its shell assets are versioned automatically.
+- Publisher: fortlet-publisher can send `cache.maxAge` from TYPO3's cache settings. That is a separate change in fortlet-publisher, after this one is released.
+- No breaking change. A set needs no change: its shell assets are versioned automatically. Pages without `cache` behave as today, except that they now say `no-cache` explicitly.

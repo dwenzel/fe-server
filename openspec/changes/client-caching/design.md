@@ -15,7 +15,8 @@ The shell's stylesheets and scripts are written by `DocumentRenderer.shell` from
 ## Goals / Non-Goals
 
 **Goals:**
-- A publication is visible at once in browsers, without the operator configuring anything.
+- The source decides how long a page may be kept, and a view's lifetime is set with the view.
+- Without lifetimes, a publication is visible at once in browsers.
 - Static files of the set are not fetched again while the set stays the same.
 - Errors are not kept by shared caches.
 - The settings are few, have safe defaults, and are checked at start.
@@ -27,14 +28,18 @@ The shell's stylesheets and scripts are written by `DocumentRenderer.shell` from
 
 ## Decisions
 
-### Pages and views: `no-cache` with revalidation by default
+### Pages and views: lifetimes from the content, `no-cache` without one
 
-- Default `Cache-Control: no-cache`.
-- Every page and view answer carries an ETag, and a matching `If-None-Match` is answered with 304. Express already does both for rendered bodies, and the page cache does it for its copies. The implementation checks that no path leaves it out, such as the compressed copies of the page cache, HEAD requests and view answers.
+A page may carry `cache: { maxAge: <seconds> }`, from 0 to 31536000. The server sends `Cache-Control: public, max-age=<maxAge>`. When a page has no `cache`, the operator's default `CLIENT_CACHE_PAGE_MAX_AGE` applies. Its default 0 sends `no-cache`, so a server whose source sends no lifetimes stays exact.
 
-With the page cache, a revalidation costs a lookup and a hash comparison, so `no-cache` is cheap while staying exact.
+- The lifetime is part of the content, because the source knows it. TYPO3 has a site-wide cache period (`config.cache_period`, 86400 by default) and a cache lifetime per page (`cache_timeout`). fortlet-publisher can send whichever applies, in a separate change.
+- Views declare `cache: { maxAge }` in the manifest. A view answer combines many items, so its lifetime belongs to the set, next to the rest of the view's definition.
+- The lifetime is kept with a page cache entry, so a hit sends the same header as the render.
+- Every page and view answer carries an entity tag, and a matching `If-None-Match` is answered with 304. Express already does both for rendered bodies, and the page cache does it for its copies. The implementation checks that no path leaves it out, such as the compressed copies of the page cache, HEAD requests and view answers.
 
-*Alternative: a short `max-age` with `stale-while-revalidate`.* It saves requests, but a publication then reaches visitors only after that time. It stays available as a setting (`CLIENT_CACHE_PAGE_MAX_AGE`) for operators who prefer it.
+**Trade-off, chosen deliberately:** with a lifetime, a browser that holds a page shows it from its own cache until the lifetime ends. A publication then reaches that visitor after up to `maxAge`. TYPO3 behaves the same when it sends cache headers. Sources that need faster updates send a shorter lifetime, or none.
+
+*Alternative: `no-cache` for all pages.* It is always exact, but every view of a page costs a request, even if only a short revalidation.
 
 ### Shared caches: `s-maxage` only when set
 
@@ -72,7 +77,7 @@ All answers below `/api/<version>/backend/` get `Cache-Control: no-store`. They 
 
 | Setting | Default | Values |
 |---|---|---|
-| `CLIENT_CACHE_PAGE_MAX_AGE` | `0` | seconds; `0` sends `no-cache`, more sends `max-age=<n>` |
+| `CLIENT_CACHE_PAGE_MAX_AGE` | `0` | seconds, for pages and views without a lifetime of their own; `0` sends `no-cache` |
 | `CLIENT_CACHE_SHARED_MAX_AGE` | none | seconds; adds `s-maxage=<n>` to pages and views |
 | `CLIENT_CACHE_ASSET_MAX_AGE` | `31536000` | seconds, for versioned static files of the set |
 
@@ -80,14 +85,14 @@ The values are whole numbers, `0` or more. The server does not start, and names 
 
 ## Risks / Trade-offs
 
-- **More revalidation requests than with a lifetime.** They are small (304 without a body), and the page cache answers them. An operator can trade this for freshness with `CLIENT_CACHE_PAGE_MAX_AGE`.
+- **Visitors may see an outdated page for up to its lifetime after a publication.** This is the cost of the lifetime, and it is documented with the `cache` property. Pages that must change quickly get a short lifetime or none.
 - **Hashing costs reading each referenced file once per activation.** It happens lazily, for referenced files only, and is kept for the set's lifetime.
 - **Pages kept by the page cache carry the hashed addresses of the set that rendered them.** A set activation already clears the page cache, so pages are rendered again with the new hashes.
 - **A proxy configured with `s-maxage` keeps outdated pages for that long.** This is documented next to the setting.
 
 ## Migration Plan
 
-No migration. With the defaults, browsers revalidate pages as before, but explicitly, and keep the shell's assets.
+No migration. Pages without `cache` are revalidated, as before, but now explicitly. Lifetimes take effect once a publisher sends them and pages are published again.
 
 ## Open Questions
 
