@@ -28,6 +28,10 @@ import { configuredTimeZone, dateInTimeZone } from '../../config/time.js';
 
 export const SELECTION_SCHEMA_ID = 'selection';
 
+// Filter values: Ajv's strict mode warns about type arrays, so the unions are written with anyOf
+const SCALAR = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
+const BOUND = [{ type: 'string' }, { type: 'number' }];
+
 export const SELECTION_SCHEMA = {
   $id: SELECTION_SCHEMA_ID,
   type: 'object',
@@ -60,10 +64,10 @@ export const SELECTION_SCHEMA = {
         additionalProperties: false,
         properties: {
           property: { type: 'string', minLength: 1 },
-          equals: { type: ['string', 'number', 'boolean'] },
-          in: { type: 'array', minItems: 1, items: { type: ['string', 'number', 'boolean'] } },
-          from: { anyOf: [{ type: ['string', 'number'] }, { $ref: '#/$defs/relativeDate' }] },
-          to: { anyOf: [{ type: ['string', 'number'] }, { $ref: '#/$defs/relativeDate' }] }
+          equals: SCALAR,
+          in: { type: 'array', minItems: 1, items: SCALAR },
+          from: { anyOf: [...BOUND, { $ref: '#/$defs/relativeDate' }] },
+          to: { anyOf: [...BOUND, { $ref: '#/$defs/relativeDate' }] }
         }
       }
     },

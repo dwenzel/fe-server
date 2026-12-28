@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Compiling a type that uses selections no longer logs Ajv's strict-mode warning "use allowUnionTypes to allow union type keyword". The selection schema writes its value unions with `anyOf`; what it accepts is unchanged.
+
 ## 0.12.0 – 2026-12-28
 
 The provisional file redirects are removed. Installations that still set `FILE_REDIRECTS` get a warning at start and should remove it, see the breaking change below.
