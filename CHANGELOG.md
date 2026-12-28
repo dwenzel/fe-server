@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 – 2026-12-28
+
+Browser applications that loaded their data from the CMS through an endpoint can now be served from the server's own published content, through views the template set declares. Operators can read the figures of the page cache and the endpoint cache through the backend API.
+
+### Breaking changes
+
+- The path `/views/` is now served by the views. Pages below a top-level page with the address segment `views` can no longer be reached; the top-level page itself still can. Give such a page another address segment.
 
 ### Added
 
