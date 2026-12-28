@@ -51,7 +51,7 @@
     "winston": "^3.19.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.21",
+    "@babel/core": "^8.1.9",
     "@babel/preset-env": "^7.24.0",
     "@eslint/js": "^10.0.1",
     "babel-jest": "^30.5.2",
