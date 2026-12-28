@@ -35,37 +35,52 @@ Every page and view answer of status 200 SHALL carry an entity tag, and a reques
 - **THEN** it has the entity tag of that copy, and a matching `If-None-Match` gives 304
 
 ### Requirement: Versioned addresses of the set's static files
-The server SHALL give the static files of the active template set addresses that change with their content: `<publicPath>/<file>?v=<hash>`, where the hash is the first 10 hexadecimal characters of the SHA-256 of the file's content, computed once per activated set. The shell's stylesheets and scripts named in the manifest SHALL get these addresses.
+When a template set is activated, the server SHALL compute the set hash: the first 10 hexadecimal characters of a SHA-256 over the relative path and content of every static file of the set, in path order. The static files of the set SHALL be addressed as `<publicPath>/<set hash>/<file>`, and the shell's stylesheets and scripts named in the manifest SHALL get these addresses.
 
 #### Scenario: Shell assets
 - **WHEN** the manifest names `css/site.css` as a style and the public path is `/assets`
-- **THEN** the rendered shell refers to `/assets/css/site.css?v=` followed by 10 hexadecimal characters of the file's hash
+- **THEN** the rendered shell refers to `/assets/<set hash>/css/site.css`, where the set hash has 10 hexadecimal characters
+
+#### Scenario: References inside a stylesheet
+- **WHEN** `css/site.css` refers to `../fonts/text.woff2` and is loaded from `/assets/<set hash>/css/site.css`
+- **THEN** the browser requests `/assets/<set hash>/fonts/text.woff2`, which is answered as a versioned file
 
 #### Scenario: Another set activated
-- **WHEN** a set in which `css/site.css` has other content is activated
-- **THEN** pages rendered afterwards refer to the file with the new hash
+- **WHEN** a set in which any static file differs is activated
+- **THEN** its set hash differs, and pages rendered afterwards refer to the files with the new set hash
 
 ### Requirement: Helper for addresses of the set's files
-Handlebars templates SHALL have a helper `asset` that gives the versioned address of a file of the set. For a file that does not exist it SHALL give the address without `v`, and the server SHALL log a warning once per file and set.
+Handlebars templates SHALL have a helper `asset` that gives the versioned address of a file of the set. For a file that does not exist it SHALL give the address without the set hash, and the server SHALL log a warning once per file and set.
 
 #### Scenario: Helper in a template
 - **WHEN** a Handlebars template contains `{{asset "img/logo.svg"}}` and the file exists in the set
-- **THEN** the output is `/assets/img/logo.svg?v=<hash>`
+- **THEN** the output is `/assets/<set hash>/img/logo.svg`
 
 #### Scenario: Unknown file in the helper
 - **WHEN** a template contains `{{asset "img/missing.svg"}}`
 - **THEN** the output is `/assets/img/missing.svg` and the log has one warning naming the file and the set
 
 ### Requirement: Caching headers of the set's static files
-A request for a static file of the set whose `v` equals the file's current hash SHALL be answered with `Cache-Control: public, max-age=<CLIENT_CACHE_ASSET_MAX_AGE>, immutable` (default 31536000). A request without `v`, or with another value, SHALL be answered with `Cache-Control: no-cache`, with entity tag and modification date as before.
+A request below `<publicPath>/<current set hash>/` SHALL be answered with the named file of the active set and `Cache-Control: public, max-age=<CLIENT_CACHE_ASSET_MAX_AGE>, immutable` (default 31536000). A request without a set hash SHALL be answered as before, with `Cache-Control: no-cache`.
 
-#### Scenario: Current version
-- **WHEN** a browser requests `/assets/css/site.css?v=<current hash>`
-- **THEN** the answer has `Cache-Control: public, max-age=31536000, immutable`
+#### Scenario: Current set hash
+- **WHEN** a browser requests `/assets/<current set hash>/css/site.css`
+- **THEN** the answer has the file and `Cache-Control: public, max-age=31536000, immutable`
 
-#### Scenario: Outdated or missing version
-- **WHEN** a browser requests `/assets/css/site.css?v=0000000000` or `/assets/css/site.css`
-- **THEN** the answer has the file's current content and `Cache-Control: no-cache`
+#### Scenario: Address without set hash
+- **WHEN** a browser requests `/assets/css/site.css`
+- **THEN** the answer has the file and `Cache-Control: no-cache`
+
+### Requirement: Outdated set hashes
+A request whose first segment below the public path consists of 10 lowercase hexadecimal characters, is not the current set hash, and names no existing directory of the set SHALL be answered with the current file of that name and `Cache-Control: no-cache`.
+
+#### Scenario: Outdated set hash
+- **WHEN** a browser requests `/assets/0000000000/css/site.css` after another set was activated
+- **THEN** the answer has the current `css/site.css` and `Cache-Control: no-cache`
+
+#### Scenario: Directory that looks like a set hash
+- **WHEN** the set has a directory `deadbeef00` and a browser requests `/assets/deadbeef00/a.png`
+- **THEN** the server answers with that file of the directory, not as an outdated set hash
 
 ### Requirement: Caching headers of error answers and the backend API
 Answers of page and view delivery with status 404 or another client error SHALL carry `Cache-Control: no-cache`. Answers with a server error (5xx) SHALL carry `Cache-Control: no-store`. Every answer below `/api/<version>/backend/` SHALL carry `Cache-Control: no-store`. Uploaded files, search answers and endpoint answers SHALL keep the headers they have.

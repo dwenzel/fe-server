@@ -16,10 +16,11 @@ Only uploaded files (`/files/...`, kept for a year because their address changes
   - Without a lifetime, the operator's default applies (`CLIENT_CACHE_PAGE_MAX_AGE`). Its default 0 sends `no-cache`.
   - Every answer carries an entity tag, so a browser revalidates with `304 Not Modified` once the lifetime is over.
   - An operator may add a separate lifetime for shared caches (`s-maxage`).
-- **Static files of the set** get addresses that change with their content: the server adds a short content hash as a query parameter (`?v=…`).
+- **Static files of the set** get addresses that change with their content: one hash over all static files of the set, computed at activation, in the path (`/assets/<set hash>/css/site.css`).
   - The stylesheets and scripts that the manifest names for the shell get it automatically.
+  - Relative references inside them (fonts, images, imports) are versioned the same way.
   - Handlebars templates get a new helper `asset` for other files.
-  - A request whose `v` matches the file's current content is answered with a long lifetime and `immutable`. Without it, or with an outdated one, the file is sent with `no-cache`, as a revalidation.
+  - A request with the current set hash is answered with a long lifetime and `immutable`. With an outdated one, or none, the current file is sent with `no-cache`.
 - **Error answers**: 404 and other client errors of pages and views get `no-cache`; server errors (5xx) get `no-store`.
 - **Backend API** answers get `no-store`.
 - **Settings** for operators: `CLIENT_CACHE_PAGE_MAX_AGE`, `CLIENT_CACHE_SHARED_MAX_AGE`, `CLIENT_CACHE_ASSET_MAX_AGE`, with defaults that need no configuration.
@@ -50,7 +51,7 @@ Out of scope:
   - `src/server.js`: static files of the set, error answers, backend API.
   - `src/services/templates/document-renderer.js`: versioned styles and scripts in the shell.
   - `src/services/templates/handlebars-helpers.js`: new helper `asset`.
-  - New: a settings module, and a module that hashes the set's static files per activated set.
+  - New: a settings module, and a module that computes the set hash at activation; the static router removes the hash segment.
 - Docs:
   - New page `documentation/operators/client-caching.md`.
   - `settings.md` (three rows), `page-cache.md` (replace the note on the missing header).

@@ -45,23 +45,31 @@ A page may carry `cache: { maxAge: <seconds> }`, from 0 to 31536000. The server 
 
 `CLIENT_CACHE_SHARED_MAX_AGE` adds `s-maxage=<n>` to pages and views. It has no default. Without purging, a proxy would keep pages for that long after a publication, so the operator chooses it knowingly. `Surrogate-Control` is not sent; it is specific to some CDNs.
 
-### Versioned addresses for the set's static files
+### One hash per set, in the path
 
-- When a set is activated, the server hashes a static file of the set the first time its address is needed: SHA-256 of the content, the first 10 hex characters. The hash is kept per activated set, and a new activation starts afresh.
-- The address becomes `<publicPath>/<file>?v=<hash>`.
-- The shell's `styles` and `scripts` get it automatically.
-- For Handlebars there is a new helper: `{{asset "img/logo.svg"}}` gives `/assets/img/logo.svg?v=1a2b3c4d5e`. A file that does not exist gives the address without `v`, and the server logs a warning once per file and set.
-- Pug and Mustache templates get the versioned shell assets, but no helper. Their other files keep revalidating. A Pug helper can follow if a set needs it.
+- **Computing the hash:**
+  - Done at activation, over all static files of the set: SHA-256 over each file's relative path and content, in path order, shortened to the first 10 hex characters.
+  - The set hash is kept with the activated set; a new activation computes it again.
+  - It is computed from the content, not taken from the set's declared version, so a changed file always gives a new hash.
+- **The address** becomes `<publicPath>/<set hash>/<file>`, for example `/assets/1a2b3c4d5e/css/site.css`.
+- **Shell assets:** the shell's `styles` and `scripts` get it automatically.
+- **References inside files:** relative references in stylesheets and scripts resolve below the same versioned folder. Fonts, background images and imported modules are versioned without any change to the set.
+- **Helper for Handlebars:** `{{asset "img/logo.svg"}}` gives `/assets/1a2b3c4d5e/img/logo.svg`. A file that does not exist gives the address without the set hash, and the server logs a warning once per file and set.
+- **Pug and Mustache:** their templates get the versioned shell assets, but no helper. Their other files keep revalidating. A Pug helper can follow if a set needs it.
 
-Answers for a static file of the set:
-- `v` equals the current hash: `Cache-Control: public, max-age=<CLIENT_CACHE_ASSET_MAX_AGE>, immutable`. The default is 31536000 (one year).
-- `v` missing or different: `Cache-Control: no-cache`, with ETag and Last-Modified as now. This keeps a page that is still cached elsewhere, with an outdated `v`, from pinning new content under an old address for a year.
+Answers of the static router:
+- **First segment equals the current set hash:** the router removes it, serves the file, and sends `Cache-Control: public, max-age=<CLIENT_CACHE_ASSET_MAX_AGE>, immutable`. The default is 31536000 (one year).
+- **First segment looks like a set hash (10 lowercase hex characters) but is not the current one, and no directory of that name exists in the set:** the router removes it and serves the current file with `no-cache`. A page still held elsewhere then gets working files, without pinning new content under an old address.
+- **No set hash, or a real directory of that name:** served as now, with `no-cache`.
 
-*Alternative: the hash in the path (`/assets/1a2b3c/app.css`).* Relative references inside stylesheets would then also be versioned. But it needs path rewriting on the static router and breaks references that sets write by hand. The query parameter changes nothing for existing sets.
+*Alternative: a hash per file in the query string (`?v=<hash>`), as first proposed.* It was dropped:
+- Relative references inside stylesheets and scripts stay unversioned.
+- A file's hash does not change when a file it refers to changes.
+- A CDN set to ignore query strings would serve old files under new addresses for a year.
 
-*Alternative: the set's version instead of a content hash.* It is simpler, but every release of the set would invalidate all files, and an operator who changes a file without changing the version would serve old content for a year.
+*Alternative: the set's declared version in the path.* It is simpler, but an operator who changes a file without changing the version would serve old content for a year.
 
-Relative references inside stylesheets, such as fonts, are not versioned. They keep revalidating, as now.
+**Trade-off:** any change to any static file gives all files new addresses, so browsers fetch them all again once. Sets are deployed as a whole, so this happens once per deployment.
 
 ### Error answers
 
@@ -86,8 +94,8 @@ The values are whole numbers, `0` or more. The server does not start, and names 
 ## Risks / Trade-offs
 
 - **Visitors may see an outdated page for up to its lifetime after a publication.** This is the cost of the lifetime, and it is documented with the `cache` property. Pages that must change quickly get a short lifetime or none.
-- **Hashing costs reading each referenced file once per activation.** It happens lazily, for referenced files only, and is kept for the set's lifetime.
-- **Pages kept by the page cache carry the hashed addresses of the set that rendered them.** A set activation already clears the page cache, so pages are rendered again with the new hashes.
+- **Activation reads every static file of the set once to compute the hash.** For sets of a few hundred files this takes well under a second; it happens once per activation, before the set serves requests.
+- **Pages kept by the page cache carry the set hash of the set that rendered them.** A set activation already clears the page cache, so pages are rendered again with the new hashes.
 - **A proxy configured with `s-maxage` keeps outdated pages for that long.** This is documented next to the setting.
 
 ## Migration Plan

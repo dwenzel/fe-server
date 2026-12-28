@@ -12,11 +12,11 @@
 
 ## 3. Static files of the set
 
-- [ ] 3.1 New module that hashes a static file of the active set on first use (SHA-256, 10 hex characters), kept per activated set, built in `buildActive`; a missing file is warned about once per file and set.
-- [ ] 3.2 `DocumentRenderer.shell`: versioned addresses for `manifest.styles` and `manifest.scripts`.
-- [ ] 3.3 Handlebars helper `asset` in `src/services/templates/handlebars-helpers.js`, using the active set's hashes.
-- [ ] 3.4 Static router: `public, max-age=<asset max age>, immutable` when `v` equals the current hash, otherwise `no-cache`.
-- [ ] 3.5 Unit and functional tests: shell addresses, helper, unknown file, current and outdated `v`, new hashes after activating another set.
+- [ ] 3.1 New module that computes the set hash at activation (SHA-256 over relative path and content of all static files, in path order, 10 hex characters), kept with the activated set, built in `buildActive`.
+- [ ] 3.2 `DocumentRenderer.shell`: addresses `<publicPath>/<set hash>/<file>` for `manifest.styles` and `manifest.scripts`.
+- [ ] 3.3 Handlebars helper `asset` in `src/services/templates/handlebars-helpers.js`, using the active set's hash; a missing file gives the address without the hash and a warning once per file and set.
+- [ ] 3.4 Static router: remove a first segment equal to the current set hash and send `public, max-age=<asset max age>, immutable`; remove an outdated hash-shaped segment (10 lowercase hex, no such directory) and send `no-cache`; everything else as now with `no-cache`.
+- [ ] 3.5 Unit and functional tests: shell addresses, relative reference from a stylesheet, helper, unknown file, current and outdated set hash, address without hash, directory that looks like a hash, new hash after activating another set.
 
 ## 4. Documentation
 
