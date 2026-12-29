@@ -188,8 +188,9 @@ const SUBTREE = `
     UNION SELECT l.id FROM page_locales l JOIN below ON l.parent = below.id
   ) SELECT json_group_array(id) AS ids, count(*) AS size FROM below WHERE id <> ?`;
 
-/** Below this number of pages in a subtree, counting starts from the subtree rather than from the pages of the types. */
-const SMALL_SUBTREE = 2000;
+
+/** The most subtrees kept between writes. */
+const MAX_KEPT_SUBTREES = 100;
 
 const KIND_OF_TABLE = { pages: 'page', items: 'item' };
 
@@ -327,6 +328,8 @@ export class SqliteRepository extends ContentRepository {
   constructor({ location = ':memory:' } = {}) {
     super();
     this.location = location;
+    // The subtrees of page selections by page, kept until the next write (see subtreeOf)
+    this.subtrees = new Map();
     this.db = new DatabaseSync(location);
     this.db.exec('PRAGMA foreign_keys = ON');
     if (location !== ':memory:') {
@@ -401,6 +404,9 @@ export class SqliteRepository extends ContentRepository {
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
+    } finally {
+      // Every change of the page tree is written in a transaction
+      this.subtrees.clear();
     }
   }
 
@@ -575,15 +581,38 @@ export class SqliteRepository extends ContentRepository {
     }
     let countFrom = null;
     if (selection.below !== undefined) {
-      // The subtree once, for the count and every type's query; a small one is where the count starts
-      const { ids, size } = this.statement(SUBTREE).get(selection.below, selection.below);
+      // The subtree once, for the count and every type's query. The count starts from the smaller of
+      // the two: the subtree, or the pages of the types, which the index on type gives cheaply
+      const { ids, size } = this.subtreeOf(selection.below);
       where.push('id IN (SELECT value FROM json_each(?))');
       params.push(ids);
-      if (size < SMALL_SUBTREE) {
+      if (size < this.pagesOfTypes(types)) {
         countFrom = { sql: '(SELECT value AS below_id FROM json_each(?)) AS below CROSS JOIN pages ON pages.id = below.below_id', params: [ids] };
       }
     }
     return this.select('pages', selection, types, where, params, plainKinds, countFrom);
+  }
+
+  /**
+   * The pages below a page as a JSON array of ids, and their number. Kept per page until the next
+   * write, since a rendered page often selects several times below the same page.
+   */
+  subtreeOf(id) {
+    if (!this.subtrees.has(id)) {
+      if (this.subtrees.size >= MAX_KEPT_SUBTREES) {
+        this.subtrees.clear();
+      }
+      this.subtrees.set(id, this.statement(SUBTREE).get(id, id));
+    }
+    return this.subtrees.get(id);
+  }
+
+  /** The number of pages of the given types, through the index on type. */
+  pagesOfTypes(types) {
+    if (types.length === 0) {
+      return 0;
+    }
+    return this.statement(`SELECT count(*) AS n FROM pages WHERE type IN (${types.map(() => '?').join(', ')})`).get(...types).n;
   }
 
   /**
