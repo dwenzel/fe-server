@@ -197,6 +197,35 @@ describe('Page cache middleware', () => {
     expect(observed).toEqual([{ lifetime: 600, cacheable: true }, { lifetime: 600, cacheable: true }]);
   });
 
+  test('a limit on keeping is stored with the entry and marked again, with the seconds left, on a hit', async () => {
+    const app = express();
+    const observed = [];
+    app.use((req, res, next) => {
+      const send = res.send.bind(res);
+      res.send = (body) => {
+        observed.push(res.locals.pageKeepFor);
+        return send(body);
+      };
+      next();
+    });
+    app.use('/', createPageCacheMiddleware(pageCache), (req, res) => {
+      record(`page:${req.path}`);
+      markPageResponse(res, 600, { keepFor: req.path === '/gone' ? -5 : 30 });
+      res.status(200).type('html').send('<p>kept</p>');
+    });
+
+    await request(app).get('/job').set('Accept', 'text/html');
+    const hit = await request(app).get('/job').set('Accept', 'text/html');
+    await request(app).get('/gone').set('Accept', 'text/html');
+
+    expect(hit.headers['x-cache']).toBe('HIT');
+    expect(observed[0]).toBe(30);
+    expect(observed[1]).toBeLessThanOrEqual(30);
+    // A negative limit counts as 0: nothing is kept
+    expect(observed[2]).toBe(0);
+    expect(await pageCache.lookup(PageCache.key('html', '/gone'))).toBeUndefined();
+  });
+
   describe('compressed copies', () => {
     const long = `<p>${'Energy efficiency. '.repeat(200)}</p>`;
     const on = { enabled: true, threshold: 1024 };

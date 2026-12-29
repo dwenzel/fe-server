@@ -56,6 +56,7 @@ import { tagsOfChange } from './services/cache/change-tags.js';
 import { createPageCacheMiddleware } from './middleware/pageCache.js';
 import { endpointsFrom, ENDPOINT_PREFIX } from './config/endpoints.js';
 import { EndpointProxy } from './services/endpoints/endpoint-proxy.js';
+import { RecordPages } from './services/records/record-pages.js';
 import { createEndpointsRouter } from './routers/endpointsRouter.js';
 import { createViewsRouter } from './routers/viewsRouter.js';
 import { Views } from './services/views/views.js';
@@ -369,7 +370,9 @@ function buildActive(prepared) {
     apiRouter: createApiRouter(pagesMiddleware, itemsMiddleware, types, selectionResolver, set.manifest, new SharedMiddleware(logger, sharedData),
       new BatchMiddleware(logger, pagesMiddleware, itemsMiddleware)),
     pagesRouter: createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery, types, documents, sharedData, pageTreeCache,
-      (page, query) => resultsDataFor({ search, section: set.manifest.search, page, query, logger })),
+      (page, query) => resultsDataFor({ search, section: set.manifest.search, page, query, logger }),
+      // Record pages look their records up in the kept answers of the endpoints
+      new RecordPages(set.manifest.records, { proxy: endpointProxy, logger })),
     viewsRouter: createViewsRouter(new Views(set.manifest.views, { resolver: selectionResolver, types, repository, maxItems: viewSettings.maxItems, localePolicy }), logger),
     pagesMiddleware
   };

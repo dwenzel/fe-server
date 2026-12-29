@@ -55,13 +55,16 @@ export function clientCacheFrom(env) {
  * The Cache-Control value of a page or view answer.
  * @param {{ pageMaxAge: number, sharedMaxAge: number|null }} settings
  * @param {number} [lifetime] - the page's or view's own lifetime in seconds
+ * @param {number} [limit] - seconds the answer may be kept at most, such as a record page's until
+ *   its endpoint answer expires; it bounds max-age and s-maxage
  * @returns {string}
  */
-export function pageCacheControl(settings, lifetime) {
-  const maxAge = Number.isInteger(lifetime) ? lifetime : settings.pageMaxAge;
+export function pageCacheControl(settings, lifetime, limit) {
+  const bounded = seconds => (Number.isInteger(limit) ? Math.min(seconds, limit) : seconds);
+  const maxAge = bounded(Number.isInteger(lifetime) ? lifetime : settings.pageMaxAge);
   const parts = maxAge > 0 ? ['public', `max-age=${maxAge}`] : ['no-cache'];
   if (settings.sharedMaxAge !== null && settings.sharedMaxAge !== undefined) {
-    parts.push(`s-maxage=${settings.sharedMaxAge}`);
+    parts.push(`s-maxage=${bounded(settings.sharedMaxAge)}`);
   }
   return parts.join(', ');
 }

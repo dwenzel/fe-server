@@ -58,6 +58,7 @@ export default defineConfig({
         ['Selections', '/templates/selections'],
         ['Shared data', '/templates/shared-data'],
         ['Views', '/templates/views'],
+        ['Record pages', '/templates/record-pages'],
         ['Email protection', '/templates/email-protection'],
         ['Search', '/templates/search'],
         ['Error pages', '/templates/error-pages'],

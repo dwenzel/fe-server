@@ -1,10 +1,10 @@
-{{!-- Document shell: receives body, title, metadata, locale, styles and scripts --}}
+{{!-- Document shell: receives body, title, metadata, locale, styles and scripts, and the shared data such as record --}}
 <!DOCTYPE html>
 <html{{#if locale}} lang="{{locale}}"{{/if}}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{title}}</title>
+  <title>{{#if record}}{{record.title}} | {{/if}}{{title}}</title>
   {{#if metadata.description}}<meta name="description" content="{{metadata.description}}">{{/if}}
   {{!-- Other files of the set get their versioned address from the helper asset --}}
   <link rel="icon" href="{{asset "img/icon.svg"}}" type="image/svg+xml">

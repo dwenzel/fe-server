@@ -82,27 +82,29 @@ export class EndpointProxy {
    * @param {string} name
    * @param {string} rawQuery - without "?"
    * @param {Object} [headers] - the request's headers, lower-case names
-   * @returns {Promise<{ status: number, body: Buffer, contentType: string, cache: 'HIT'|'STALE'|'MISS' }|{ status: number, error: string, cache: 'MISS' }>}
+   * @returns {Promise<{ status: number, body: Buffer, contentType: string, cache: 'HIT'|'STALE'|'MISS', fresh: number }|{ status: number, error: string, cache: 'MISS', fresh: 0 }>}
+   *   fresh: milliseconds the answer stays within the lifetime; 0 for a stale answer and for one
+   *   that is not kept
    */
   async answer(name, rawQuery, headers = {}) {
     const key = `${name}?${rawQuery}`;
     const entry = await this.backend.get(key);
     const age = entry === undefined ? Infinity : this.clock() - entry.fetchedAt;
     if (age < this.settings.lifetime) {
-      return { status: 200, body: entry.body, contentType: entry.contentType, cache: 'HIT' };
+      return { status: 200, body: entry.body, contentType: entry.contentType, cache: 'HIT', fresh: this.settings.lifetime - age };
     }
     if (age < this.settings.staleLimit) {
       this.shared(key, name, rawQuery, headers).catch(error => this.log(`refresh of ${key} failed: ${error.message}`));
-      return { status: 200, body: entry.body, contentType: entry.contentType, cache: 'STALE' };
+      return { status: 200, body: entry.body, contentType: entry.contentType, cache: 'STALE', fresh: 0 };
     }
     try {
       const fresh = await this.shared(key, name, rawQuery, headers);
-      return { ...fresh, cache: 'MISS' };
+      return { ...fresh, cache: 'MISS', fresh: fresh.status === 200 ? this.settings.lifetime : 0 };
     } catch (error) {
       this.log(`${key}: ${error.message}`);
       return error instanceof SourceFailure && error.timeout
-        ? { status: 504, error: 'The source did not answer in time', cache: 'MISS' }
-        : { status: 502, error: 'The source did not give a usable answer', cache: 'MISS' };
+        ? { status: 504, error: 'The source did not answer in time', cache: 'MISS', fresh: 0 }
+        : { status: 502, error: 'The source did not give a usable answer', cache: 'MISS', fresh: 0 };
     }
   }
 

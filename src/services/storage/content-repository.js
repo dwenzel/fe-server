@@ -48,8 +48,8 @@ export class ContentRepository {
   /**
    * Resolves a path from the root page as far as it matches.
    * @param {Array<string>} segments - slugs below the root, e.g. ['en', 'missing']
-   * @returns {Promise<{page: Object|null, complete: boolean}>} the deepest page matched (null
-   *   without a root page), and whether every segment matched
+   * @returns {Promise<{page: Object|null, complete: boolean, matched: number}>} the deepest page
+   *   matched (null without a root page), whether every segment matched, and how many did
    */
   async resolveNearest(segments) { throw notImplemented('resolveNearest', segments); }
 

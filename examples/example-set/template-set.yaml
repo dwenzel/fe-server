@@ -107,6 +107,15 @@ search:
     teaser-list:
       fields:
         headline: text
+# Pages of type job-ad answer <page>/job/<name>-<id> with the job of that id from the answer of the
+# endpoint jobs (ENDPOINTS), and 404 for an unknown id (documentation/templates/record-pages.md)
+records:
+  job-ad:
+    endpoint: jobs
+    list: data
+    key: id
+    segment: job
+    match: last
 # JSON answers for browser applications, served at /views/<name> (documentation/templates/views.md)
 views:
   # News items in the answer a news application expects: its own parameter names and numbers

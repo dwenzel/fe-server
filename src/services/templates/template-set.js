@@ -21,6 +21,7 @@ import { checkSearchSection, checkSearchTypes } from '../search/search-section.j
 import { checkContentSecurityPolicy } from '../content-security-policy.js';
 import { checkViews, checkViewTypes } from '../views/views.js';
 import { viewsFrom, VIEW_DEFAULTS } from '../../config/views.js';
+import { checkRecordPages, checkRecordTypes } from '../records/record-pages.js';
 
 // Accepted names of the manifest; `template-set.json` is the name sets have used so far
 export { MANIFEST_FILES };
@@ -88,6 +89,15 @@ export function checkManifest(manifest) {
       ...(manifest.menus && typeof manifest.menus === 'object' ? Object.keys(manifest.menus) : [])];
     if (names.includes('search')) {
       problems.push('"search" names shared data or a menu, but holds the search data of results pages');
+    }
+  }
+  if (manifest.records !== undefined) {
+    problems.push(...checkRecordPages(manifest.records));
+    // The record of a record page reaches the templates as shared data named record
+    const names = [...(isTextList(manifest.shared) ? manifest.shared : []),
+      ...(manifest.menus && typeof manifest.menus === 'object' ? Object.keys(manifest.menus) : [])];
+    if (names.includes('record')) {
+      problems.push('"record" names shared data or a menu, but holds the record of record pages');
     }
   }
   if (manifest.errors !== undefined) {
@@ -360,6 +370,10 @@ export function validateTemplateSet(set, engines = installedEngines) {
 
   if (types && set.manifest.views !== undefined) {
     problems.push(...checkViewTypes(set.manifest.views, types));
+  }
+
+  if (types && set.manifest.records !== undefined) {
+    problems.push(...checkRecordTypes(set.manifest.records, types));
   }
 
   if (types) {

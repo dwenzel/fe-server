@@ -86,10 +86,10 @@ export function describeRepository(name, create, destroy = async () => {}) {
           await repository.replacePage(page, null);
         }
 
-        expect(await repository.resolveNearest(['en', 'news'])).toEqual({ page: news, complete: true });
-        expect(await repository.resolveNearest([])).toEqual({ page: root, complete: true });
-        expect(await repository.resolveNearest(['en', 'missing', 'deeper'])).toEqual({ page: en, complete: false });
-        expect(await repository.resolveNearest(['missing'])).toEqual({ page: root, complete: false });
+        expect(await repository.resolveNearest(['en', 'news'])).toEqual({ page: news, complete: true, matched: 2 });
+        expect(await repository.resolveNearest([])).toEqual({ page: root, complete: true, matched: 0 });
+        expect(await repository.resolveNearest(['en', 'missing', 'deeper'])).toEqual({ page: en, complete: false, matched: 1 });
+        expect(await repository.resolveNearest(['missing'])).toEqual({ page: root, complete: false, matched: 0 });
       });
 
       test('resolves nothing without a root page', async () => {
@@ -98,7 +98,7 @@ export function describeRepository(name, create, destroy = async () => {}) {
         expect(await repository.rootPage()).toBeNull();
         expect(await repository.resolvePath([])).toBeNull();
         expect(await repository.resolvePath(['loose'])).toBeNull();
-        expect(await repository.resolveNearest(['loose'])).toEqual({ page: null, complete: false });
+        expect(await repository.resolveNearest(['loose'])).toEqual({ page: null, complete: false, matched: 0 });
       });
     });
 

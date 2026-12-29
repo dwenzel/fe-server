@@ -110,4 +110,76 @@ describe('Slug Resolver Middleware', () => {
       expect(await resolve('/about')).toBeUndefined();
     });
   });
+
+  describe('record addresses', () => {
+    let pagesMiddleware;
+    let recordPages;
+    const jobs = { '7': { id: 7, title: 'Seven' } };
+
+    beforeEach(async () => {
+      const repository = new MemoryRepository();
+      for (const page of [
+        { id: 'root-id', isRoot: true, slug: '', type: 'default' },
+        { id: 'ad-id', parent: 'root-id', slug: 'ad', type: 'job-detail' },
+        { id: 'apply-id', parent: 'ad-id', slug: 'apply', type: 'default' }
+      ]) {
+        await repository.replacePage(page, null);
+      }
+      pagesMiddleware = { repository };
+      recordPages = {
+        calls: [],
+        has: type => type === 'job-detail',
+        find: async (type, rest, headers) => {
+          recordPages.calls.push({ type, rest, headers });
+          if (rest[0] === 'down') {
+            return { status: 504 };
+          }
+          const record = jobs[rest[rest.length - 1].split('-').pop()];
+          return rest.length === 2 && rest[0] === 'job' && record ? { record: { ...record, key: '7' }, fresh: 1000 } : null;
+        }
+      };
+    });
+
+    const resolve = async (path) => {
+      const req = { path, headers: { 'accept-language': 'de' } };
+      await createSlugResolver(pagesMiddleware, recordPages)(req, {}, jest.fn());
+      return req;
+    };
+
+    test('an address naming a record resolves to the record page with the record', async () => {
+      const req = await resolve('/ad/job/seven-7');
+
+      expect(req.resolvedPage.id).toBe('ad-id');
+      expect(req.record).toEqual({ record: { id: 7, title: 'Seven', key: '7' }, fresh: 1000 });
+      expect(recordPages.calls).toEqual([{ type: 'job-detail', rest: ['job', 'seven-7'], headers: { 'accept-language': 'de' } }]);
+    });
+
+    test('an address naming no record keeps the record page as nearest page', async () => {
+      const req = await resolve('/ad/job/eight-8');
+
+      expect(req.resolvedPage).toBeUndefined();
+      expect(req.record).toBeUndefined();
+      expect(req.nearestPage.id).toBe('ad-id');
+    });
+
+    test('a source without a usable answer is kept as a failure with the record page', async () => {
+      const req = await resolve('/ad/down/x-1');
+
+      expect(req.resolvedPage).toBeUndefined();
+      expect(req.recordFailure).toEqual({ status: 504, page: expect.objectContaining({ id: 'ad-id' }) });
+    });
+
+    test('a stored page below a record page and the record page itself are pages as before', async () => {
+      expect((await resolve('/ad/apply')).resolvedPage.id).toBe('apply-id');
+      expect((await resolve('/ad')).resolvedPage.id).toBe('ad-id');
+      expect(recordPages.calls).toEqual([]);
+    });
+
+    test('below other pages nothing is looked up', async () => {
+      const req = await resolve('/other/job/seven-7');
+
+      expect(req.nearestPage.id).toBe('root-id');
+      expect(recordPages.calls).toEqual([]);
+    });
+  });
 });

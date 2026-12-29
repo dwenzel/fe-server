@@ -43,11 +43,17 @@ function weakTagOf(req, body) {
  * Marks the response of a request as a delivered page that may be kept.
  * @param {Object} res
  * @param {number} [lifetime] - seconds browsers and other caches may keep it (middleware/clientCache.js)
+ * @param {Object} [options]
+ * @param {number} [options.keepFor] - seconds the page cache, browsers and other caches may keep it
+ *   at most, whatever the lifetime; 0 keeps it nowhere
  */
-export function markPageResponse(res, lifetime) {
+export function markPageResponse(res, lifetime, { keepFor } = {}) {
   res.locals.pageCacheable = true;
   if (Number.isInteger(lifetime)) {
     res.locals.pageLifetime = lifetime;
+  }
+  if (Number.isInteger(keepFor)) {
+    res.locals.pageKeepFor = Math.max(0, keepFor);
   }
 }
 
@@ -111,7 +117,7 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
     }
     if (kept) {
       res.set('X-Cache', 'HIT');
-      markPageResponse(res, kept.lifetime);
+      markPageResponse(res, kept.lifetime, { keepFor: kept.keepFor });
       if (contentSecurityPolicy) {
         contentSecurityPolicy.apply(res, kept.policy === undefined ? contentSecurityPolicy.policyFor(kept.body) : kept.policy);
       }
@@ -141,7 +147,7 @@ export function createPageCacheMiddleware(pageCache, logger = null, compression 
         // Computed once here, and used for this answer too (middleware/contentSecurityPolicy.js)
         const policy = contentSecurityPolicy ? contentSecurityPolicy.policyFor(body) : null;
         res.locals.pagePolicy = policy;
-        pageCache.store(key, { body, contentType: res.get('Content-Type'), policy, lifetime: res.locals.pageLifetime }, started, read)
+        pageCache.store(key, { body, contentType: res.get('Content-Type'), policy, lifetime: res.locals.pageLifetime, keepFor: res.locals.pageKeepFor }, started, read)
           .catch(error => logger && logger.error(`Page cache store failed: ${error.message}`));
       }
       return send(body);

@@ -201,6 +201,19 @@ describe('Template sets', () => {
     expect(checkErrors({ 600: { template: '@x' }, abc: { template: '@x' } }, 'handlebars')).toHaveLength(2);
   });
 
+  test('reports problems of record pages with the manifest, and reserves the name record', () => {
+    const records = { 'job-detail': { endpoint: 'jobs', key: 'id' } };
+    expect(checkManifest({ ...manifest, records })).toEqual([]);
+    expect(checkManifest({ ...manifest, records: { 'job-detail': { endpoint: 'jobs' } } })).toEqual([
+      'manifest entry "records": page type job-detail lacks key'
+    ]);
+    expect(checkManifest({ ...manifest, shared: ['record'], records })).toEqual([
+      '"record" names shared data or a menu, but holds the record of record pages'
+    ]);
+    // Without record pages the name is free
+    expect(checkManifest({ ...manifest, shared: ['record'] })).toEqual([]);
+  });
+
   describe('content security policy', () => {
     test('accepts directives with lists of sources', () => {
       expect(checkManifest({ ...manifest, contentSecurityPolicy: {
@@ -333,6 +346,13 @@ describe('Template sets', () => {
         'manifest entry "search": item type text defines no field headline',
         'manifest entry "search": item type quote is not in the set'
       ]);
+    });
+
+    test('checks that record pages name page types of the set', () => {
+      const records = { default: { endpoint: 'jobs', key: 'id' }, text: { endpoint: 'jobs', key: 'id' } };
+      const { problems } = validate({ ...validSet, [MANIFEST_FILE]: { ...manifest, records } });
+
+      expect(problems).toEqual(['manifest entry "records": text is not a page type of the set']);
     });
 
     test('checks the selections of views against the types of the set', () => {

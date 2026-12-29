@@ -50,4 +50,4 @@ Additive. Sets without `records` behave as before. A project adds a page type fo
 
 ## Open Questions
 
-- Whether `markPageResponse` with lifetime 0 already means "do not keep" in the page cache, or needs its own flag; to be settled in implementation, the behaviour in the spec stays the same.
+- Whether `markPageResponse` with lifetime 0 already means "do not keep" in the page cache, or needs its own flag; to be settled in implementation, the behaviour in the spec stays the same. Settled: a page lifetime of 0 means "browsers revalidate", and the page cache keeps such pages, so `markPageResponse` takes a separate `keepFor` limit (seconds). It bounds the page cache entry and `max-age`/`s-maxage`; 0 keeps nothing.

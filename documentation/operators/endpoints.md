@@ -10,6 +10,8 @@ ENDPOINTS=jobs=https://cms.example.org/?type=100,job-filters=https://cms.example
 
 A [view](/templates/views) answers such an application from the server's own content instead: the source publishes the data with the pages or items, and the set declares the answer the application expects. Then the page works while the other system is slow or down, and the endpoint can go.
 
+A template set can also render pages from an endpoint's records: a [record page](/templates/record-pages) answers an address such as `/careers/ad/job/energy-consultant-48229445` with the record of that key from the kept answer. Configure the endpoints the set's record pages name; for one that is not configured, the server logs a warning when it activates the set, and the record addresses of those pages answer 404.
+
 ## Names and addresses
 
 - A name consists of lowercase letters, digits and single hyphens between them.
@@ -29,6 +31,8 @@ An answer with status 200 is kept per endpoint and query string.
 If the source fails and no usable answer is kept, the server answers 502, or 504 if the source did not answer within `ENDPOINT_TIMEOUT`. A source fails if it does not answer in time, answers with status 500 or above, redirects, sends something other than JSON, or exceeds `ENDPOINT_MAX_SIZE`.
 
 Other answers, such as a 404 with JSON, are returned but not kept.
+
+[Record pages](/templates/record-pages) take their records from the same kept answers. Without a usable answer, their record addresses answer 502 or 504 like the endpoint.
 
 Kept answers live in memory. Their size is limited by `PAGE_CACHE_MAX_SIZE`, counted separately from the page cache, so both together may hold up to twice that value. Publishing content does not clear them. [`GET /api/v1/backend/cache/status`](/operators/page-cache#reading-the-figures) gives their number and size under `endpoints`.
 
