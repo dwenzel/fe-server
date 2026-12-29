@@ -25,6 +25,7 @@
  */
 
 import { configuredTimeZone, dateInTimeZone } from '../../config/time.js';
+import { REDIRECT_PAGE_TYPE } from '../storage/content-repository.js';
 
 export const SELECTION_SCHEMA_ID = 'selection';
 
@@ -425,7 +426,9 @@ export class SelectionResolver {
     if (holder && holder.locale !== undefined && selection.ids === undefined) {
       options.locale = holder.locale;
     }
-    const result = await this.contentStore.repository.selectPages(selection, types, this.plainKindsOf('page', types, selection), options);
+    // Redirect pages are picked only when named by id
+    const picked = selection.ids === undefined ? types : [...types, REDIRECT_PAGE_TYPE];
+    const result = await this.contentStore.repository.selectPages(selection, picked, this.plainKindsOf('page', types, selection), options);
     return {
       total: result.total,
       entries: await Promise.all(result.entries.map(async page => ({

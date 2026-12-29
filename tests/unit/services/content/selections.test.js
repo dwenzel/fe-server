@@ -355,6 +355,15 @@ describe('Selections', () => {
       expect(ids(await resolver.resolve({ pick: 'pages', type: 'article' }, { id: sectionB.id, locale: 'en-US' }))).toEqual([english.id]);
     });
 
+    test('a redirect page is not picked by type, but listed when named by id, with its own path', async () => {
+      const careers = await addPage({ id: uuidv4(), parent: root.id, slug: 'careers', redirect: { firstChild: true } });
+
+      expect(ids(await resolver.resolve({ pick: 'pages', type: 'default' }))).toEqual([root.id]);
+      expect((await resolver.resolve({ pick: 'pages', ids: [careers.id] })).entries).toEqual([
+        { id: careers.id, type: 'default', data: {}, metadata: {}, path: '/careers' }
+      ]);
+    });
+
     test('a page without type counts as type default; the root page has the path /', async () => {
       expect((await resolver.resolve({ pick: 'pages', type: 'default' })).entries).toEqual([
         { id: root.id, type: 'default', data: {}, metadata: {}, path: '/' }

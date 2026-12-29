@@ -20,6 +20,22 @@
  *
  * Implementations: MemoryRepository.
  */
+
+/**
+ * The type under which a redirect page is selected. A redirect page has no type of its own, and no
+ * type definition can have this name, so page selections by type never pick it; a selection that
+ * names pages by id passes this name among its types to pick named redirect pages too.
+ */
+export const REDIRECT_PAGE_TYPE = '#redirect';
+
+/** The type under which a page is selected: its own, `default` without one, see REDIRECT_PAGE_TYPE. */
+export function selectionTypeOf(page) {
+  if (page.redirect !== undefined) {
+    return REDIRECT_PAGE_TYPE;
+  }
+  return page.type === undefined ? 'default' : page.type;
+}
+
 export class ContentRepository {
   /* Pages ------------------------------------------------------------------------------------- */
 
@@ -52,6 +68,7 @@ export class ContentRepository {
    *   matched (null without a root page), whether every segment matched, and how many did
    */
   async resolveNearest(segments) { throw notImplemented('resolveNearest', segments); }
+
 
   /**
    * Replaces a page document and, if a plan is given, its item tree, in one step.

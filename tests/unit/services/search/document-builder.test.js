@@ -161,6 +161,14 @@ describe('Documents of pages', () => {
     expect(await builder.pageDocument('missing')).toBeNull();
   });
 
+  test('no document for a redirect page, which has no content of its own', async () => {
+    const careers = { id: 'careers', parent: 'root', slug: 'careers', name: 'Careers', redirect: { firstChild: true } };
+    const { repository, pages } = contentOf({ pages: [root, careers] });
+    const builder = new DocumentBuilder({ section, repository, pages });
+
+    expect(await builder.pageDocument('careers')).toBeNull();
+  });
+
   test('a page without type is of the type default', async () => {
     const untyped = { id: 'untyped', parent: 'root', slug: 'untyped', name: 'Untyped', data: { description: 'Described' } };
     const { repository, pages } = contentOf({ pages: [root, untyped] });

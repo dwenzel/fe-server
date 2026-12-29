@@ -19,6 +19,8 @@ The depth of the tree is not limited. A path that matches no page answers 404.
 
 A page has a **type**, which selects its template and the schema of its data. A page without a type has the type `default`.
 
+A **redirect page** has no type and no content. Its address answers with a redirect to another page, its first child page or an external address; the pages below it are delivered as usual. See [Redirect pages](/publishers/pages#redirect-pages).
+
 A page may state a **locale**, such as `de-DE`. A page without one has the locale of its nearest ancestor that has one: its *effective locale*. A language version of a site is therefore a branch of the tree whose top page states the locale.
 
 ## Items

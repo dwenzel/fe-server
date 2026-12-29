@@ -8,6 +8,7 @@ import { determineResponseFormat } from '../utils/content-negotiation.js';
 import { buildMenus, MenuTree } from '../services/templates/menus.js';
 import { menuValuePaths } from '../services/templates/page-tree-cache.js';
 import { markPageResponse } from '../middleware/pageCache.js';
+import { redirectTarget, withQuery } from '../services/content/redirects.js';
 import { builtInErrorPage, ErrorAnswers } from '../services/content/error-answers.js';
 
 /**
@@ -279,6 +280,22 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         return sendErrorPage(req, res, status, message, context);
       }
       return res.status(status).json({ error: message });
+    }
+
+    // A redirect page at its own address: the redirect to its target, in HTML and JSON alike;
+    // 404 in its context without a reachable target
+    if (req.resolvedPage && req.resolvedPage.redirect !== undefined && !req.record) {
+      const target = redirectTarget(await menuTree(), req.resolvedPage);
+      if (!target) {
+        logger.warn(`Redirect page ${req.resolvedPage.id} at ${req.path} has no reachable target`);
+        if (determineResponseFormat(req) === 'html') {
+          return sendErrorPage(req, res, 404, 'Page not found', req.resolvedPage);
+        }
+        return res.status(404).json({ error: 'Page not found' });
+      }
+      const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?') + 1) : '';
+      markPageResponse(res, req.resolvedPage.cache?.maxAge, { redirect: true });
+      return res.status(target.status).set('Location', withQuery(target.location, query)).send();
     }
 
     // Check if slug was resolved to a page

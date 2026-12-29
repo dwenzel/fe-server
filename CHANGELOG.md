@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Redirect pages (see the publishers documentation, "Redirect pages"): the new page property `redirect` makes a page answer its address with a redirect, to a page by id (`page`), to its first child page in menu order (`firstChild: true`) or to an `http`/`https` address (`url`), with `status` 301, 302, 303, 307 or 308 (default 307). The pages below it are delivered as usual.
+  - The target is found when the address is requested, so it follows publishes. Redirect pages as targets are followed up to five steps. The query string is kept; HTML and JSON requests get the same redirect.
+  - Without a reachable target (not stored, no child page, a loop, more than five steps) the address answers 404.
+  - A redirect page has no `type`, `data` or `slots`; a page that states them with `redirect` is refused with 400. When a page becomes a redirect page, its items are removed.
+  - Menus, breadcrumbs and languages menus list it with its own path. Page selections by type never pick it; selections by id list it. The search index holds no document for it.
+  - The answer carries `Cache-Control` as a page would; the page cache does not keep it.
+
 ## 0.14.0 – 2026-12-29
 
 ### Added

@@ -15,7 +15,7 @@ A selection is a query in the data of a page or item. The server resolves it eac
 | Key | Meaning |
 |---|---|
 | `pick` | `items` or `pages`, required. Of items, only independent ones are picked |
-| `type` | one type or a list of types, each including the types derived from it |
+| `type` | one type or a list of types, each including the types derived from it. [Redirect pages](/publishers/pages#redirect-pages) have no type and are never picked by type |
 | `ids` | the entries to pick, by id; see below |
 | `filter` | conditions that must all hold |
 | `order` | properties to order by; `direction` is `asc` (default) or `desc`. Entries without the property come last |

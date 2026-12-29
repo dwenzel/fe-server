@@ -256,10 +256,14 @@ export class MenuTree {
     return [];
   }
 
+  /** The reachable children of a page in menu order, also those hidden from menus. */
+  childrenOf(id) {
+    return (this.byParent.get(id) || []).filter(page => this.paths.has(page.id));
+  }
+
   /** The children of a page that menus list: reachable and not hidden. */
   visibleChildren(id) {
-    return (this.byParent.get(id) || [])
-      .filter(page => this.paths.has(page.id) && !(page.navigation && page.navigation.hidden === true));
+    return this.childrenOf(id).filter(page => !(page.navigation && page.navigation.hidden === true));
   }
 }
 

@@ -96,6 +96,10 @@ export function recordingTree(tree) {
       record(TREE, tagOf.navPage(id), ...line.map(page => tagOf.navPage(page.id)));
       return line;
     },
+    childrenOf: id => {
+      record(tagOf.nav(id));
+      return tree.childrenOf(id);
+    },
     visibleChildren: id => {
       record(tagOf.nav(id));
       return tree.visibleChildren(id);

@@ -4,7 +4,7 @@
  * Documents are copied on the way in and out, so that callers cannot change stored content by
  * changing an object they handed over or received, as with a database.
  */
-import { ContentRepository } from './content-repository.js';
+import { ContentRepository, selectionTypeOf } from './content-repository.js';
 import { applySelection } from '../content/selections.js';
 
 const holderKey = (kind, id) => `${kind}:${id}`;
@@ -153,7 +153,7 @@ export class MemoryRepository extends ContentRepository {
 
   async selectPages(selection, types, _plainKinds, { exclude, locale } = {}) {
     const candidates = Array.from(this.pages.values())
-      .filter(page => types.includes(page.type === undefined ? 'default' : page.type))
+      .filter(page => types.includes(selectionTypeOf(page)))
       .filter(page => exclude === undefined || page.id !== exclude)
       .filter(page => locale === undefined || this.effectiveLocaleOf(page) === locale)
       .filter(page => selection.below === undefined || this.isBelow(page.id, selection.below));
