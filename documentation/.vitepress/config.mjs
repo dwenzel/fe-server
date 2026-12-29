@@ -79,7 +79,8 @@ export default defineConfig({
         ['Test isolation', '/testing/test-isolation']
       ]),
       section('Evaluation', [
-        ['Proof of concept', '/evaluation/']
+        ['Proof of concept', '/evaluation/'],
+        ['Research: forms', '/evaluation/forms']
       ]),
       section('Reference', [
         ['API', '/reference/api']
