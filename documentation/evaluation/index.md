@@ -64,7 +64,7 @@ For the browser comparison, both systems loaded the same fonts, styles and scrip
 | Feature | State |
 |---|---|
 | Full text search | Added after the trial: [built in or with Solr](/operators/search); not yet tried with the trial site |
-| Forms | Open |
+| Forms | Open; options in [Research: forms](/evaluation/forms) |
 | Language switch | Pages in several languages work; the link between translations of a page is missing |
 | Detail pages for records of other systems (such as single job offers) | Open |
 | Videos from YouTube or Vimeo | Open |
