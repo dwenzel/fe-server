@@ -19,7 +19,7 @@ export function createClientCacheMiddleware(settings) {
         } else if (res.statusCode >= 400) {
           res.set('Cache-Control', 'no-cache');
         } else if (res.statusCode === 200 && res.locals.pageCacheable) {
-          res.set('Cache-Control', pageCacheControl(settings, res.locals.pageLifetime));
+          res.set('Cache-Control', pageCacheControl(settings, res.locals.pageLifetime, res.locals.pageKeepFor));
         }
       }
       return send(body);

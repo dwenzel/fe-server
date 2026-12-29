@@ -95,7 +95,7 @@ describe('Endpoint proxy', () => {
         async () => { throw new TypeError('fetch failed'); }
       ]) {
         source = failing;
-        expect(await proxy.answer('jobs', '')).toEqual({ status: 502, error: 'The source did not give a usable answer', cache: 'MISS' });
+        expect(await proxy.answer('jobs', '')).toEqual({ status: 502, error: 'The source did not give a usable answer', cache: 'MISS', fresh: 0 });
       }
     });
 
@@ -120,7 +120,7 @@ describe('Endpoint proxy', () => {
         init.signal.addEventListener('abort', () => reject(init.signal.reason));
       });
 
-      expect(await proxy.answer('jobs', '')).toEqual({ status: 504, error: 'The source did not answer in time', cache: 'MISS' });
+      expect(await proxy.answer('jobs', '')).toEqual({ status: 504, error: 'The source did not answer in time', cache: 'MISS', fresh: 0 });
     });
   });
 
@@ -134,6 +134,18 @@ describe('Endpoint proxy', () => {
       expect(answer.cache).toBe('HIT');
       expect(JSON.parse(text(answer))).toEqual({ jobs: 1 });
       expect(calls.length).toBe(1);
+    });
+
+    test('tells how long an answer stays within the lifetime: full when fetched, less when kept, none when stale or failed', async () => {
+      expect((await proxy.answer('jobs', '')).fresh).toBe(300000);
+      now += 60000;
+      expect((await proxy.answer('jobs', '')).fresh).toBe(240000);
+      now += 241000;
+      expect((await proxy.answer('jobs', '')).fresh).toBe(0);
+      source = async () => { throw new Error('down'); };
+      expect((await proxy.answer('jobs', 'other=1')).fresh).toBe(0);
+      source = async () => json({ error: 'gone' }, 404);
+      expect((await proxy.answer('jobs', 'other=2')).fresh).toBe(0);
     });
 
     test('another query string asks the source', async () => {

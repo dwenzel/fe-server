@@ -44,6 +44,15 @@ describe('pageCacheControl', () => {
   });
 });
 
+describe('pageCacheControl with a limit', () => {
+  test('bounds max-age and s-maxage by the seconds the answer may be kept', () => {
+    const settings = clientCacheFrom({ CLIENT_CACHE_PAGE_MAX_AGE: '600', CLIENT_CACHE_SHARED_MAX_AGE: '3600' });
+    expect(pageCacheControl(settings, undefined, 120)).toBe('public, max-age=120, s-maxage=120');
+    expect(pageCacheControl(settings, 60, 120)).toBe('public, max-age=60, s-maxage=120');
+    expect(pageCacheControl(settings, 60, 0)).toBe('no-cache, s-maxage=0');
+  });
+});
+
 describe('assetCacheControl', () => {
   test('keeps versioned files for the asset lifetime', () => {
     expect(assetCacheControl(clientCacheFrom({}))).toBe('public, max-age=31536000, immutable');

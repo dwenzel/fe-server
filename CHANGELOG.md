@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Record pages (see the template documentation, "Record pages"): a template set declares in the new manifest entry `records` that pages of a type answer addresses below them, such as `/careers/ad/job/energy-consultant-48229445`, with a record from the kept answer of an endpoint (`ENDPOINTS`). Options: `endpoint`, `key`, `list`, `query`, `segment`, `match` (`whole`, `last` or `first`) and `separator`. The page renders with the record as the shared data `record`; as JSON, it carries the record under `record`.
+  - An unknown key, an address in another form and a record part over 200 characters or with other characters than letters, digits, `-`, `_` and `.` answer 404 in the context of the record page. Without a usable endpoint answer, a record address answers 502, or 504 after a timeout.
+  - The page cache keeps each record address no longer than the endpoint answer it was rendered from, and `max-age` and `s-maxage` are limited the same way.
+  - `record` cannot name shared data or a menu in a set with record pages. An endpoint the server does not configure is logged at activation; its record addresses answer 404.
+  - The example set has a record page type `job-ad` for the endpoint `jobs`. The functional tests configure that endpoint next to `probe`.
+
 ### Changed
 
 - Development: Babel 8 (`@babel/core` and `@babel/preset-env`) instead of 7, which Jest uses to load the code in tests. Running the tests now needs Node.js `^22.18.0 || >=24.11.0`; the server's own requirement is unchanged.

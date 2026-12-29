@@ -27,7 +27,8 @@ export class EndpointsConfigurationError extends Error {
   }
 }
 
-const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** Names of endpoints: lowercase letters, digits and single hyphens. */
+export const ENDPOINT_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const given = value => value !== undefined && value.trim() !== '';
 
 function positiveWholeNumber(setting, value, fallback) {
@@ -48,7 +49,7 @@ function endpointOf(entry) {
   }
   const name = entry.slice(0, separator).trim();
   const address = entry.slice(separator + 1).trim();
-  if (!NAME.test(name)) {
+  if (!ENDPOINT_NAME.test(name)) {
     throw new EndpointsConfigurationError('ENDPOINTS', `the name "${name}" may hold lowercase letters, digits and single hyphens only`);
   }
   let url;

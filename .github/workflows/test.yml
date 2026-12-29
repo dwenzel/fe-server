@@ -93,7 +93,7 @@ jobs:
           AUTH_FAILURE_LIMIT: '0'
           TEMPLATE_SET: examples/example-set
           SEARCH_ENGINE: sqlite
-          ENDPOINTS: probe=http://localhost:8099/data?source=probe
+          ENDPOINTS: probe=http://localhost:8099/data?source=probe,jobs=http://localhost:8099/data?source=jobs
           ENDPOINT_CACHE_LIFETIME: '1'
           PORT: 8080
           API_KEY: test-api-key
@@ -222,7 +222,7 @@ jobs:
           AUTH_FAILURE_LIMIT: '0'
           TEMPLATE_SET: examples/example-set
           SEARCH_ENGINE: sqlite
-          ENDPOINTS: probe=http://localhost:8099/data?source=probe
+          ENDPOINTS: probe=http://localhost:8099/data?source=probe,jobs=http://localhost:8099/data?source=jobs
           ENDPOINT_CACHE_LIFETIME: '1'
           PORT: 8080
           API_KEY: test-api-key

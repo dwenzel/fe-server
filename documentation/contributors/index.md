@@ -51,7 +51,7 @@ The functional tests send requests to a running server. Start one for them, with
 TEST_RESET=true \
 TEMPLATE_SET=examples/example-set \
 TARGET_NAME=functional-tests \
-ENDPOINTS='probe=http://localhost:8099/data?source=probe' \
+ENDPOINTS='probe=http://localhost:8099/data?source=probe,jobs=http://localhost:8099/data?source=jobs' \
 ENDPOINT_CACHE_LIFETIME=1 \
 npm start
 ```

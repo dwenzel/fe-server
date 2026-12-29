@@ -4,7 +4,7 @@ The server keeps the pages it renders in memory and answers later requests for t
 
 ## What is kept
 
-- **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200, as HTML and JSON separately; answers of [views](/templates/views) with status 200, per view and query string, with the parameters in any order.
+- **Kept:** GET and HEAD requests for page paths without a query string that are answered with status 200, as HTML and JSON separately; answers of [views](/templates/views) with status 200, per view and query string, with the parameters in any order; each address of a [record page](/templates/record-pages) on its own.
 - **Not kept:** other requests with a query string, such as searches on [results pages](/templates/search#results-pages), other methods, error pages, the API and static files.
 
 ## What a write removes
@@ -28,6 +28,8 @@ With `LOG_LEVEL=debug`, every write logs how many pages it removed, for example 
 ## When an entry expires
 
 An entry also expires after `PAGE_CACHE_LIFETIME` seconds, and at midnight in `TIME_ZONE` at the latest, so that lists relative to the current day stay correct.
+
+The address of a record page expires no later than the [endpoint](/operators/endpoints#kept-answers) answer it was rendered from. An address rendered from an answer past `ENDPOINT_CACHE_LIFETIME` is not kept. Like other pages, record addresses are removed when their page is written.
 
 When the cache reaches `PAGE_CACHE_MAX_SIZE` megabytes, the pages used least recently are dropped.
 

@@ -24,9 +24,10 @@ import { builtInErrorPage, ErrorAnswers } from '../services/content/error-answer
  *   the pages are read for every request that renders menus
  * @param {Function} [searchData] - (page, query) => the search data of a results page, or null for
  *   any other page (see results-page.js)
+ * @param {Object} [recordPages] - RecordPages of the set; resolves addresses below record pages
  * @returns {Router} Configured Express router
  */
-export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null, pageTreeCache = null, searchData = null) {
+export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRenderer, delivery = null, typeRegistry = null, documents = null, sharedData = null, pageTreeCache = null, searchData = null, recordPages = null) {
   const pagesRouter = Router();
 
   const deliverPage = async id => {
@@ -108,7 +109,7 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
   const sendRenderFailure = (req, res, what, context = null) => sendErrorPage(req, res, 500, `The ${what} could not be displayed`, context);
 
   // Create slug resolver middleware
-  const slugResolver = createSlugResolver(pagesMiddleware);
+  const slugResolver = createSlugResolver(pagesMiddleware, recordPages);
 
   // Apply slug resolver to all routes
   pagesRouter.use(slugResolver);
@@ -270,6 +271,16 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       logger.info(`Resolved page details: ID=${req.resolvedPage.id}, slug="${req.resolvedPage.slug}", name="${req.resolvedPage.name}"`);
     }
 
+    // A record address whose endpoint has no usable answer: 502 or 504 in the record page's context
+    if (req.recordFailure) {
+      const { status, page: context } = req.recordFailure;
+      const message = status === 504 ? 'The source of this page did not answer in time' : 'The source of this page is not available';
+      if (determineResponseFormat(req) === 'html') {
+        return sendErrorPage(req, res, status, message, context);
+      }
+      return res.status(status).json({ error: message });
+    }
+
     // Check if slug was resolved to a page
     if (!req.resolvedPage) {
       logger.warn(`No page found for path: ${req.path}`);
@@ -286,6 +297,10 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
     }
 
     const page = (await deliverPage(req.resolvedPage.id)) || req.resolvedPage;
+    // A record address: the record, and how long the endpoint answer it came from stays fresh;
+    // the answer is kept no longer than that
+    const record = req.record ? req.record.record : null;
+    const keeping = req.record ? { keepFor: Math.floor(req.record.fresh / 1000) } : {};
 
     // Determine format (JSON or HTML)
     const format = determineResponseFormat(req);
@@ -298,9 +313,13 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
         if (search) {
           shared = { ...shared, search };
         }
+        // A record page at a record address: its templates receive the record with the shared data
+        if (documents && record) {
+          shared = { ...shared, record };
+        }
         const html = documents ? documents.page(page, { shared }) : await renderWithEngine(page, req);
 
-        markPageResponse(res, page.cache?.maxAge);
+        markPageResponse(res, page.cache?.maxAge, keeping);
         res.status(200).type('html').send(html);
       } catch (error) {
         logger.error(`Error rendering page: ${error.message}`, error);
@@ -308,8 +327,8 @@ export function createPagesRouter(pagesMiddleware, itemsMiddleware, templateRend
       }
     } else {
       // Default to JSON response
-      markPageResponse(res, page.cache?.maxAge);
-      res.status(200).json(page);
+      markPageResponse(res, page.cache?.maxAge, keeping);
+      res.status(200).json(record ? { ...page, record } : page);
     }
   };
 

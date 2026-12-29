@@ -49,8 +49,9 @@ export class PageCache {
   }
 
   /**
-   * @returns {Promise<{ body: string|Buffer, contentType: string, policy: string|null|undefined, lifetime: number|undefined, encoded: Object<string, { body: Buffer, etag: string }>, version: number }|undefined>}
-   *   a kept response that has not expired, with its compressed copies by encoding
+   * @returns {Promise<{ body: string|Buffer, contentType: string, policy: string|null|undefined, lifetime: number|undefined, keepFor: number|undefined, encoded: Object<string, { body: Buffer, etag: string }>, version: number }|undefined>}
+   *   a kept response that has not expired, with its compressed copies by encoding; keepFor: for a
+   *   response kept for a limited time, the whole seconds left
    */
   async lookup(key) {
     const entry = await this.backend.get(key);
@@ -61,7 +62,8 @@ export class PageCache {
     if (now.getTime() >= entry.expiresAt || dateInTimeZone(now, this.timeZone()) !== entry.day) {
       return undefined;
     }
-    return { body: entry.body, contentType: entry.contentType, policy: entry.policy, lifetime: entry.lifetime, encoded: entry.encoded || {}, version: entry.version };
+    const keepFor = entry.limited ? Math.floor((entry.expiresAt - now.getTime()) / 1000) : undefined;
+    return { body: entry.body, contentType: entry.contentType, policy: entry.policy, lifetime: entry.lifetime, keepFor, encoded: entry.encoded || {}, version: entry.version };
   }
 
   /**
@@ -89,17 +91,20 @@ export class PageCache {
   /**
    * Keeps a response with its tags, unless a write since the request started can have changed it.
    * @param {string} key
-   * @param {{ body: string|Buffer, contentType: string, policy?: string|null, lifetime?: number }} response - policy:
+   * @param {{ body: string|Buffer, contentType: string, policy?: string|null, lifetime?: number, keepFor?: number }} response - policy:
    *   the Content Security Policy of the page, without report target (see middleware/contentSecurityPolicy.js);
-   *   lifetime: the seconds the page or view lets browsers keep it (middleware/clientCache.js)
+   *   lifetime: the seconds the page or view lets browsers keep it (middleware/clientCache.js);
+   *   keepFor: the seconds it may be kept at most, such as a record page's until its endpoint answer
+   *   expires; 0 keeps nothing
    * @param {number} started - this.sequence when the request started
    * @param {Set<string>|Array<string>} [tags] - what its rendering read
    * @returns {Promise<boolean>} whether it was kept
    */
   async store(key, response, started, tags = []) {
-    if (!this.unchangedSince(started, tags)) {
+    if (!this.unchangedSince(started, tags) || response.keepFor === 0) {
       return false;
     }
+    const limited = Number.isInteger(response.keepFor) && response.keepFor < this.lifetime;
     const now = this.clock();
     this.versions += 1;
     const list = [...tags];
@@ -109,7 +114,8 @@ export class PageCache {
       policy: response.policy ?? null,
       lifetime: response.lifetime,
       day: dateInTimeZone(now, this.timeZone()),
-      expiresAt: now.getTime() + this.lifetime * 1000,
+      expiresAt: now.getTime() + (limited ? response.keepFor : this.lifetime) * 1000,
+      limited,
       version: this.versions,
       tags: list
     }, list);

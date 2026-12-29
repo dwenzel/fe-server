@@ -21,6 +21,8 @@ The server tells browsers and caches in between how long they may keep what it s
 
 A source can give a page a lifetime with the page property `cache` (see [Pages](/publishers/pages#lifetime-in-browsers)). A template set can give a view one in its manifest (see [Views](/templates/views#caching)).
 
+The address of a [record page](/templates/record-pages) is sent with no longer `max-age` and `s-maxage` than the endpoint answer it was rendered from has left within `ENDPOINT_CACHE_LIFETIME`; an address rendered from an older answer is sent with `no-cache`.
+
 A visitor who holds a page with a lifetime sees that copy until the lifetime ends, also when the page has been published again in between. The server cannot recall a copy kept in a browser. Choose lifetimes by how soon a change must reach every visitor. A lifetime of `0`, or none, sends `no-cache`: every visit revalidates and sees a new publication at once.
 
 ## Static files of the set

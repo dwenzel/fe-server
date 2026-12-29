@@ -452,16 +452,16 @@ export class SqliteRepository extends ContentRepository {
   async resolveNearest(segments) {
     let row = this.statement('SELECT id, doc FROM pages WHERE is_root = 1 ORDER BY rowid LIMIT 1').get();
     if (!row) {
-      return { page: null, complete: false };
+      return { page: null, complete: false, matched: 0 };
     }
-    for (const segment of segments) {
+    for (const [matched, segment] of segments.entries()) {
       const next = this.statement('SELECT id, doc FROM pages WHERE parent = ? AND slug = ? ORDER BY rowid LIMIT 1').get(row.id, segment);
       if (!next) {
-        return { page: JSON.parse(row.doc), complete: false };
+        return { page: JSON.parse(row.doc), complete: false, matched };
       }
       row = next;
     }
-    return { page: JSON.parse(row.doc), complete: true };
+    return { page: JSON.parse(row.doc), complete: true, matched: segments.length };
   }
 
   async replacePage(page, slotsPlan, publication = null) {

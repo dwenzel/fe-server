@@ -37,6 +37,22 @@ describe('Page cache', () => {
     expect(await cache.lookup('html:/about')).toBeUndefined();
   });
 
+  test('a response kept for a limited time expires then and tells the seconds left; 0 keeps nothing', async () => {
+    await cache.store('html:/job/a-1', { ...response, keepFor: 20 }, cache.sequence);
+    await cache.store('html:/job/b-2', { ...response, keepFor: 0 }, cache.sequence);
+    await cache.store('html:/job/c-3', { ...response, keepFor: 600 }, cache.sequence);
+    at('2027-03-11T10:00:05Z');
+
+    expect((await cache.lookup('html:/job/a-1')).keepFor).toBe(15);
+    expect(await cache.lookup('html:/job/b-2')).toBeUndefined();
+    // A limit beyond the cache's own lifetime changes nothing
+    expect((await cache.lookup('html:/job/c-3')).keepFor).toBeUndefined();
+    expect((await cache.lookup('html:/about')) === undefined).toBe(true);
+    at('2027-03-11T10:00:20Z');
+    expect(await cache.lookup('html:/job/a-1')).toBeUndefined();
+    expect(await cache.lookup('html:/job/c-3')).toBeDefined();
+  });
+
   test('a response expires at midnight in the time zone of the server', async () => {
     cache = new PageCache(new MemoryCacheBackend(1024 * 1024), { lifetime: 86400, clock: () => now, timeZone: () => 'Europe/Berlin' });
     at('2027-03-11T22:50:00Z'); // 23:50 in Berlin

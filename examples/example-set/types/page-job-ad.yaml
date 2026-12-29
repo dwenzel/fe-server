@@ -1,0 +1,10 @@
+name: job-ad
+kind: page
+schema:
+  type: object
+  properties:
+    description:
+      type: string
+slots:
+  main: {}
+template: "@job-ad"

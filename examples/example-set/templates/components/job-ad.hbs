@@ -1,0 +1,18 @@
+{{!-- Page type job-ad: a record page (manifest entry records). At <page>/job/<name>-<id> it
+      receives record: the job from the endpoint jobs, with key, the id from the address. At the
+      page's own address there is no record. --}}
+{{#extend "@base"}}
+  {{#content "content"}}
+<main class="page job-ad">
+  {{#if record}}
+  <article class="job" data-job-id="{{record.key}}">
+    <h2 class="job-title">{{record.title}}</h2>
+    {{#if record.location}}<p class="job-location">{{record.location}}</p>{{/if}}
+  </article>
+  {{else}}
+  {{#if description}}<p class="page-description">{{description}}</p>{{/if}}
+  {{/if}}
+  {{main}}
+</main>
+  {{/content}}
+{{/extend}}
