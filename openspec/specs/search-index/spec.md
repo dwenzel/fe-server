@@ -15,7 +15,7 @@ The system SHALL index nothing and SHALL answer search queries as unavailable wh
 - **THEN** the page is stored and delivered as usual and nothing is sent to an engine
 
 ### Requirement: Documents of pages
-The system SHALL build one index document for every stored page whose type the active set's search section names. The document SHALL carry the page's id, type, locale, address, the id of its section start page, and the fields the search section maps for that type.
+The system SHALL build one index document for every stored page whose type the active set's search section names and that has no `redirect`. The document SHALL carry the page's id, type, locale, address, the id of its section start page, and the fields the search section maps for that type.
 
 #### Scenario: Page of an indexed type
 - **GIVEN** the search section names the page type `article` with its `title` as title and `teaser` as summary
@@ -25,6 +25,10 @@ The system SHALL build one index document for every stored page whose type the a
 #### Scenario: Page of a type not named
 - **WHEN** a page of a type the search section does not name is published
 - **THEN** no document is built for it
+
+#### Scenario: Redirect page
+- **WHEN** a page of an indexed type is published with `redirect`
+- **THEN** no document is built for it, and a document built for it before is removed
 
 ### Requirement: Text of a page's items
 The text of a page's document SHALL include the mapped fields of the items in its item tree, at any depth, whose types the search section names. Shared data SHALL NOT be included. Rich text SHALL be reduced to its visible text, without markup.
