@@ -132,6 +132,62 @@ function checkCache(page) {
   return [];
 }
 
+/** The statuses a redirect page may answer with; without one it answers 307. */
+export const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+
+const REDIRECT_TARGETS = ['page', 'firstChild', 'url'];
+
+/** Whether a value is an absolute http or https address. */
+function isWebAddress(value) {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && value.startsWith(`${url.protocol}//`);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks the optional redirect of a page: exactly one target, `page` (a page id), `firstChild`
+ * (true) or `url` (an http or https address), and an optional `status`. A redirect page has no
+ * content of its own, so it carries no type, data or slots.
+ */
+export function checkRedirect(page) {
+  const { redirect } = page;
+  if (redirect === undefined) {
+    return [];
+  }
+  const content = ['type', 'data', 'slots']
+    .filter(name => page[name] !== undefined)
+    .map(name => ({ location: `/${name}`, message: `a redirect page has no ${name}` }));
+  if (!redirect || typeof redirect !== 'object' || Array.isArray(redirect)) {
+    return [{ location: '/redirect', message: 'redirect must be an object with page, firstChild or url' }, ...content];
+  }
+  const violations = Object.keys(redirect)
+    .filter(name => ![...REDIRECT_TARGETS, 'status'].includes(name))
+    .map(name => ({ location: `/redirect/${name}`, message: `unknown property ${name}; allowed: ${[...REDIRECT_TARGETS, 'status'].join(', ')}` }));
+  const targets = REDIRECT_TARGETS.filter(name => redirect[name] !== undefined);
+  if (targets.length !== 1) {
+    violations.push({ location: '/redirect', message: 'redirect must name exactly one target: page, firstChild or url' });
+  }
+  if (redirect.page !== undefined && (!isValidUUID(redirect.page) || redirect.page === page.id)) {
+    violations.push({ location: '/redirect/page', message: redirect.page === page.id ? 'a page cannot redirect to itself' : 'page must be the id of a page' });
+  }
+  if (redirect.firstChild !== undefined && redirect.firstChild !== true) {
+    violations.push({ location: '/redirect/firstChild', message: 'firstChild must be true' });
+  }
+  if (redirect.url !== undefined && !isWebAddress(redirect.url)) {
+    violations.push({ location: '/redirect/url', message: 'url must be an absolute http or https address' });
+  }
+  if (redirect.status !== undefined && !REDIRECT_STATUSES.includes(redirect.status)) {
+    violations.push({ location: '/redirect/status', message: `status must be one of ${REDIRECT_STATUSES.join(', ')}` });
+  }
+  return [...violations, ...content];
+}
+
 /**
  * Checks the optional `translationOf` of a page: the id of the page it translates, not its own.
  * The named page need not be stored: a translation may be published before its original.
@@ -275,8 +331,11 @@ class PagesMiddleware {
     }
 
     // Validate parent, type, data, locale, assets and slots; every violation is reported
-    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...checkTranslation(page), ...this.checkAssets(page), ...checkNavigation(page), ...checkCache(page)];
-    if (this.contentStore) {
+    const violations = [...await this.checkParent(page), ...this.checkLocale(page), ...checkTranslation(page), ...this.checkAssets(page), ...checkNavigation(page), ...checkCache(page), ...checkRedirect(page)];
+    if (page.redirect !== undefined) {
+      // A redirect page has no content: no type to check, and no items, also none kept from before
+      req.slotsPlan = { slots: {}, embedded: [] };
+    } else if (this.contentStore) {
       const type = page.type === undefined ? 'default' : page.type;
       const typeViolations = this.checkType(type, page.data);
       violations.push(...typeViolations, ...this.contentStore.checkFiles(page));

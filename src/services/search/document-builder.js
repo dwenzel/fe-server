@@ -195,12 +195,12 @@ export class DocumentBuilder {
   }
 
   /**
-   * The document of a page, or null: for a page that is not stored, of a type the section does not
-   * name, or without an address.
+   * The document of a page, or null: for a page that is not stored, a redirect page, a page of a
+   * type the section does not name, or without an address.
    */
   async pageDocument(id) {
     const page = await this.repository.getPage(id);
-    if (!page) {
+    if (!page || page.redirect !== undefined) {
       return null;
     }
     const type = page.type === undefined ? 'default' : page.type;

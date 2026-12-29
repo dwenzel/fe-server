@@ -357,6 +357,13 @@ describe('ContentStore', () => {
       expect(await store.compatibilityReport()).toEqual([]);
     });
 
+    test('leaves out redirect pages, which have no content to be compatible', async () => {
+      await store.repository.replacePage({ id: uuidv4(), name: 'Careers', redirect: { firstChild: true } }, { slots: {}, embedded: [] });
+      const strict = new TypeRegistry([{ name: 'default', kind: 'page', schema: { type: 'object', required: ['title'] } }]);
+
+      expect(await new ContentStore(strict, store.repository).compatibilityReport()).toEqual([]);
+    });
+
     test('reports nothing for content that is valid against the definitions', async () => {
       expect(await writePage({ id: uuidv4(), type: 'default', slots: { main: [text('a')] } })).toEqual([]);
 

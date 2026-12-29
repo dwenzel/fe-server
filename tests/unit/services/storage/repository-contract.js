@@ -5,6 +5,7 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { REDIRECT_PAGE_TYPE } from '../../../../src/services/storage/content-repository.js';
 
 const item = (type, data = {}, extra = {}) => ({ id: uuidv4(), type, data, ...extra });
 const plan = (slots = {}, embedded = []) => ({ slots, embedded });
@@ -452,6 +453,18 @@ export function describeRepository(name, create, destroy = async () => {}) {
         expect(ids(await repository.selectPages({ pick: 'pages', type: 'article', order, below: a.id }, ['article', 'report']))).toEqual([deep.id, one.id]);
         expect(ids(await repository.selectPages({ pick: 'pages', type: 'default' }, ['default']))).toEqual([root.id]);
         expect(await repository.selectPages({ pick: 'pages', type: 'article', below: uuidv4() }, ['article'])).toEqual({ total: 0, entries: [] });
+      });
+
+      test('picks a redirect page only under REDIRECT_PAGE_TYPE, also when it names no type', async () => {
+        const root = { id: uuidv4(), isRoot: true, slug: '' };
+        const careers = { id: uuidv4(), parent: root.id, slug: 'careers', redirect: { firstChild: true } };
+        for (const page of [root, careers]) {
+          await repository.replacePage(page, null);
+        }
+
+        expect(ids(await repository.selectPages({ pick: 'pages', type: 'default' }, ['default']))).toEqual([root.id]);
+        expect(ids(await repository.selectPages({ pick: 'pages', ids: [careers.id, root.id] }, ['default', REDIRECT_PAGE_TYPE])))
+          .toEqual([careers.id, root.id]);
       });
 
       test('leaves out the page to exclude and keeps to an effective locale, before counting and limiting', async () => {

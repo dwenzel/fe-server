@@ -315,6 +315,10 @@ export class ContentStore {
       ...(await this.repository.listItems()).map(item => ({ kind: 'item', record: item }))
     ];
     for (const { kind, record } of records) {
+      // A redirect page has no content, so no type to be compatible with
+      if (kind === 'page' && record.redirect !== undefined) {
+        continue;
+      }
       const violations = [];
       // A page without a type is a page of type default, as on writing
       const typeName = kind === 'page' && record.type === undefined ? 'default' : record.type;

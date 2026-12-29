@@ -31,7 +31,7 @@
  */
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { ContentRepository } from './content-repository.js';
+import { ContentRepository, selectionTypeOf } from './content-repository.js';
 import { fileDigestsOfJson } from '../files/file-references.js';
 
 const SCHEMA = `
@@ -480,7 +480,7 @@ export class SqliteRepository extends ContentRepository {
         page.parent ?? null,
         page.slug ?? null,
         page.isRoot === true ? 1 : 0,
-        page.type === undefined ? 'default' : page.type,
+        selectionTypeOf(page),
         JSON.stringify(document)
       );
       this.recordPublication('page', page.id, publication);

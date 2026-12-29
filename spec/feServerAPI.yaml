@@ -1448,6 +1448,34 @@ components:
               minimum: 0
               maximum: 31536000
               example: 86400
+        redirect:
+          type: object
+          additionalProperties: false
+          description: >-
+            Makes the page a redirect page: its own address answers with a redirect instead of
+            being rendered. Exactly one target: page (the id of a page, whose current path is used),
+            firstChild (the first child page in menu order) or url (an http or https address). The
+            target is found at delivery; without a reachable target the address answers 404. A
+            redirect page has no type, data or slots; pages below it are delivered as usual.
+          properties:
+            page:
+              type: string
+              format: uuid
+            firstChild:
+              type: boolean
+              enum: [true]
+            url:
+              type: string
+              format: uri
+              example: https://partner.example.org/
+            status:
+              type: integer
+              enum: [301, 302, 303, 307, 308]
+              default: 307
+          oneOf:
+            - required: [page]
+            - required: [firstChild]
+            - required: [url]
               description: Seconds.
         assets:
           type: array

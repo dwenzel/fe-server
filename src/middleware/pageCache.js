@@ -46,9 +46,14 @@ function weakTagOf(req, body) {
  * @param {Object} [options]
  * @param {number} [options.keepFor] - seconds the page cache, browsers and other caches may keep it
  *   at most, whatever the lifetime; 0 keeps it nowhere
+ * @param {boolean} [options.redirect] - the answer of a redirect page: it gets the caching headers
+ *   of a page, but the page cache does not keep it
  */
-export function markPageResponse(res, lifetime, { keepFor } = {}) {
+export function markPageResponse(res, lifetime, { keepFor, redirect = false } = {}) {
   res.locals.pageCacheable = true;
+  if (redirect) {
+    res.locals.pageRedirect = true;
+  }
   if (Number.isInteger(lifetime)) {
     res.locals.pageLifetime = lifetime;
   }

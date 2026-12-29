@@ -32,6 +32,14 @@ describe('createClientCacheMiddleware', () => {
     expect((await request(appWith(settings, route)).get('/page')).headers['cache-control']).toBe('public, max-age=60, s-maxage=300');
   });
 
+  test('sends the page header with the redirect of a redirect page, and none with another redirect', async () => {
+    const redirectPage = (req, res) => { markPageResponse(res, 600, { redirect: true }); res.status(307).set('Location', '/jobs').send(); };
+    const otherRedirect = (req, res) => { markPageResponse(res, 600); res.status(302).set('Location', '/jobs').send(); };
+
+    expect((await request(appWith(defaults, redirectPage)).get('/page')).headers['cache-control']).toBe('public, max-age=600');
+    expect((await request(appWith(defaults, otherRedirect)).get('/page')).headers['cache-control']).toBeUndefined();
+  });
+
   test('answers a matching If-None-Match with 304 and keeps the header', async () => {
     const app = appWith(defaults, (req, res) => { markPageResponse(res, 600); res.send('<p>page</p>'); });
     const first = await request(app).get('/page');

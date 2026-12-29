@@ -31,6 +31,7 @@
 | `data` | content of the page, valid against the schema of its type |
 | `navigation` | how the page appears in menus, see below |
 | `cache` | how long browsers may keep the delivered page: `{ "maxAge": <seconds> }`, see below |
+| `redirect` | makes the page a redirect page, which answers its address with a redirect; see below |
 | `assets` | styles and scripts this page loads in addition to those of the set: `kind` is `style` or `script`, `src` the address |
 | `slots` | child items, see [Items and slots](/publishers/items) |
 
@@ -97,6 +98,41 @@ The optional `cache` object says how long browsers and other caches may keep the
 - `0` sends `no-cache`: browsers keep the page but ask the server before each use, and see a new publication at once.
 
 See [Caching in browsers](/operators/client-caching) for what the server sends.
+
+## Redirect pages
+
+A page with `redirect` has no content of its own. Its address answers with a redirect to a target, and the pages below it are delivered as usual. This is the place of a CMS page that only forwards, such as `/careers` forwarding to its first subpage.
+
+```json
+{
+  "id": "33333333-3333-4333-8333-333333333333",
+  "isRoot": false,
+  "parent": "11111111-1111-4111-8111-111111111111",
+  "slug": "careers",
+  "name": "Careers",
+  "redirect": { "firstChild": true }
+}
+```
+
+`redirect` names exactly one target:
+
+| Property | Target |
+|---|---|
+| `page` | the id of a page: its current path |
+| `firstChild` | `true`: the first child page in menu order (by `navigation.position`, then the order the pages were first stored), also one hidden from menus |
+| `url` | an absolute `http` or `https` address, used as it is |
+
+The optional `status` is one of `301`, `302`, `303`, `307` and `308`; without it the answer has `307`. Other properties are rejected.
+
+- The target is found when the address is requested, so it follows every publish: a moved or renamed target page is found at its new path.
+- If the target is itself a redirect page, its target is followed, up to five redirect pages in all. The status is that of the first.
+- The query string of the request is kept: `/careers?ref=menu` leads to `/careers/jobs?ref=menu`.
+- HTML and JSON requests get the same redirect. The answer carries `Cache-Control` as a page would (`cache` above), and the page cache does not keep it.
+- Without a reachable target the address answers 404, as an address without a page does. That covers a target page that is not stored or has no path, a page without child pages, targets that lead back to a page already passed, and more than five redirect pages.
+- A redirect page has no `type`, `data` or `slots`; a page that states them with `redirect` is refused with 400, naming each. The schema of the type `default` does not apply to it. When a page becomes a redirect page, its items are removed.
+- `navigation`, `locale`, `translationOf`, `metadata` and `cache` apply as to any page. Menus, breadcrumbs and languages menus list a redirect page with its own path.
+- [Selections](/publishers/selections) by type never pick a redirect page; a selection that names it by id lists it with its own path. The [search index](/operators/search) holds no document for it.
+- The backend API delivers the page with `redirect` as stored.
 
 ## Menu lists
 

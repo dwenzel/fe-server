@@ -347,4 +347,23 @@ describe('Page content', () => {
       expect((await remove(uuidv4())).status).toHaveBeenCalledWith(404);
     });
   });
+
+  describe('redirect pages', () => {
+    test('are stored without type, data and slots, also when the default type requires data', async () => {
+      const strict = new ContentStore(new TypeRegistry([{ name: 'default', kind: 'page', schema: { type: 'object', required: ['title'] }, slots: { main: {} } }]));
+      pages = new PagesMiddleware(mockLogger, strict);
+      const page = { id: uuidv4(), name: 'Careers', redirect: { firstChild: true } };
+
+      expect((await write(page)).status).toHaveBeenCalledWith(201);
+      expect(await pages.getPageWithSlots(page.id)).toEqual({ ...page, slots: {} });
+    });
+
+    test('a page that becomes a redirect page loses its items', async () => {
+      const id = uuidv4();
+      expect((await write({ id, type: 'default', slots: { main: [text('before')] } })).status).toHaveBeenCalledWith(201);
+
+      expect((await write({ id, name: 'Careers', redirect: { page: uuidv4() } }, 'PUT')).status).toHaveBeenCalledWith(200);
+      expect((await pages.getPageWithSlots(id)).slots).toEqual({});
+    });
+  });
 });

@@ -128,6 +128,12 @@ describe('Recording menu tree reads', () => {
     expect(buildMenus(declarations, recordingTree(tree), null)).toEqual(buildMenus(declarations, tree, null));
   });
 
+  test('the children of a page, hidden ones included, record the children of that page', async () => {
+    const { tags, result } = await tagsOf(async () => recordingTree(tree).childrenOf(ROOT));
+    expect(result).toEqual(tree.childrenOf(ROOT));
+    expect(tags).toEqual([`nav:${ROOT}`]);
+  });
+
   test('the page tree cache is read outside the recording; invalidate passes through', async () => {
     const reads = recordingReads(new MemoryRepository());
     const cache = { tree: jest.fn(async () => { await reads.listPages(); return tree; }), invalidate: jest.fn() };

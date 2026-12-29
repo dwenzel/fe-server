@@ -52,6 +52,8 @@ Keep Solr out of public reach. The server is its only client.
 
 ## How the index follows the content
 
+A [redirect page](/publishers/pages#redirect-pages) has no document; when a page becomes one, its document is removed.
+
 Every write that can change a search document puts its key into a queue in the content database: the page, its descendants when its address or locale changes, the independent item, and the files they list. A worker takes the entries in batches, builds the documents from the content as it is then, and sends them. So publishing never waits for the engine.
 
 If the engine does not answer, the entries stay in the queue and are tried again, after 5 seconds and then at doubling intervals up to 10 minutes. Nothing is lost while the engine is down, also not across a restart. Queries are answered with 503 in that time, and results pages show that search is unavailable.

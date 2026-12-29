@@ -17,7 +17,7 @@ import { MenuTree } from './menus.js';
 import { setAt, valueAt } from './value-paths.js';
 
 /** What menus read of every page, besides the value paths of the set's menus. */
-const TREE_FIELDS = ['id', 'parent', 'slug', 'isRoot', 'name', 'navigation', 'locale', 'translationOf'];
+const TREE_FIELDS = ['id', 'parent', 'slug', 'isRoot', 'name', 'navigation', 'locale', 'translationOf', 'redirect'];
 
 /**
  * A page reduced to what menus read.

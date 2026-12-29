@@ -18,7 +18,7 @@ export function createClientCacheMiddleware(settings) {
           res.set('Cache-Control', 'no-store');
         } else if (res.statusCode >= 400) {
           res.set('Cache-Control', 'no-cache');
-        } else if (res.statusCode === 200 && res.locals.pageCacheable) {
+        } else if (res.locals.pageCacheable && (res.statusCode === 200 || res.locals.pageRedirect)) {
           res.set('Cache-Control', pageCacheControl(settings, res.locals.pageLifetime, res.locals.pageKeepFor));
         }
       }

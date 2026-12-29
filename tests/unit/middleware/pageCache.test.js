@@ -161,6 +161,18 @@ describe('Page cache middleware', () => {
     expect((await request(app).get('/slow-other')).headers['x-cache']).toBe('HIT');
   });
 
+  test('the redirect of a redirect page is not kept', async () => {
+    const app = express();
+    app.use('/', createPageCacheMiddleware(pageCache), (req, res) => {
+      record(`page:${req.path}`);
+      markPageResponse(res, undefined, { redirect: true });
+      res.status(307).set('Location', '/jobs').send();
+    });
+    await request(app).get('/careers');
+
+    expect((await request(app).get('/careers')).headers['x-cache']).toBe('MISS');
+  });
+
   test('a response that recorded no read is not kept', async () => {
     const app = express();
     app.use('/', createPageCacheMiddleware(pageCache), (req, res) => {

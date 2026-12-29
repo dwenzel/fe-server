@@ -94,6 +94,63 @@ describe('Pages Middleware', () => {
     });
   });
 
+  describe('redirect', () => {
+    const validate = async page => {
+      const res = mockResponse();
+      await pagesMiddleware.validatePage(mockRequest(page), res, mockNext);
+      return res;
+    };
+    const violationsOf = res => res.json.mock.calls[0][0].violations;
+
+    test('accepts a page id, firstChild and an address, with or without a status', async () => {
+      for (const redirect of [
+        { page: uuidv4() },
+        { firstChild: true, status: 308 },
+        { url: 'https://partner.example.org/start?x=1', status: 301 },
+        { url: 'http://example.org' }
+      ]) {
+        mockNext.mockClear();
+        await validate({ id: uuidv4(), name: 'Careers', slug: 'careers', redirect });
+
+        expect(mockNext).toHaveBeenCalled();
+      }
+    });
+
+    test('rejects other forms and names the location', async () => {
+      const id = uuidv4();
+      const cases = [
+        [{ page: uuidv4(), firstChild: true }, '/redirect'],
+        [{}, '/redirect'],
+        [{ firstChild: false }, '/redirect/firstChild'],
+        [{ url: 'ftp://example.org/' }, '/redirect/url'],
+        [{ url: '/careers/jobs' }, '/redirect/url'],
+        [{ page: 'careers' }, '/redirect/page'],
+        [{ page: id }, '/redirect/page'],
+        [{ page: uuidv4(), status: 200 }, '/redirect/status'],
+        [{ page: uuidv4(), target: '_blank' }, '/redirect/target'],
+        ['careers', '/redirect']
+      ];
+      for (const [redirect, location] of cases) {
+        mockNext.mockClear();
+        const res = await validate({ id, name: 'Careers', redirect });
+
+        expect(mockNext).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(violationsOf(res).map(v => v.location)).toContain(location);
+      }
+    });
+
+    test('a redirect page has no type, data or slots', async () => {
+      const res = await validate({ id: uuidv4(), name: 'Careers', redirect: { firstChild: true }, type: 'default', data: {}, slots: {} });
+
+      expect(violationsOf(res)).toEqual([
+        expect.objectContaining({ location: '/type', message: 'a redirect page has no type' }),
+        expect.objectContaining({ location: '/data', message: 'a redirect page has no data' }),
+        expect.objectContaining({ location: '/slots', message: 'a redirect page has no slots' })
+      ]);
+    });
+  });
+
   describe('cache', () => {
     const validate = async page => {
       const res = mockResponse();
