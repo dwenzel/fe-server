@@ -4,7 +4,7 @@
 
 ## Requirements
 
-Node.js 22.13 or later (`^22.13.0 || >=24.0.0`), or Docker. The commands below are given as they run with Node.js. If Node.js does not run on your host, run them in a container, such as the `node` service of a DDEV project:
+Node.js 22.18 or later (`^22.18.0 || >=24.11.0`), or Docker. The server itself runs on Node.js 22.13 and later; the tests need the newer versions, because Babel 8, which Jest uses to load the code, requires them. The commands below are given as they run with Node.js. If Node.js does not run on your host, run them in a container, such as the `node` service of a DDEV project:
 
 ```bash
 ddev exec -s node npm ci
