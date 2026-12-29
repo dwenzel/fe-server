@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Development: Babel 8 (`@babel/core` and `@babel/preset-env`) instead of 7, which Jest uses to load the code in tests. Running the tests now needs Node.js `^22.18.0 || >=24.11.0`; the server's own requirement is unchanged.
+
 ## 0.13.1 – 2026-12-29
 
 ### Fixed
